@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {
+  canCreateDemoBooking,
+  canManageDemoBooking,
+  canModerateDemoListing,
+  canSimulatePayment,
+  canTransitionBooking,
+  validateBookingRequest,
+  validateVenueListing,
+} from '../src/business/booking.ts'
+import { addLocalDays, formatLocalDate, getDefaultBookingDate, getLocalDateString, isValidLocalDate } from '../src/business/local-date.ts'
+import { estimateBooking, filterVenues, scoreVenueMatch, sortVenues } from '../src/business/venue-search.ts'
+import { initialBookings, initialVenues } from '../src/data.ts'
+
+test('venue search applies amenities to the supplied criteria and excludes unapproved listings', () => {
+  const found = filterVenues(initialVenues, {
+    city: 'Austin',
+    guests: 60,
+    budget: 900,
+    space: 'indoor',
+    required: ['Kitchen'],
+  })
+
+  assert.deepEqual(found.map((venue) => venue.id).sort(), ['v1', 'v3'])
+  assert.equal(filterVenues(initialVenues, { required: ['Pool'] }).some((venue) => venue.id === 'v13'), false)
+  assert.deepEqual(filterVenues(initialVenues, { required: ['missing amenity'] }), [])
+})
+
+test('estimated booking costs compare hourly and daily venues on the same total-cost basis', () => {
+  const glasshouse = initialVenues.find((venue) => venue.id === 'v1')!
+  const garden = initialVenues.find((venue) => venue.id === 'v2')!
+  const ballroom = initialVenues.find((venue) => venue.id === 'v8')!
+
+  assert.deepEqual(estimateBooking(glasshouse), { base: 720, cleaning: 85, service: 58, discount: 72, total: 791 })
+  assert.equal(estimateBooking(garden).total, 1435)
+  assert.deepEqual(sortVenues([garden, ballroom, glasshouse], 'price-low').map((venue) => venue.id), ['v1', 'v8', 'v2'])
+  assert.deepEqual(filterVenues([glasshouse], { budget: 790 }), [])
+  assert.deepEqual(filterVenues([glasshouse], { budget: 791 }).map((venue) => venue.id), ['v1'])
+})
+
+test('match scores include only supplied criteria and explain every scored criterion', () => {
+  const venue = initialVenues.find((item) => item.id === 'v1')!
+  const noPreferences = scoreVenueMatch(venue, {})
+  assert.deepEqual(noPreferences, { score: null, reasons: [] })
+
+  const match = scoreVenueMatch(venue, {
+    city: 'Austin',
+    event: 'Baby Shower',
+    guests: 60,
+    budget: 900,
+    space: 'indoor',
+    required: ['Kitchen', 'Parking'],
+  })
+  assert.equal(match.score, 100)
+  assert.equal(match.reasons.length, 7)
+  assert.ok(match.reasons.every((reason) => reason.matched))
+
+  const mismatch = scoreVenueMatch(venue, { event: 'Wedding', space: 'outdoor', required: ['Pool'] })
+  assert.equal(mismatch.score, 50)
+  assert.deepEqual(mismatch.reasons.map((reason) => reason.matched), [true, false, false])
+})
+
+test('local date helpers keep calendar dates local and generate a valid next-day default', () => {
+  const endOfYear = new Date(2026, 11, 31, 23, 45)
+  assert.equal(getLocalDateString(endOfYear), '2026-12-31')
+  assert.equal(addLocalDays(endOfYear, 1), '2027-01-01')
+  assert.equal(getDefaultBookingDate(new Date(2026, 0, 31)), '2026-02-01')
+  assert.equal(isValidLocalDate('2026-02-29'), false)
+  assert.equal(isValidLocalDate('2028-02-29'), true)
+  assert.equal(formatLocalDate('2026-12-08'), new Date(2026, 11, 8).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }))
+})
+
+test('booking and listing inputs reject invalid values', () => {
+  const venue = initialVenues.find((item) => item.id === 'v1')!
+  const base = { date: '2026-12-12', start: '16:00', end: '20:00', guests: 60, event: 'Birthday' }
+  assert.equal(validateBookingRequest(venue, base, '2026-12-07'), null)
+  assert.match(validateBookingRequest(venue, { ...base, end: '16:00' }, '2026-12-07') ?? '', /End time/)
+  assert.match(validateBookingRequest(venue, { ...base, date: '2026-02-30' }, '2026-02-01') ?? '', /valid date/)
+  assert.match(validateBookingRequest(venue, { ...base, guests: 81 }, '2026-12-07') ?? '', /Guest count/)
+
+  const listing = { name: 'Cedar Hall', type: 'Studio', city: 'Austin', state: 'TX', address: '1 Main St', price: 100, capacity: 50, description: 'A flexible event space.' }
+  assert.equal(validateVenueListing(listing), null)
+  assert.match(validateVenueListing({ ...listing, price: Number.NaN }) ?? '', /hourly price/)
+})
+
+test('booking and listing actions reject invalid demo-role transitions', () => {
+  const pending = initialBookings.find((booking) => booking.status === 'PENDING')!
+  const accepted = { ...pending, status: 'ACCEPTED' as const }
+  const customerBooking = { ...pending, customerEmail: 'alex@demo.com' }
+  const ownerBooking = { ...pending, ownerId: 'owner-1' }
+  const pendingListing = initialVenues.find((venue) => venue.status === 'PENDING')!
+
+  assert.equal(canTransitionBooking(ownerBooking, 'ACCEPTED', 'OWNER'), true)
+  assert.equal(canTransitionBooking(accepted, 'REJECTED', 'OWNER'), false)
+  assert.equal(canTransitionBooking(customerBooking, 'CANCELLED', 'CUSTOMER'), true)
+  assert.equal(canTransitionBooking(customerBooking, 'ACCEPTED', 'CUSTOMER'), false)
+  assert.equal(canManageDemoBooking(pending, 'CUSTOMER'), true)
+  assert.equal(canManageDemoBooking(pending, 'OWNER'), false)
+  assert.equal(canCreateDemoBooking('CUSTOMER'), true)
+  assert.equal(canCreateDemoBooking('OWNER'), false)
+  assert.equal(canCreateDemoBooking('ADMIN'), false)
+  assert.equal(canSimulatePayment({ ...accepted, customerEmail: 'alex@demo.com' }, 'CUSTOMER'), true)
+  assert.equal(canSimulatePayment({ ...accepted, customerEmail: 'alex@demo.com', payment: 'SUCCEEDED' }, 'CUSTOMER'), false)
+  assert.equal(canModerateDemoListing(pendingListing, 'APPROVED', 'ADMIN'), true)
+  assert.equal(canModerateDemoListing(pendingListing, 'APPROVED', 'CUSTOMER'), false)
+})

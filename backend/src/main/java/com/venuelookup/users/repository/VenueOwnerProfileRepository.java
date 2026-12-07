@@ -1,0 +1,10 @@
+package com.venuelookup.users.repository;
+
+import java.util.UUID;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import com.venuelookup.users.entity.VenueOwnerProfile;
+
+public interface VenueOwnerProfileRepository extends JpaRepository<VenueOwnerProfile, UUID> {
+}

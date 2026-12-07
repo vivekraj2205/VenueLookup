@@ -1,31 +1,24 @@
 # VenueLookup
 
-A responsive event-venue discovery prototype built with React, TypeScript, and Vite. It is designed to run locally without paid services, API keys, or a backend.
+A responsive event-venue discovery prototype built with React, TypeScript, and Vite, with a separate Java/Spring Boot backend foundation.
 
-> **Prototype scope:** This deliverable is an offline, browser-only MVP. User actions are implemented with local business rules and browser `localStorage`; they are not sent to a Spring Boot API. Role selection is a demo convenience, not authentication or authorization. The requested Java/Spring Boot backend, persistent database, API docs, and production security are not included in this iteration. Java and Maven were unavailable in the build environment, so backend code could not be built or verified.
+> **Prototype scope:** The frontend remains a browser-only MVP using local business rules and `localStorage`; it does not call the backend. Demo role selection is not authentication or authorization. The backend is an initial milestone containing health monitoring, persistence mappings, and the initial schema only—no venue or booking APIs, real authentication, payment processing, or AI integration.
 
-## Run locally (Windows)
+## Run locally
 
-Requirements: Node.js 20.19+ or 22.12+ and npm.
+Requirements: Node.js 24 and npm. From any directory:
 
-```powershell
-cd C:\Users\admin\OneDrive\Desktop\WORK\VenueLookup
-npm install
+```bash
+git clone https://github.com/vivekraj2205/VenueLookup.git
+cd VenueLookup
+npm ci
 npm run dev
 ```
 
-Open [http://localhost:5173](http://localhost:5173).
+Open the local URL printed by Vite. Run the focused business-logic tests, lint, and production build with:
 
-Production build and preview:
-
-```powershell
-npm run build
-npm run preview
-```
-
-Quality checks:
-
-```powershell
+```bash
+npm test
 npm run lint
 npm run build
 ```
@@ -50,7 +43,7 @@ To confirm or change the Pages publishing source in GitHub, open **Settings → 
 6. Switch to **Platform admin** and approve or reject pending venue listings.
 7. Switch back to **Event planner** to check the booking and run a simulated deposit success or failure after an owner accepts it.
 
-The role picker displays the sample identities: `alex@demo.com`, `jordan@demo.com`, and `admin@demo.com`. No passwords are used in this local demo. Seeded venue, booking, saved-space, role, and comparison state is stored in this browser under `venue-lookup-*` local-storage keys. Clearing those keys restores the original sample state.
+The role picker displays the sample identities: `alex@demo.com`, `jordan@demo.com`, and `admin@demo.com`. Frontend demo role switching uses no passwords and is not authentication. Seeded venue, booking, saved-space, role, and comparison state is stored in this browser under `venue-lookup-*` local-storage keys. Clearing those keys restores the original sample state.
 
 ## What is implemented
 
@@ -64,8 +57,35 @@ The role picker displays the sample identities: `alex@demo.com`, `jordan@demo.co
 
 ## Known limitations
 
-- No Spring Boot service, REST API, database, session/JWT security, real account registration, backend role enforcement, or API documentation.
+- The backend currently provides health monitoring and the initial schema only; venue/booking APIs, session/JWT security, account registration, backend role enforcement, and API documentation are not implemented.
 - Browser storage is device-local and can be edited by the user; it is not suitable for real user or business data.
+- For price comparisons, hourly venues use an assumed four-hour booking and daily venues use one day; estimates include the existing cleaning fee, service fee, and applicable venue discount. These are comparison estimates, not quotes.
+- Booking form defaults to the next date on the browser's local calendar. Booking date validation and display use local calendar dates.
 - Messaging, reviews, coupons, notifications, calendar availability/conflict checks, payment-provider integration, and full admin/user management are not implemented.
 - Demo payment actions do not move money. Venue photography is loaded from Unsplash and needs an internet connection; the UI still works if an image fails to load.
 - Demo account switching is intentionally not an authentication mechanism. Do not deploy this prototype as-is.
+
+## Backend (initial milestone)
+
+The backend is a Java 21 / Spring Boot 4.2 modular monolith in `backend/`. It currently exposes `GET /api/v1/health`, uses Flyway for PostgreSQL schema creation, and validates Hibernate mappings against that schema. Domain repositories and entities are foundations only; no domain CRUD endpoints are available yet.
+
+Requirements: Java 21 and Docker Compose. From the repository root, create a local environment file and set a non-empty development-only database password in it:
+
+```powershell
+Copy-Item .env.example .env
+# Edit .env and set DB_PASSWORD locally; do not commit .env.
+docker compose up -d
+$settings = Get-Content .env | ConvertFrom-StringData
+$env:DB_URL = $settings.DB_URL
+$env:DB_USERNAME = $settings.DB_USERNAME
+$env:DB_PASSWORD = $settings.DB_PASSWORD
+Set-Location backend
+.\mvnw.cmd -B verify
+.\mvnw.cmd spring-boot:run
+```
+
+The Maven Wrapper downloads Maven on first use. `verify` runs unit and PostgreSQL integration tests; the integration tests skip when Docker is unavailable. With the backend running, check <http://localhost:8080/api/v1/health>.
+
+The database schema contains users, one-to-one venue-owner profiles, venues, venue amenities, venue images, and booking requests. IDs are UUIDs; monetary estimates use `NUMERIC`; foreign keys, checks, unique indexes, and query indexes are defined in the first Flyway migration. The `users` table intentionally has no password field until an authentication milestone defines secure password hashing.
+
+GitHub Pages remains a static frontend host: pushing this backend does not make the Java API or PostgreSQL available through the Pages URL. The frontend is deliberately not connected to this incomplete API. CI runs Maven verification, including the PostgreSQL-backed integration suite, on GitHub Actions.

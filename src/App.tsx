@@ -6,13 +6,24 @@ import {
   Star, Users, X,
 } from 'lucide-react'
 import { amenities, categories, initialBookings, initialVenues, type Booking, type Role, type Venue } from './data'
+import {
+  canCreateDemoBooking,
+  canModerateDemoListing,
+  canSimulatePayment,
+  canTransitionBooking,
+  DEMO_OWNER_ID,
+  validateBookingRequest,
+  validateVenueListing,
+} from './business/booking'
+import { getLocalDateString, getDefaultBookingDate, formatLocalDate } from './business/local-date'
+import { estimateBooking, filterVenues, scoreVenueMatch, sortVenues, type VenueSort } from './business/venue-search'
 import './App.css'
 
 type Page = 'home' | 'explore' | 'planner' | 'saved' | 'compare' | 'customer' | 'owner' | 'admin'
 type SearchForm = { city: string; event: string; guests: string; budget: string; space: '' | 'indoor' | 'outdoor'; required: string[] }
 const blankSearch: SearchForm = { city: '', event: '', guests: '', budget: '', space: '', required: [] }
 const money = (value: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(value)
-const DEMO_TODAY = new Date().toISOString().slice(0, 10)
+const DEMO_TODAY = getLocalDateString()
 const readStored = <T,>(key: string, fallback: T): T => {
   const value = localStorage.getItem(`venue-lookup-${key}`)
   if (!value) return fallback
@@ -28,7 +39,7 @@ function App() {
   const [compared, setCompared] = useState<string[]>(() => readStored('compared', []))
   const [query, setQuery] = useState<SearchForm>(blankSearch)
   const [draft, setDraft] = useState<SearchForm>(blankSearch)
-  const [sort, setSort] = useState('recommended')
+  const [sort, setSort] = useState<VenueSort>('recommended')
   const [plannerText, setPlannerText] = useState('')
   const [plannerParsed, setPlannerParsed] = useState(false)
   const [detail, setDetail] = useState<Venue | null>(null)
@@ -48,27 +59,10 @@ function App() {
     window.setTimeout(() => setToast(''), 3000)
   }
   const approved = venues.filter((venue) => venue.status === 'APPROVED')
-  const visibleVenues = useMemo(() => {
-    const filtered = approved.filter((venue) => {
-      const cityMatches = !query.city || `${venue.city} ${venue.state}`.toLowerCase().includes(query.city.toLowerCase())
-      const guestsMatch = !query.guests || venue.capacity >= Number(query.guests)
-      const budgetMatch = !query.budget || (venue.pricing === 'day' ? venue.price <= Number(query.budget) : venue.price * 4 <= Number(query.budget))
-      const amenitiesMatch = query.required.every((name) => venue.amenities.includes(name))
-      const spaceMatches = !query.space || (query.space === 'indoor' ? venue.indoor : !venue.indoor)
-      const eventMatches = !query.event || (
-        query.event === 'Wedding' ? venue.capacity >= 40 && venue.amenities.includes('Parking') :
-        query.event === 'Corporate Event' ? venue.amenities.includes('Wi-Fi') :
-        query.event === 'Workshop' ? venue.amenities.includes('Wi-Fi') :
-        query.event === 'Photoshoot' ? /studio|loft|garden|estate|creative/i.test(venue.type) || venue.amenities.includes('Outdoor space') :
-        true
-      )
-      return cityMatches && guestsMatch && budgetMatch && amenitiesMatch && spaceMatches && eventMatches
-    })
-    if (sort === 'price-low') return [...filtered].sort((a, b) => a.price - b.price)
-    if (sort === 'price-high') return [...filtered].sort((a, b) => b.price - a.price)
-    if (sort === 'rating') return [...filtered].sort((a, b) => b.rating - a.rating)
-    return [...filtered].sort((a, b) => Number(b.verified) - Number(a.verified) || b.rating - a.rating)
-  }, [approved, query, sort])
+  const visibleVenues = useMemo(
+    () => sortVenues(filterVenues(approved, query), sort),
+    [approved, query, sort],
+  )
   const compareVenues = compared.map((id) => venues.find((venue) => venue.id === id)).filter((venue): venue is Venue => Boolean(venue))
 
   const navigate = (next: Page) => {
@@ -82,8 +76,12 @@ function App() {
     setPage('explore')
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
-  const toggleRequired = (name: string) => {
+  const toggleDraftRequired = (name: string) => {
     setDraft((current) => ({ ...current, required: current.required.includes(name) ? current.required.filter((item) => item !== name) : [...current.required, name] }))
+  }
+  const toggleQueryRequired = (name: string) => {
+    setQuery((current) => ({ ...current, required: current.required.includes(name) ? current.required.filter((item) => item !== name) : [...current.required, name] }))
+    toggleDraftRequired(name)
   }
   const toggleSaved = (venue: Venue) => {
     const next = saved.includes(venue.id) ? saved.filter((id) => id !== venue.id) : [...saved, venue.id]
@@ -131,15 +129,25 @@ function App() {
     notify('Preferences extracted. Adjust them below or view your matches.')
   }
   const estimate = (venue: Venue, start: string, end: string) => {
-    const hours = Math.max(1, (Number(end.split(':')[0]) - Number(start.split(':')[0])) + (Number(end.split(':')[1]) - Number(start.split(':')[1])) / 60)
-    const base = venue.pricing === 'day' ? venue.price : Math.round(venue.price * hours)
-    const cleaning = 85
-    const service = Math.round(base * 0.08)
-    const discount = venue.discount ? Math.round(base * venue.discount / 100) : 0
-    return { base, cleaning, service, discount, total: base + cleaning + service - discount }
+    const [startHour, startMinute] = start.split(':').map(Number)
+    const [endHour, endMinute] = end.split(':').map(Number)
+    const hours = Math.max(1, (endHour - startHour) + (endMinute - startMinute) / 60)
+    return estimateBooking(venue, hours)
+  }
+  const openBookingRequest = (venue: Venue) => {
+    if (!canCreateDemoBooking(role)) {
+      notify('Switch to the event-planner demo role to request a booking')
+      return
+    }
+    setDetail(null)
+    setBookingVenue(venue)
   }
   const submitBooking = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (!canCreateDemoBooking(role)) {
+      notify('Switch to the event-planner demo role to request a booking')
+      return
+    }
     if (!bookingVenue) return
     const form = new FormData(event.currentTarget)
     const date = String(form.get('date'))
@@ -147,15 +155,14 @@ function App() {
     const end = String(form.get('end'))
     const guests = Number(form.get('guests'))
     const eventName = String(form.get('event'))
-    if (!date || date < new Date().toISOString().slice(0, 10)) { notify('Choose a date that is today or later'); return }
-    if (end <= start) { notify('End time must be after start time'); return }
-    if (!Number.isInteger(guests) || guests < 1 || guests > bookingVenue.capacity) { notify(`Guest count must be between 1 and ${bookingVenue.capacity}`); return }
+    const validationError = validateBookingRequest(bookingVenue, { date, start, end, guests, event: eventName }, getLocalDateString())
+    if (validationError) { notify(validationError); return }
     const pricing = estimate(bookingVenue, start, end)
     const booking: Booking = {
       id: `VL-${Math.floor(1000 + Math.random() * 9000)}`, venueId: bookingVenue.id, venueName: bookingVenue.name,
       date, start, end, guests, event: eventName, customer: role === 'CUSTOMER' ? 'Alex Morgan' : 'Demo Customer',
       customerEmail: 'alex@demo.com', ownerId: bookingVenue.ownerId, status: 'PENDING', total: pricing.total,
-      deposit: Math.round(pricing.total * 0.25), createdAt: new Date().toISOString().slice(0, 10), message: bookingMessage,
+      deposit: Math.round(pricing.total * 0.25), createdAt: getLocalDateString(), message: bookingMessage,
     }
     persist('bookings', [booking, ...bookings], setBookings)
     setBookingVenue(null)
@@ -165,14 +172,29 @@ function App() {
     navigate('customer')
   }
   const updateBooking = (id: string, status: Booking['status']) => {
+    const booking = bookings.find((item) => item.id === id)
+    if (!booking || !canTransitionBooking(booking, status, role)) {
+      notify('This demo role cannot make that booking status change')
+      return
+    }
     persist('bookings', bookings.map((booking) => booking.id === id ? { ...booking, status } : booking), setBookings)
     notify(`Booking ${status.toLowerCase()}`)
   }
   const updateListing = (id: string, status: Venue['status']) => {
+    const venue = venues.find((item) => item.id === id)
+    if (!venue || !canModerateDemoListing(venue, status, role)) {
+      notify('Only the demo admin can review a pending listing')
+      return
+    }
     persist('venues', venues.map((venue) => venue.id === id ? { ...venue, status } : venue), setVenues)
     notify(status === 'APPROVED' ? 'Listing approved and now visible in search' : 'Listing status updated')
   }
   const simulatePayment = (id: string, successful: boolean) => {
+    const booking = bookings.find((item) => item.id === id)
+    if (!booking || !canSimulatePayment(booking, role)) {
+      notify('Demo payment is available only for your accepted bookings')
+      return
+    }
     const payment: Booking['payment'] = successful ? 'SUCCEEDED' : 'FAILED'
     persist('bookings', bookings.map((booking) => booking.id === id ? { ...booking, payment } : booking), setBookings)
     notify(successful ? 'Demo deposit paid — no real money was charged' : 'Demo payment failed. You can try again.')
@@ -180,11 +202,25 @@ function App() {
   const createListing = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
+    const listingInput = {
+      name: String(form.get('name') ?? '').trim(),
+      type: String(form.get('type') ?? '').trim(),
+      city: String(form.get('city') ?? '').trim(),
+      state: String(form.get('state') ?? '').trim().toUpperCase(),
+      address: String(form.get('address') ?? '').trim(),
+      price: Number(form.get('price')),
+      capacity: Number(form.get('capacity')),
+      description: String(form.get('description') ?? '').trim(),
+    }
+    const validationError = validateVenueListing(listingInput)
+    if (role !== 'OWNER' || validationError) {
+      notify(validationError ?? 'Switch to the demo venue-owner role to submit a listing')
+      return
+    }
     const next: Venue = {
-      id: `v${Date.now()}`, name: String(form.get('name')), city: String(form.get('city')), state: String(form.get('state')).toUpperCase(),
-      address: String(form.get('address')), type: String(form.get('type')), price: Number(form.get('price')), pricing: 'hour',
-      capacity: Number(form.get('capacity')), rating: 0, reviews: 0, image: `https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=1200&q=85`,
-      amenities: ['Parking', 'Wi-Fi'], description: String(form.get('description')), verified: false, indoor: true, ownerId: 'owner-1', status: 'PENDING',
+      id: `v${Date.now()}`, ...listingInput, pricing: 'hour',
+      rating: 0, reviews: 0, image: `https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=1200&q=85`,
+      amenities: ['Parking', 'Wi-Fi'], verified: false, indoor: true, ownerId: DEMO_OWNER_ID, status: 'PENDING',
     }
     persist('venues', [next, ...venues], setVenues)
     setListingOpen(false)
@@ -217,23 +253,23 @@ function App() {
 
       <main>
         {page === 'home' && <HomePage draft={draft} setDraft={setDraft} runSearch={runSearch} searchByEvent={searchByEvent} venues={approved} openDetail={setDetail} toggleSaved={toggleSaved} saved={saved} navigate={navigate} plannerText={plannerText} setPlannerText={setPlannerText} parsePlanner={parsePlanner} />}
-        {page === 'explore' && <ExplorePage query={query} setQuery={setQuery} visibleVenues={visibleVenues} count={approved.length} sort={sort} setSort={setSort} openDetail={setDetail} toggleSaved={toggleSaved} saved={saved} compared={compared} toggleRequired={toggleRequired} clear={() => { setQuery(blankSearch); setDraft(blankSearch) }} />}
-        {page === 'planner' && <PlannerPage text={plannerText} setText={setPlannerText} parsed={plannerParsed} parse={parsePlanner} query={query} setQuery={setQuery} matches={visibleVenues} openDetail={setDetail} toggleSaved={toggleSaved} saved={saved} />}
+        {page === 'explore' && <ExplorePage query={query} setQuery={setQuery} visibleVenues={visibleVenues} count={approved.length} sort={sort} setSort={setSort} openDetail={setDetail} toggleSaved={toggleSaved} saved={saved} compared={compared} toggleRequired={toggleQueryRequired} clear={() => { setQuery(blankSearch); setDraft(blankSearch) }} />}
+        {page === 'planner' && <PlannerPage text={plannerText} setText={setPlannerText} parsed={plannerParsed} parse={parsePlanner} query={query} setQuery={setQuery} matches={visibleVenues} openDetail={setDetail} toggleSaved={toggleSaved} saved={saved} toggleRequired={toggleQueryRequired} />}
         {page === 'saved' && <SavedPage venues={venues.filter((venue) => saved.includes(venue.id))} openDetail={setDetail} toggleSaved={toggleSaved} />}
         {page === 'compare' && <ComparePage venues={compareVenues} toggleCompared={toggleCompared} clearComparison={clearComparison} openDetail={setDetail} />}
         {page === 'customer' && <CustomerPage bookings={bookings} updateBooking={updateBooking} simulatePayment={simulatePayment} openDetail={(id) => setDetail(venues.find((venue) => venue.id === id) ?? null)} savedCount={saved.length} />}
         {page === 'owner' && <OwnerPage bookings={bookings} venues={venues} updateBooking={updateBooking} openListing={() => setListingOpen(true)} role={role} switchRole={() => setLoginOpen(true)} />}
-        {page === 'admin' && <AdminPage venues={venues} bookings={bookings} updateListing={updateListing} />}
+        {page === 'admin' && <AdminPage venues={venues} bookings={bookings} updateListing={updateListing} role={role} switchRole={() => setLoginOpen(true)} />}
       </main>
       <Footer navigate={navigate} />
 
-      {detail && <VenueDetail venue={detail} close={() => setDetail(null)} saved={saved.includes(detail.id)} toggleSaved={() => toggleSaved(detail)} compared={compared.includes(detail.id)} toggleCompared={() => toggleCompared(detail)} book={() => { setDetail(null); setBookingVenue(detail) }} contact={() => notify('Messaging is not included in this offline prototype.')} estimate={estimate} />}
+      {detail && <VenueDetail venue={detail} close={() => setDetail(null)} saved={saved.includes(detail.id)} toggleSaved={() => toggleSaved(detail)} compared={compared.includes(detail.id)} toggleCompared={() => toggleCompared(detail)} book={() => openBookingRequest(detail)} contact={() => notify('Messaging is not included in this offline prototype.')} estimate={estimate} />}
       {bookingVenue && <Modal title="Request to book" close={() => setBookingVenue(null)} wide><BookingForm venue={bookingVenue} submit={submitBooking} message={bookingMessage} setMessage={setBookingMessage} estimate={estimate} /></Modal>}
-      {loginOpen && <Modal title="Choose a demo role" close={() => setLoginOpen(false)}><p className="modal-intro">Switch between sample accounts to explore the customer, venue owner, and admin experiences.</p><div className="role-options">{([
+      {loginOpen && <Modal title="Choose a demo role" close={() => setLoginOpen(false)}><p className="modal-intro">Switch this browser’s local demo role to explore sample customer, venue-owner, and admin screens. This is not authentication or an authorization boundary.</p><div className="role-options">{([
         ['CUSTOMER', 'Event planner', 'alex@demo.com', 'Find and book venues'],
         ['OWNER', 'Venue owner', 'jordan@demo.com', 'Manage your space and requests'],
         ['ADMIN', 'Platform admin', 'admin@demo.com', 'Review listings and activity'],
-      ] as const).map(([key, title, email, description]) => <button key={key} className={`role-option ${role === key ? 'selected' : ''}`} onClick={() => setRoleAndClose(key)}><span className="role-avatar">{title[0]}</span><span><b>{title}</b><small>{email} · {description}</small></span>{role === key && <Check size={18} />}</button>)}</div><div className="demo-note"><ShieldCheck size={16} /> Demo mode only — no password or real account required.</div></Modal>}
+      ] as const).map(([key, title, email, description]) => <button key={key} className={`role-option ${role === key ? 'selected' : ''}`} onClick={() => setRoleAndClose(key)}><span className="role-avatar">{title[0]}</span><span><b>{title}</b><small>{email} · {description}</small></span>{role === key && <Check size={18} />}</button>)}</div><div className="demo-note"><ShieldCheck size={16} /> Local demo role only — no password, server session, or real authorization.</div></Modal>}
       {listingOpen && <Modal title="Create a venue listing" close={() => setListingOpen(false)} wide><form className="form-grid" onSubmit={createListing}><label>Venue name<input name="name" required placeholder="e.g. Cedar House Studio" /></label><label>Venue type<input name="type" required placeholder="Garden, loft, studio…" /></label><label>City<input name="city" required placeholder="Austin" /></label><label>State<input name="state" required maxLength={2} placeholder="TX" /></label><label>Street address<input name="address" required placeholder="123 Main Street" /></label><label>Hourly price<input name="price" type="number" min="1" required placeholder="125" /></label><label>Guest capacity<input name="capacity" type="number" min="1" required placeholder="60" /></label><label className="field-wide">Description<textarea name="description" rows={3} required placeholder="Tell guests what makes your venue special…" /></label><div className="field-wide form-note">New listings are submitted as pending and stay hidden until approved by an administrator.</div><button className="button-primary field-wide" type="submit">Submit for approval <ArrowRight size={16} /></button></form></Modal>}
       {toast && <div className="toast"><CheckCircle2 size={18} />{toast}</div>}
     </div>
@@ -269,29 +305,56 @@ function VenueGrid({ venues, openDetail, toggleSaved, saved, compact = false }: 
 
 function ExplorePage({ query, setQuery, visibleVenues, count, sort, setSort, openDetail, toggleSaved, saved, compared, toggleRequired, clear }: {
   query: SearchForm; setQuery: React.Dispatch<React.SetStateAction<SearchForm>>; visibleVenues: Venue[]; count: number;
-  sort: string; setSort: (value: string) => void; openDetail: (venue: Venue) => void; toggleSaved: (venue: Venue) => void;
+  sort: VenueSort; setSort: (value: VenueSort) => void; openDetail: (venue: Venue) => void; toggleSaved: (venue: Venue) => void;
   saved: string[]; compared: string[]; toggleRequired: (name: string) => void; clear: () => void
 }) {
   const [filtersOpen, setFiltersOpen] = useState(false)
-  return <section className="page-wrap"><div className="page-eyebrow"><Compass size={15} /> YOUR NEXT GOOD PLACE</div><div className="page-heading-row"><div><h1>Find your kind of space.</h1><p>Spaces for the moments you’ll remember.</p></div><button className="button-outline mobile-filter" onClick={() => setFiltersOpen(!filtersOpen)}><SlidersHorizontal size={16} /> Filters</button></div><form className="discovery-search" onSubmit={(event) => event.preventDefault()}><label><MapPin size={17} /><span><small>WHERE</small><input placeholder="City or neighborhood" value={query.city} onChange={(event) => setQuery((value) => ({ ...value, city: event.target.value }))} /></span></label><label><CalendarDays size={17} /><span><small>OCCASION</small><select value={query.event} onChange={(event) => setQuery((value) => ({ ...value, event: event.target.value }))}><option value="">Any occasion</option>{categories.map((category) => <option key={category.name}>{category.name}</option>)}</select></span></label><label><Users size={17} /><span><small>GUESTS</small><input type="number" min="1" placeholder="Any size" value={query.guests} onChange={(event) => setQuery((value) => ({ ...value, guests: event.target.value }))} /></span></label><label><span className="dollar-icon">$</span><span><small>MAX BUDGET</small><input type="number" min="1" placeholder="No limit" value={query.budget} onChange={(event) => setQuery((value) => ({ ...value, budget: event.target.value }))} /></span></label><button type="button" className="search-submit" onClick={() => setQuery((value) => ({ ...value }))}><Search size={17} /> Search</button></form>
-    <div className={`explore-layout ${filtersOpen ? 'filters-open' : ''}`}><aside className="filter-panel"><div className="filter-heading"><b>Refine your search</b><button onClick={clear}>Clear all</button></div><div className="filter-group"><b>Guest capacity</b><div className="select-shell"><Users size={15} /><input type="number" min="1" placeholder="Minimum guests" value={query.guests} onChange={(event) => setQuery((value) => ({ ...value, guests: event.target.value }))} /></div></div><div className="filter-group"><b>Budget per booking</b><div className="select-shell"><span>$</span><input type="number" min="1" placeholder="Maximum budget" value={query.budget} onChange={(event) => setQuery((value) => ({ ...value, budget: event.target.value }))} /></div></div><div className="filter-group"><b>Must-have amenities</b><div className="check-list">{amenities.slice(0, 8).map((name) => <label key={name}><input type="checkbox" checked={query.required.includes(name)} onChange={() => toggleRequired(name)} /><span className="check-custom" />{name}</label>)}</div></div><div className="map-preview"><div className="map-grid"><span className="map-road road-a" /><span className="map-road road-b" /><span className="map-road road-c" /><span className="map-pin pin-a"><MapPin size={17} fill="currentColor" /></span><span className="map-pin pin-b"><MapPin size={17} fill="currentColor" /></span><span className="map-pin pin-c"><MapPin size={17} fill="currentColor" /></span></div><span className="map-caption"><MapPin size={12} /> Austin area · demo map</span></div></aside>
-      <div className="results-panel"><div className="results-toolbar"><div><b>{visibleVenues.length} spaces</b><span> {visibleVenues.length !== count ? 'matching your search' : 'to make it memorable'}</span></div><label className="sort-control"><ArrowDownUp size={14} /><select value={sort} onChange={(event) => setSort(event.target.value)}><option value="recommended">Recommended</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="rating">Top rated</option></select></label></div>{(query.city || query.event || query.guests || query.budget || query.required.length > 0) && <div className="active-filters">{query.city && <button onClick={() => setQuery((value) => ({ ...value, city: '' }))}>{query.city}<X size={12} /></button>}{query.event && <button onClick={() => setQuery((value) => ({ ...value, event: '' }))}>{query.event}<X size={12} /></button>}{query.required.map((item) => <button key={item} onClick={() => toggleRequired(item)}>{item}<X size={12} /></button>)}</div>}<VenueGrid venues={visibleVenues} openDetail={openDetail} toggleSaved={toggleSaved} saved={saved} compact /><div className="results-footer">Showing {visibleVenues.length} of {count} handpicked spaces <span>•</span> <button onClick={clear}>Reset search</button></div>{visibleVenues.length > 0 && <div className="compare-bar">Compare spaces ({compared.length}/3) <span>Select the scales on venue details to add to your comparison.</span></div>}</div></div>
-  </section>
+  return (
+    <section className="page-wrap">
+      <div className="page-eyebrow"><Compass size={15} /> YOUR NEXT GOOD PLACE</div>
+      <div className="page-heading-row">
+        <div><h1>Find your kind of space.</h1><p>Spaces for the moments you’ll remember.</p></div>
+        <button className="button-outline mobile-filter" onClick={() => setFiltersOpen(!filtersOpen)}><SlidersHorizontal size={16} /> Filters</button>
+      </div>
+      <form className="discovery-search" onSubmit={(event) => event.preventDefault()}>
+        <label><MapPin size={17} /><span><small>WHERE</small><input placeholder="City or neighborhood" value={query.city} onChange={(event) => setQuery((value) => ({ ...value, city: event.target.value }))} /></span></label>
+        <label><CalendarDays size={17} /><span><small>OCCASION</small><select value={query.event} onChange={(event) => setQuery((value) => ({ ...value, event: event.target.value }))}><option value="">Any occasion</option>{categories.map((category) => <option key={category.name}>{category.name}</option>)}</select></span></label>
+        <label><Users size={17} /><span><small>GUESTS</small><input type="number" min="1" placeholder="Any size" value={query.guests} onChange={(event) => setQuery((value) => ({ ...value, guests: event.target.value }))} /></span></label>
+        <label><span className="dollar-icon">$</span><span><small>MAX ESTIMATED TOTAL</small><input type="number" min="1" placeholder="No limit" value={query.budget} onChange={(event) => setQuery((value) => ({ ...value, budget: event.target.value }))} /></span></label>
+        <button type="submit" className="search-submit"><Search size={17} /> Search</button>
+      </form>
+      <div className={`explore-layout ${filtersOpen ? 'filters-open' : ''}`}>
+        <aside className="filter-panel">
+          <div className="filter-heading"><b>Refine your search</b><button onClick={clear}>Clear all</button></div>
+          <div className="filter-group"><b>Guest capacity</b><div className="select-shell"><Users size={15} /><input type="number" min="1" placeholder="Minimum guests" value={query.guests} onChange={(event) => setQuery((value) => ({ ...value, guests: event.target.value }))} /></div></div>
+          <div className="filter-group"><b>Maximum estimated booking total</b><div className="select-shell"><span>$</span><input type="number" min="1" placeholder="No limit" value={query.budget} onChange={(event) => setQuery((value) => ({ ...value, budget: event.target.value }))} /></div><small className="filter-hint">Hourly venues use 4 hours; daily venues use their day rate. Fees and discounts are included.</small></div>
+          <div className="filter-group"><b>Must-have amenities</b><div className="check-list">{amenities.slice(0, 8).map((name) => <label key={name}><input type="checkbox" checked={query.required.includes(name)} onChange={() => toggleRequired(name)} /><span className="check-custom" />{name}</label>)}</div></div>
+          <div className="map-preview"><div className="map-grid"><span className="map-road road-a" /><span className="map-road road-b" /><span className="map-road road-c" /><span className="map-pin pin-a"><MapPin size={17} fill="currentColor" /></span><span className="map-pin pin-b"><MapPin size={17} fill="currentColor" /></span><span className="map-pin pin-c"><MapPin size={17} fill="currentColor" /></span></div><span className="map-caption"><MapPin size={12} /> Austin area · demo map</span></div>
+        </aside>
+        <div className="results-panel">
+          <div className="results-toolbar"><div><b>{visibleVenues.length} spaces</b><span> {visibleVenues.length !== count ? 'matching your search' : 'to make it memorable'}</span></div><label className="sort-control"><ArrowDownUp size={14} /><select value={sort} onChange={(event) => setSort(event.target.value as VenueSort)}><option value="recommended">Recommended</option><option value="price-low">Estimated total: low to high</option><option value="price-high">Estimated total: high to low</option><option value="rating">Top rated</option></select></label></div>
+          {(query.city || query.event || query.guests || query.budget || query.space || query.required.length > 0) && <div className="active-filters">
+            {query.city && <button onClick={() => setQuery((value) => ({ ...value, city: '' }))}>{query.city}<X size={12} /></button>}
+            {query.event && <button onClick={() => setQuery((value) => ({ ...value, event: '' }))}>{query.event}<X size={12} /></button>}
+            {query.guests && <button onClick={() => setQuery((value) => ({ ...value, guests: '' }))}>{query.guests} guests<X size={12} /></button>}
+            {query.budget && <button onClick={() => setQuery((value) => ({ ...value, budget: '' }))}>Under ${query.budget}<X size={12} /></button>}
+            {query.space && <button onClick={() => setQuery((value) => ({ ...value, space: '' }))}>{query.space}<X size={12} /></button>}
+            {query.required.map((item) => <button key={item} onClick={() => toggleRequired(item)}>{item}<X size={12} /></button>)}
+          </div>}
+          <VenueGrid venues={visibleVenues} openDetail={openDetail} toggleSaved={toggleSaved} saved={saved} compact />
+          <div className="results-footer">Showing {visibleVenues.length} of {count} handpicked spaces <span>•</span> <button onClick={clear}>Reset search</button></div>
+          {visibleVenues.length > 0 && <div className="compare-bar">Compare spaces ({compared.length}/3) <span>Sorting and budgets use an estimated booking total: four hours for hourly spaces, one day for daily spaces.</span></div>}
+        </div>
+      </div>
+    </section>
+  )
 }
 
-function PlannerPage({ text, setText, parsed, parse, query, setQuery, matches, openDetail, toggleSaved, saved }: {
+function PlannerPage({ text, setText, parsed, parse, query, setQuery, matches, openDetail, toggleSaved, saved, toggleRequired }: {
   text: string; setText: (value: string) => void; parsed: boolean; parse: () => void; query: SearchForm;
   setQuery: React.Dispatch<React.SetStateAction<SearchForm>>; matches: Venue[]; openDetail: (venue: Venue) => void;
-  toggleSaved: (venue: Venue) => void; saved: string[]
+  toggleSaved: (venue: Venue) => void; saved: string[]; toggleRequired: (name: string) => void
 }) {
-  const matchScore = (venue: Venue) => {
-    let score = 55
-    if (!query.city || `${venue.city} ${venue.state}`.toLowerCase().includes(query.city.toLowerCase())) score += 12
-    if (!query.guests || venue.capacity >= Number(query.guests)) score += 12
-    if (!query.budget || (venue.pricing === 'day' ? venue.price <= Number(query.budget) : venue.price * 4 <= Number(query.budget))) score += 10
-    score += Math.min(11, query.required.filter((item) => venue.amenities.includes(item)).length * 4)
-    return Math.min(99, score)
-  }
   return (
     <section className="planner-page">
       <div className="planner-intro">
@@ -314,17 +377,22 @@ function PlannerPage({ text, setText, parsed, parse, query, setQuery, matches, o
             <label>Maximum budget<input type="number" value={query.budget} onChange={(event) => setQuery((value) => ({ ...value, budget: event.target.value }))} placeholder="No limit" /></label>
             <label>Space<select value={query.space} onChange={(event) => setQuery((value) => ({ ...value, space: event.target.value as SearchForm['space'] }))}><option value="">Indoor or outdoor</option><option value="indoor">Indoor only</option><option value="outdoor">Outdoor only</option></select></label>
           </div>
-          <div className="planner-amenities"><b>Must-haves</b>{amenities.slice(0, 8).map((name) => <label key={name}><input type="checkbox" checked={query.required.includes(name)} onChange={() => setQuery((value) => ({ ...value, required: value.required.includes(name) ? value.required.filter((item) => item !== name) : [...value.required, name] }))} />{name}</label>)}</div>
+          <div className="planner-amenities"><b>Must-haves</b>{amenities.slice(0, 8).map((name) => <label key={name}><input type="checkbox" checked={query.required.includes(name)} onChange={() => toggleRequired(name)} />{name}</label>)}</div>
         </div>
         <div className="recommendations-heading"><div><div className="eyebrow">THOUGHTFUL MATCHES</div><h2>Your spaces to consider</h2></div><span>Ranked from real venue details · {matches.length} matches</span></div>
-        {matches.length ? <div className="recommendations-list">{matches.map((venue) => <article className="recommendation-card" key={venue.id}>
-          <button className="recommendation-image" onClick={() => openDetail(venue)}><img src={venue.image} alt={venue.name} /></button>
-          <div className="recommendation-info"><span className="match-label"><Sparkles size={13} /> {matchScore(venue)}% match</span><h3>{venue.name}</h3><p><MapPin size={13} /> {venue.city}, {venue.state} · {venue.type}</p>
-            <div className="match-reasons">{[query.city && `${venue.city} location`, venue.capacity >= Number(query.guests || 0) && 'Guest capacity fits', query.space && `${query.space} space`, ...query.required.filter((item) => venue.amenities.includes(item))].filter(Boolean).slice(0, 3).map((reason) => <span key={String(reason)}><Check size={12} /> {reason}</span>)}</div>
-          </div>
-          <div className="recommendation-price"><span><Star size={14} fill="currentColor" /> {venue.rating}</span><b>{money(venue.price)}<small> / {venue.pricing}</small></b><button className="button-outline" onClick={() => openDetail(venue)}>View space</button></div>
-          <button className={`recommendation-save ${saved.includes(venue.id) ? 'is-saved' : ''}`} onClick={() => toggleSaved(venue)} aria-label={saved.includes(venue.id) ? 'Remove saved space' : 'Save space'}><Heart size={16} fill={saved.includes(venue.id) ? 'currentColor' : 'none'} /></button>
-        </article>)}</div> : <div className="empty-state"><div className="empty-icon"><Search /></div><h3>No exact matches, just yet</h3><p>Try removing a must-have or increasing your budget to see more venues.</p></div>}
+        {matches.length ? <div className="recommendations-list">{matches.map((venue) => {
+          const match = scoreVenueMatch(venue, query)
+          return <article className="recommendation-card" key={venue.id}>
+            <button className="recommendation-image" onClick={() => openDetail(venue)}><img src={venue.image} alt={venue.name} /></button>
+            <div className="recommendation-info">
+              <span className="match-label"><Sparkles size={13} /> {match.score === null ? 'Add preferences for a match score' : `${match.score}% match`}</span>
+              <h3>{venue.name}</h3><p><MapPin size={13} /> {venue.city}, {venue.state} · {venue.type}</p>
+              {match.reasons.length > 0 && <div className="match-reasons">{match.reasons.map((reason) => <span className={reason.matched ? 'reason-matched' : 'reason-unmatched'} key={reason.label}>{reason.matched ? <Check size={12} /> : <X size={12} />} {reason.label}</span>)}</div>}
+            </div>
+            <div className="recommendation-price"><span><Star size={14} fill="currentColor" /> {venue.rating}</span><b>{money(estimateBooking(venue).total)}<small> est. total</small></b><button className="button-outline" onClick={() => openDetail(venue)}>View space</button></div>
+            <button className={`recommendation-save ${saved.includes(venue.id) ? 'is-saved' : ''}`} onClick={() => toggleSaved(venue)} aria-label={saved.includes(venue.id) ? 'Remove saved space' : 'Save space'}><Heart size={16} fill={saved.includes(venue.id) ? 'currentColor' : 'none'} /></button>
+          </article>
+        })}</div> : <div className="empty-state"><div className="empty-icon"><Search /></div><h3>No exact matches, just yet</h3><p>Try removing a must-have or increasing your budget to see more venues.</p></div>}
       </>}
       <div className="planner-disclaimer"><CircleHelp size={15} /> This offline prototype uses a deterministic keyword simulator — no AI model is connected. Match explanations reflect seeded venue details.</div>
     </section>
@@ -346,8 +414,20 @@ function CustomerPage({ bookings, updateBooking, simulatePayment, openDetail, sa
 }
 
 function BookingCard({ booking, updateBooking, simulatePayment, openDetail }: { booking: Booking; updateBooking: (id: string, status: Booking['status']) => void; simulatePayment: (id: string, successful: boolean) => void; openDetail: (id: string) => void }) {
-  const date = new Date(`${booking.date}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-  return <article className="booking-card"><div className="booking-card-top"><div><span className={`status-pill status-${booking.status.toLowerCase()}`}>{booking.status}</span><span className="booking-reference">Ref. {booking.id}</span></div><button className="text-button" onClick={() => openDetail(booking.venueId)}>View venue <ArrowRight size={14} /></button></div><h3>{booking.venueName}</h3><div className="booking-details"><span><CalendarDays size={14} /> {date}</span><span><Clock3 size={14} /> {booking.start}–{booking.end}</span><span><Users size={14} /> {booking.guests} guests</span></div><div className="booking-card-bottom"><span>Estimate <b>{money(booking.total)}</b><small> · Deposit {money(booking.deposit)}</small></span><div>{booking.payment && <span className={`payment-status ${booking.payment.toLowerCase()}`}>{booking.payment === 'SUCCEEDED' ? 'Deposit paid' : 'Payment failed'}</span>}{booking.status === 'ACCEPTED' && !booking.payment && <><button className="button-primary small-button" onClick={() => simulatePayment(booking.id, true)}>Pay demo deposit</button><button className="failure-link" onClick={() => simulatePayment(booking.id, false)}>Test failed payment</button></>}{booking.status === 'PENDING' && <button className="button-outline small-button" onClick={() => updateBooking(booking.id, 'CANCELLED')}>Cancel request</button>}</div></div></article>
+  const date = formatLocalDate(booking.date)
+  return <article className="booking-card">
+    <div className="booking-card-top"><div><span className={`status-pill status-${booking.status.toLowerCase()}`}>{booking.status}</span><span className="booking-reference">Ref. {booking.id}</span></div><button className="text-button" onClick={() => openDetail(booking.venueId)}>View venue <ArrowRight size={14} /></button></div>
+    <h3>{booking.venueName}</h3>
+    <div className="booking-details"><span><CalendarDays size={14} /> {date}</span><span><Clock3 size={14} /> {booking.start}–{booking.end}</span><span><Users size={14} /> {booking.guests} guests</span></div>
+    <div className="booking-card-bottom">
+      <span>Estimate <b>{money(booking.total)}</b><small> · Deposit {money(booking.deposit)}</small></span>
+      <div>
+        {booking.payment && <span className={`payment-status ${booking.payment.toLowerCase()}`}>{booking.payment === 'SUCCEEDED' ? 'Demo deposit paid' : 'Demo payment failed'}</span>}
+        {booking.status === 'ACCEPTED' && booking.payment !== 'SUCCEEDED' && <><button className="button-primary small-button" onClick={() => simulatePayment(booking.id, true)}>Pay demo deposit</button><button className="failure-link" onClick={() => simulatePayment(booking.id, false)}>Test failed payment</button><small className="demo-payment-note">Simulation only — no real charge.</small></>}
+        {booking.status === 'PENDING' && <button className="button-outline small-button" onClick={() => updateBooking(booking.id, 'CANCELLED')}>Cancel request</button>}
+      </div>
+    </div>
+  </article>
 }
 
 function OwnerPage({ bookings, venues, updateBooking, openListing, role, switchRole }: { bookings: Booking[]; venues: Venue[]; updateBooking: (id: string, status: Booking['status']) => void; openListing: () => void; role: Role; switchRole: () => void }) {
@@ -355,10 +435,11 @@ function OwnerPage({ bookings, venues, updateBooking, openListing, role, switchR
   const mine = venues.filter((venue) => venue.ownerId === 'owner-1')
   const incoming = bookings.filter((booking) => booking.ownerId === 'owner-1')
   const pending = incoming.filter((booking) => booking.status === 'PENDING')
-  return <section className="dashboard-wrap"><div className="dashboard-welcome owner-welcome"><div className="eyebrow">YOUR LITTLE CORNER OF VENUELOOKUP</div><h1>Welcome back, Jordan.</h1><p>Your spaces, bookings and next great gatherings.</p><button className="button-primary" onClick={openListing}><Plus size={16} /> Add a space</button><span className="dashboard-avatar">JR</span></div><div className="stat-grid"><div className="stat-card"><span>Your listings</span><b>{mine.length}</b><small>{mine.filter((venue) => venue.status === 'APPROVED').length} visible to guests</small></div><div className="stat-card"><span>Booking requests</span><b>{pending.length}</b><small>Worth a look</small></div><div className="stat-card"><span>Accepted bookings</span><b>{incoming.filter((booking) => booking.status === 'ACCEPTED').length}</b><small>On the calendar</small></div></div><div className="dashboard-section-heading"><div><div className="eyebrow">A NOTE FROM A GUEST</div><h2>Booking requests</h2></div><span className="demo-pill">DEMO ACTIVITY</span></div>{incoming.length ? <div className="booking-list">{incoming.map((booking) => <article className="booking-card" key={booking.id}><div className="booking-card-top"><span className={`status-pill status-${booking.status.toLowerCase()}`}>{booking.status}</span><span className="booking-reference">Ref. {booking.id}</span></div><h3>{booking.venueName}</h3><div className="booking-details"><span><CalendarDays size={14} /> {booking.date}</span><span><Users size={14} /> {booking.guests} guests · {booking.event}</span></div><p className="guest-message">“{booking.message || 'Looking forward to gathering at your venue.'}”</p>{booking.status === 'PENDING' && <div className="owner-actions"><button className="button-primary small-button" onClick={() => updateBooking(booking.id, 'ACCEPTED')}><Check size={15} /> Accept request</button><button className="button-outline small-button" onClick={() => updateBooking(booking.id, 'REJECTED')}>Decline</button></div>}</article>)}</div> : <div className="empty-state"><h3>No requests just yet</h3><p>New booking enquiries will appear here.</p></div>}<div className="dashboard-section-heading listing-heading"><div><div className="eyebrow">YOUR SPACES</div><h2>Listing health</h2></div></div><div className="owner-listings">{mine.map((venue) => <div className="owner-listing" key={venue.id}><img src={venue.image} alt={venue.name} /><span><b>{venue.name}</b><small>{venue.city}, {venue.state} · {money(venue.price)}/{venue.pricing}</small></span><span className={`status-pill status-${venue.status.toLowerCase()}`}>{venue.status}</span></div>)}</div></section>
+  return <section className="dashboard-wrap"><div className="dashboard-welcome owner-welcome"><div className="eyebrow">YOUR LITTLE CORNER OF VENUELOOKUP</div><h1>Welcome back, Jordan.</h1><p>Your spaces, bookings and next great gatherings.</p><button className="button-primary" onClick={openListing}><Plus size={16} /> Add a space</button><span className="dashboard-avatar">JR</span></div><div className="stat-grid"><div className="stat-card"><span>Your listings</span><b>{mine.length}</b><small>{mine.filter((venue) => venue.status === 'APPROVED').length} visible to guests</small></div><div className="stat-card"><span>Booking requests</span><b>{pending.length}</b><small>Worth a look</small></div><div className="stat-card"><span>Accepted bookings</span><b>{incoming.filter((booking) => booking.status === 'ACCEPTED').length}</b><small>On the calendar</small></div></div><div className="dashboard-section-heading"><div><div className="eyebrow">A NOTE FROM A GUEST</div><h2>Booking requests</h2></div><span className="demo-pill">DEMO ACTIVITY</span></div>{incoming.length ? <div className="booking-list">{incoming.map((booking) => <article className="booking-card" key={booking.id}><div className="booking-card-top"><span className={`status-pill status-${booking.status.toLowerCase()}`}>{booking.status}</span><span className="booking-reference">Ref. {booking.id}</span></div><h3>{booking.venueName}</h3><div className="booking-details"><span>  <CalendarDays size={14} /> {formatLocalDate(booking.date)}</span><span><Users size={14} /> {booking.guests} guests · {booking.event}</span></div><p className="guest-message">“{booking.message || 'Looking forward to gathering at your venue.'}”</p>{booking.status === 'PENDING' && <div className="owner-actions"><button className="button-primary small-button" onClick={() => updateBooking(booking.id, 'ACCEPTED')}><Check size={15} /> Accept request</button><button className="button-outline small-button" onClick={() => updateBooking(booking.id, 'REJECTED')}>Decline</button></div>}</article>)}</div> : <div className="empty-state"><h3>No requests just yet</h3><p>New booking enquiries will appear here.</p></div>}<div className="dashboard-section-heading listing-heading"><div><div className="eyebrow">YOUR SPACES</div><h2>Listing health</h2></div></div><div className="owner-listings">{mine.map((venue) => <div className="owner-listing" key={venue.id}><img src={venue.image} alt={venue.name} /><span><b>{venue.name}</b><small>{venue.city}, {venue.state} · {money(venue.price)}/{venue.pricing}</small></span><span className={`status-pill status-${venue.status.toLowerCase()}`}>{venue.status}</span></div>)}</div></section>
 }
 
-function AdminPage({ venues, bookings, updateListing }: { venues: Venue[]; bookings: Booking[]; updateListing: (id: string, status: Venue['status']) => void }) {
+function AdminPage({ venues, bookings, updateListing, role, switchRole }: { venues: Venue[]; bookings: Booking[]; updateListing: (id: string, status: Venue['status']) => void; role: Role; switchRole: () => void }) {
+  if (role !== 'ADMIN') return <section className="access-panel"><div className="access-icon"><ShieldCheck /></div><div className="eyebrow">DEMO ADMIN VIEW</div><h1>Review the marketplace.</h1><p>This sample dashboard is available only after choosing the local admin demo role. The switch is for prototyping and is not server authentication or authorization.</p><button className="button-primary" onClick={switchRole}>Choose demo role <ArrowRight size={16} /></button></section>
   const pending = venues.filter((venue) => venue.status === 'PENDING')
   return <section className="dashboard-wrap"><div className="dashboard-welcome admin-welcome"><div className="eyebrow">THE CARE BEHIND THE CURATION</div><h1>Good morning, Admin.</h1><p>A considered view of what’s happening across the marketplace.</p><span className="dashboard-avatar">AD</span></div><div className="stat-grid stat-grid-four"><div className="stat-card"><span>People in the community</span><b>128</b><small>Demo accounts</small></div><div className="stat-card"><span>Spaces listed</span><b>{venues.length}</b><small>{venues.filter((venue) => venue.status === 'APPROVED').length} published</small></div><div className="stat-card"><span>Need your review</span><b>{pending.length}</b><small>Listings to look at</small></div><div className="stat-card"><span>Booking requests</span><b>{bookings.length}</b><small>All statuses</small></div></div><div className="dashboard-section-heading"><div><div className="eyebrow">A HOST IS WAITING</div><h2>Spaces for your review</h2></div><span className="demo-pill">DEMO MODERATION</span></div>{pending.length ? <div className="moderation-list">{pending.map((venue) => <article className="moderation-card" key={venue.id}><img src={venue.image} alt={venue.name} /><div className="moderation-info"><span className="status-pill status-pending">PENDING REVIEW</span><h3>{venue.name}</h3><p><MapPin size={14} /> {venue.city}, {venue.state} · {venue.type}</p><p>{venue.description}</p><small>Up to {venue.capacity} guests · {money(venue.price)} / {venue.pricing} · submitted by {venue.ownerId}</small></div><div className="moderation-actions"><button className="button-primary small-button" onClick={() => updateListing(venue.id, 'APPROVED')}><Check size={14} /> Approve</button><button className="button-outline small-button" onClick={() => updateListing(venue.id, 'REJECTED')}>Decline</button></div></article>)}</div> : <div className="empty-state"><h3>All caught up</h3><p>There are no listings waiting for review.</p></div>}<div className="dashboard-section-heading listing-heading"><div><div className="eyebrow">MARKETPLACE ACTIVITY</div><h2>Booking overview</h2></div></div><div className="admin-booking-list">{bookings.map((booking) => <div className="admin-booking-row" key={booking.id}><span>{booking.id}</span><b>{booking.venueName}</b><span>{booking.customer}</span><span className={`status-pill status-${booking.status.toLowerCase()}`}>{booking.status}</span><b>{money(booking.total)}</b></div>)}</div><p className="demo-disclaimer">Demo analytics are derived from sample marketplace records. No real user accounts, charges, or host revenue are present.</p></section>
 }
@@ -406,8 +487,24 @@ function VenueDetail({ venue, close, saved, toggleSaved, compared, toggleCompare
 function BookingForm({ venue, submit, message, setMessage, estimate }: { venue: Venue; submit: (event: React.FormEvent<HTMLFormElement>) => void; message: string; setMessage: (value: string) => void; estimate: (venue: Venue, start: string, end: string) => { base: number; cleaning: number; service: number; discount: number; total: number } }) {
   const [start, setStart] = useState('16:00')
   const [end, setEnd] = useState('20:00')
+  const [defaultDate] = useState(() => getDefaultBookingDate())
   const pricing = estimate(venue, start, end)
-  return <form className="booking-form" onSubmit={submit}><div className="booking-venue-summary"><img src={venue.image} alt={venue.name} /><span><b>{venue.name}</b><small>{venue.city}, {venue.state} · Up to {venue.capacity} guests</small></span><span className="booking-rate">{money(venue.price)}<small> / {venue.pricing}</small></span></div><div className="form-grid"><label>Event date<input name="date" type="date" required min={DEMO_TODAY} defaultValue="2026-12-12" /></label><label>Occasion<select name="event" required defaultValue="Birthday">{categories.map((category) => <option key={category.name}>{category.name}</option>)}</select></label><label>Start time<input name="start" type="time" value={start} onChange={(event) => setStart(event.target.value)} required /></label><label>End time<input name="end" type="time" value={end} onChange={(event) => setEnd(event.target.value)} required /></label><label>Guest count<input name="guests" type="number" min="1" max={venue.capacity} defaultValue={Math.min(40, venue.capacity)} required /><small>Venue capacity: {venue.capacity}</small></label><label className="field-wide">A note for your host<textarea value={message} onChange={(event) => setMessage(event.target.value)} rows={3} placeholder="Tell the host a little about your event…" /></label></div><div className="booking-estimate"><span>Estimated total <b>{money(pricing.total)}</b></span><small>Includes {money(pricing.cleaning)} cleaning and {money(pricing.service)} service fee{pricing.discount ? ` · ${money(pricing.discount)} offer applied` : ''}</small><span className="deposit-row">Demo deposit estimate <b>{money(Math.round(pricing.total * 0.25))}</b></span></div><p className="demo-note-inline"><ShieldCheck size={15} /> Request only — no real money or payment details are collected.</p><button className="button-primary submit-booking" type="submit">Send booking request <ArrowRight size={16} /></button></form>
+  return (
+    <form className="booking-form" onSubmit={submit}>
+      <div className="booking-venue-summary"><img src={venue.image} alt={venue.name} /><span><b>{venue.name}</b><small>{venue.city}, {venue.state} · Up to {venue.capacity} guests</small></span><span className="booking-rate">{money(venue.price)}<small> / {venue.pricing}</small></span></div>
+      <div className="form-grid">
+        <label>Event date<input name="date" type="date" required min={DEMO_TODAY} defaultValue={defaultDate} /></label>
+        <label>Occasion<select name="event" required defaultValue="Birthday">{categories.map((category) => <option key={category.name}>{category.name}</option>)}</select></label>
+        <label>Start time<input name="start" type="time" value={start} onChange={(event) => setStart(event.target.value)} required /></label>
+        <label>End time<input name="end" type="time" value={end} onChange={(event) => setEnd(event.target.value)} required /></label>
+        <label>Guest count<input name="guests" type="number" min="1" max={venue.capacity} defaultValue={Math.min(40, venue.capacity)} required /><small>Venue capacity: {venue.capacity}</small></label>
+        <label className="field-wide">A note for your host<textarea value={message} onChange={(event) => setMessage(event.target.value)} rows={3} placeholder="Tell the host a little about your event…" /></label>
+      </div>
+      <div className="booking-estimate"><span>Estimated total <b>{money(pricing.total)}</b></span><small>Includes {money(pricing.cleaning)} cleaning and {money(pricing.service)} service fee{pricing.discount ? ` · ${money(pricing.discount)} offer applied` : ''}</small><span className="deposit-row">Demo deposit estimate <b>{money(Math.round(pricing.total * 0.25))}</b></span></div>
+      <p className="demo-note-inline"><ShieldCheck size={15} /> Request only — no real money or payment details are collected.</p>
+      <button className="button-primary submit-booking" type="submit">Send booking request <ArrowRight size={16} /></button>
+    </form>
+  )
 }
 
 function Modal({ title, close, children, wide = false }: { title: string; close: () => void; children: React.ReactNode; wide?: boolean }) {

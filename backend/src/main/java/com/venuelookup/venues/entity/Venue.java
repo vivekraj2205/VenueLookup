@@ -1,0 +1,136 @@
+package com.venuelookup.venues.entity;
+
+import java.math.BigDecimal;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+
+import com.venuelookup.common.persistence.BaseEntity;
+import com.venuelookup.users.entity.VenueOwnerProfile;
+
+@Entity
+@Table(name = "venues")
+public class Venue extends BaseEntity {
+
+	@NotNull
+	@ManyToOne(fetch = FetchType.LAZY, optional = false)
+	@JoinColumn(name = "owner_profile_id", nullable = false)
+	private VenueOwnerProfile ownerProfile;
+
+	@NotBlank
+	@Size(max = 160)
+	@Column(nullable = false, length = 160)
+	private String name;
+
+	@NotBlank
+	@Size(max = 80)
+	@Column(name = "venue_type", nullable = false, length = 80)
+	private String venueType;
+
+	@NotBlank
+	@Size(max = 512)
+	@Column(name = "street_address", nullable = false, length = 512)
+	private String streetAddress;
+
+	@NotBlank
+	@Size(max = 100)
+	@Column(nullable = false, length = 100)
+	private String city;
+
+	@NotBlank
+	@Pattern(regexp = "[A-Z]{2}")
+	@Column(name = "state_code", nullable = false, length = 2)
+	private String stateCode;
+
+	@NotBlank
+	@Size(max = 4000)
+	@Column(nullable = false, length = 4000)
+	private String description;
+
+	@NotNull
+	@Enumerated(EnumType.STRING)
+	@Column(name = "pricing_unit", nullable = false, length = 10)
+	private PricingUnit pricingUnit;
+
+	@NotNull
+	@DecimalMin("0.01")
+	@Column(nullable = false, precision = 12, scale = 2)
+	private BigDecimal price;
+
+	@NotNull
+	@DecimalMin("0.00")
+	@DecimalMax("100.00")
+	@Column(name = "discount_percent", nullable = false, precision = 5, scale = 2)
+	private BigDecimal discountPercent = BigDecimal.ZERO;
+
+	@Min(1)
+	@Column(nullable = false)
+	private int capacity;
+
+	@Column(nullable = false)
+	private boolean indoor;
+
+	@Column(nullable = false)
+	private boolean verified;
+
+	@NotNull
+	@Enumerated(EnumType.STRING)
+	@Column(nullable = false, length = 16)
+	private VenueStatus status = VenueStatus.PENDING;
+
+	protected Venue() {
+	}
+
+	public VenueOwnerProfile getOwnerProfile() {
+		return ownerProfile;
+	}
+
+	public String getName() {
+		return name;
+	}
+
+	public String getVenueType() {
+		return venueType;
+	}
+
+	public String getCity() {
+		return city;
+	}
+
+	public String getStateCode() {
+		return stateCode;
+	}
+
+	public PricingUnit getPricingUnit() {
+		return pricingUnit;
+	}
+
+	public BigDecimal getPrice() {
+		return price;
+	}
+
+	public int getCapacity() {
+		return capacity;
+	}
+
+	public boolean isIndoor() {
+		return indoor;
+	}
+
+	public VenueStatus getStatus() {
+		return status;
+	}
+}
