@@ -36,6 +36,10 @@ public class VenueImage extends BaseEntity {
 	@Column(name = "display_order", nullable = false)
 	private int displayOrder;
 
+	@Size(max = 512)
+	@Column(name = "storage_key", length = 512)
+	private String storageKey;
+
 	protected VenueImage() {
 	}
 
@@ -60,5 +64,9 @@ public class VenueImage extends BaseEntity {
 
 	public int getDisplayOrder() {
 		return displayOrder;
+	}
+
+	public String getStorageKey() {
+		return storageKey;
 	}
 }

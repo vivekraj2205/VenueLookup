@@ -1,12 +1,18 @@
 package com.venuelookup.venues.entity;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.EnumSet;
+import java.util.Set;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.Convert;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
@@ -19,6 +25,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import com.venuelookup.common.persistence.BaseEntity;
+import com.venuelookup.users.entity.User;
 import com.venuelookup.users.entity.VenueOwnerProfile;
 
 @Entity
@@ -86,10 +93,27 @@ public class Venue extends BaseEntity {
 	@Column(nullable = false)
 	private boolean verified;
 
+	@ElementCollection(fetch = FetchType.LAZY)
+	@CollectionTable(name = "venue_event_types", joinColumns = @JoinColumn(name = "venue_id"))
+	@Column(name = "event_type", nullable = false, length = 32)
+	@Convert(converter = VenueEventTypeConverter.class)
+	private Set<VenueEventType> eventTypes = EnumSet.noneOf(VenueEventType.class);
+
 	@NotNull
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false, length = 16)
 	private VenueStatus status = VenueStatus.PENDING;
+
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "reviewed_by")
+	private User reviewedBy;
+
+	@Column(name = "reviewed_at")
+	private Instant reviewedAt;
+
+	@Size(max = 1000)
+	@Column(name = "rejection_reason", length = 1000)
+	private String rejectionReason;
 
 	protected Venue() {
 	}
@@ -132,5 +156,67 @@ public class Venue extends BaseEntity {
 
 	public VenueStatus getStatus() {
 		return status;
+	}
+
+	public Set<VenueEventType> getEventTypes() {
+		return Set.copyOf(eventTypes);
+	}
+
+	public User getReviewedBy() {
+		return reviewedBy;
+	}
+
+	public Instant getReviewedAt() {
+		return reviewedAt;
+	}
+
+	public String getRejectionReason() {
+		return rejectionReason;
+	}
+
+	public void approve(User reviewer) {
+		requireReviewer(reviewer);
+		status = status.approve();
+		recordReview(reviewer, null);
+	}
+
+	public void reject(User reviewer, String reason) {
+		if (reason == null || reason.isBlank() || reason.length() > 1000) {
+			throw new IllegalArgumentException("A rejection reason of at most 1000 characters is required");
+		}
+		requireReviewer(reviewer);
+		status = status.reject();
+		recordReview(reviewer, reason.trim());
+	}
+
+	public void resubmit() {
+		status = status.resubmit();
+		clearReview();
+	}
+
+	public void markMaterialEdit() {
+		VenueStatus updatedStatus = status.afterMaterialEdit();
+		if (updatedStatus != status) {
+			status = updatedStatus;
+			clearReview();
+		}
+	}
+
+	private void recordReview(User reviewer, String reason) {
+		reviewedBy = reviewer;
+		reviewedAt = Instant.now();
+		rejectionReason = reason;
+	}
+
+	private void requireReviewer(User reviewer) {
+		if (reviewer == null) {
+			throw new IllegalArgumentException("A reviewer is required");
+		}
+	}
+
+	private void clearReview() {
+		reviewedBy = null;
+		reviewedAt = null;
+		rejectionReason = null;
 	}
 }

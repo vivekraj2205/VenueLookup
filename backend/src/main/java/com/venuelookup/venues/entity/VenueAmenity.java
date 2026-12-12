@@ -31,7 +31,7 @@ public class VenueAmenity extends BaseEntity {
 
 	public VenueAmenity(Venue venue, String amenityName) {
 		this.venue = venue;
-		this.amenityName = amenityName;
+		this.amenityName = Amenity.fromLabel(amenityName).label();
 	}
 
 	public Venue getVenue() {
