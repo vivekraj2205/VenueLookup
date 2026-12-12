@@ -254,6 +254,10 @@ public class Venue extends BaseEntity {
 		}
 	}
 
+	public void markVerified() {
+		verified = true;
+	}
+
 	public void updateListing(
 			String name,
 			String venueType,

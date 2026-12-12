@@ -21,4 +21,6 @@ public interface VenueRepository extends JpaRepository<Venue, UUID>, JpaSpecific
 	List<Venue> findAllByOwnerProfile_User_IdOrderByCreatedAtDesc(UUID userId);
 
 	Page<Venue> findAllByStatus(VenueStatus status, Pageable pageable);
+
+	boolean existsByNameAndStreetAddress(String name, String streetAddress);
 }

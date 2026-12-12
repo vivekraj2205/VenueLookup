@@ -65,7 +65,7 @@ The role picker displays the sample identities: `alex@demo.com`, `jordan@demo.co
 - Demo payment actions do not move money. Venue photography is loaded from Unsplash and needs an internet connection; the UI still works if an image fails to load.
 - Demo account switching is intentionally not an authentication mechanism. Do not deploy this prototype as-is.
 
-## Backend (identity and catalog-domain milestones)
+## Backend (identity, catalog, and moderation)
 
 The backend is a Java 21 / Spring Boot 4.2 modular monolith in `backend/`. It exposes `GET /api/v1/health`, customer/owner registration at `POST /api/v1/auth/register`, login at `POST /api/v1/auth/login`, and authenticated identity at `GET /api/v1/auth/me`. Access is stateless with 15-minute JWTs, BCrypt password hashes, role-based authorization support, and an optional environment-configured initial admin. Refresh tokens are not issued; clients must log in again when an access token expires.
 
@@ -89,10 +89,13 @@ $env:DB_PASSWORD = $settings.DB_PASSWORD
 $env:JWT_SECRET_BASE64 = $settings.JWT_SECRET_BASE64
 Set-Location backend
 .\mvnw.cmd -B verify
+$env:SPRING_PROFILES_ACTIVE = "dev"
 .\mvnw.cmd spring-boot:run
 ```
 
 The Maven Wrapper downloads Maven on first use. `verify` runs unit and PostgreSQL integration tests; the integration tests skip when Docker is unavailable. With the backend running, check <http://localhost:8080/api/v1/health>.
+
+The `dev` profile seeds all 14 frontend sample venues, demo owner profiles, images, and moderation statuses. It is intentionally not active by default and creates accounts with random, unusable passwords stored only as BCrypt hashes. Seeded photos continue to use the frontend's Unsplash URLs; ratings/reviews are not fabricated, and the rejected sample receives a synthetic demo-only reason. The seeder is idempotent and must not be enabled in production.
 
 For MinIO-backed local image storage, set `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, `S3_ACCESS_KEY`, and `S3_SECRET_KEY` in `.env` (use local-only development values). In a terminal at the repository root, start MinIO and its bucket initializer:
 
@@ -119,4 +122,4 @@ Flyway V1 creates users, venue-owner profiles, venues, venue amenities/images, a
 
 GitHub Pages remains a static frontend host: pushing this backend does not make the Java API or PostgreSQL available through the Pages URL. The frontend is deliberately not connected to this incomplete API. CI runs Maven verification, including the PostgreSQL-backed integration suite, on GitHub Actions. Login throttling is not implemented yet; see [ADR 0001](backend/docs/adr/0001-stateless-access-tokens.md) for the recorded security decisions and follow-up.
 
-Known backend gaps: booking APIs, login throttling, production storage/hosting decisions, and frontend integration. The current public venue API does not make the frontend use a remote backend; the frontend remains localStorage-backed.
+Known backend gaps: booking APIs, login throttling, production storage/hosting decisions, and frontend integration. The frontend remains localStorage-backed; see [frontend integration mapping](backend/docs/frontend-integration.md) before beginning the API migration.
