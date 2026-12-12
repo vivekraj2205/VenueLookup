@@ -23,12 +23,21 @@ public class User extends BaseEntity {
 	@Column(name = "display_name", nullable = false, length = 120)
 	private String displayName;
 
+	@Column(name = "password_hash", length = 255)
+	private String passwordHash;
+
+	@jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+	@Column(nullable = false, length = 16)
+	private UserRole role;
+
 	protected User() {
 	}
 
-	public User(String email, String displayName) {
+	public User(String email, String displayName, String passwordHash, UserRole role) {
 		this.email = email;
 		this.displayName = displayName;
+		this.passwordHash = passwordHash;
+		this.role = role;
 	}
 
 	public String getEmail() {
@@ -37,5 +46,21 @@ public class User extends BaseEntity {
 
 	public String getDisplayName() {
 		return displayName;
+	}
+
+	public String getPasswordHash() {
+		return passwordHash;
+	}
+
+	public UserRole getRole() {
+		return role;
+	}
+
+	public void setPasswordHash(String passwordHash) {
+		this.passwordHash = passwordHash;
+	}
+
+	public void setRole(UserRole role) {
+		this.role = role;
 	}
 }

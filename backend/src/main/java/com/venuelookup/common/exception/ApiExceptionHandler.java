@@ -1,7 +1,6 @@
 package com.venuelookup.common.exception;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.List;
 
 import jakarta.validation.ConstraintViolationException;
 
@@ -9,45 +8,94 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+
+import com.venuelookup.users.service.EmailAlreadyRegisteredException;
+import com.venuelookup.users.service.InvalidCredentialsException;
+import com.venuelookup.users.service.InvalidRegistrationException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
 	@ExceptionHandler(MethodArgumentNotValidException.class)
 	public ResponseEntity<ProblemDetail> handleInvalidRequest(MethodArgumentNotValidException exception) {
-		Map<String, String> errors = new LinkedHashMap<>();
-		for (FieldError fieldError : exception.getBindingResult().getFieldErrors()) {
-			String message = fieldError.getDefaultMessage();
-			errors.putIfAbsent(fieldError.getField(), message == null ? "Invalid value" : message);
-		}
+		List<FieldViolation> errors = exception.getBindingResult().getFieldErrors().stream()
+				.map(this::toFieldViolation)
+				.toList();
+		return validationProblem(errors);
+	}
 
+	@ExceptionHandler(HandlerMethodValidationException.class)
+	public ResponseEntity<ProblemDetail> handleMethodValidation(HandlerMethodValidationException exception) {
+		return validationProblem(List.of());
+	}
+
+	@ExceptionHandler(HttpMessageNotReadableException.class)
+	public ResponseEntity<ProblemDetail> handleUnreadableRequest() {
+		return validationProblem(List.of());
+	}
+
+	@ExceptionHandler(EmailAlreadyRegisteredException.class)
+	public ResponseEntity<ProblemDetail> handleDuplicateEmail(EmailAlreadyRegisteredException exception) {
+		return problem(HttpStatus.CONFLICT, "Account conflict", exception.getMessage());
+	}
+
+	@ExceptionHandler(InvalidCredentialsException.class)
+	public ResponseEntity<ProblemDetail> handleInvalidCredentials(InvalidCredentialsException exception) {
+		return problem(HttpStatus.UNAUTHORIZED, "Authentication failed", exception.getMessage());
+	}
+
+	@ExceptionHandler(InvalidRegistrationException.class)
+	public ResponseEntity<ProblemDetail> handleInvalidRegistration(InvalidRegistrationException exception) {
+		return validationProblem(List.of(new FieldViolation(exception.getField(), "invalid_value", exception.getMessage())));
+	}
+
+	private FieldViolation toFieldViolation(FieldError fieldError) {
+		String message = fieldError.getDefaultMessage();
+		String code = fieldError.getCode();
+		return new FieldViolation(
+				fieldError.getField(),
+				code == null ? "invalid_value" : code.replaceAll("([a-z])([A-Z])", "$1_$2").toLowerCase(),
+				message == null ? "Invalid value" : message);
+	}
+
+	private ResponseEntity<ProblemDetail> validationProblem(List<FieldViolation> errors) {
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Request validation failed");
 		problem.setTitle("Validation failed");
 		problem.setProperty("errors", errors);
 		return ResponseEntity.badRequest().body(problem);
+	}
+
+	private ResponseEntity<ProblemDetail> problem(HttpStatus status, String title, String detail) {
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
+		problem.setTitle(title);
+		problem.setProperty("errors", List.of());
+		return ResponseEntity.status(status).body(problem);
 	}
 
 	@ExceptionHandler(ConstraintViolationException.class)
 	public ResponseEntity<ProblemDetail> handleConstraintViolation(ConstraintViolationException exception) {
-		Map<String, String> errors = new LinkedHashMap<>();
-		exception.getConstraintViolations().forEach(violation ->
-				errors.putIfAbsent(violation.getPropertyPath().toString(), violation.getMessage()));
-
-		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Request validation failed");
-		problem.setTitle("Validation failed");
-		problem.setProperty("errors", errors);
-		return ResponseEntity.badRequest().body(problem);
+		List<FieldViolation> errors = exception.getConstraintViolations().stream()
+				.map(violation -> new FieldViolation(
+						violation.getPropertyPath().toString(),
+						"invalid_value",
+						violation.getMessage()))
+				.toList();
+		return validationProblem(errors);
 	}
 
 	@ExceptionHandler(DataIntegrityViolationException.class)
 	public ResponseEntity<ProblemDetail> handleDataConflict() {
-		ProblemDetail problem = ProblemDetail.forStatusAndDetail(
-				HttpStatus.CONFLICT, "The request conflicts with existing data");
-		problem.setTitle("Data conflict");
-		return ResponseEntity.status(HttpStatus.CONFLICT).body(problem);
+		return problem(HttpStatus.CONFLICT, "Data conflict", "The request conflicts with existing data");
+	}
+
+	@ExceptionHandler(Exception.class)
+	public ResponseEntity<ProblemDetail> handleUnexpectedFailure() {
+		return problem(HttpStatus.INTERNAL_SERVER_ERROR, "Internal server error", "The request could not be completed");
 	}
 }

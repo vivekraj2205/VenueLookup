@@ -2,7 +2,7 @@
 
 A responsive event-venue discovery prototype built with React, TypeScript, and Vite, with a separate Java/Spring Boot backend foundation.
 
-> **Prototype scope:** The frontend remains a browser-only MVP using local business rules and `localStorage`; it does not call the backend. Demo role selection is not authentication or authorization. The backend is an initial milestone containing health monitoring, persistence mappings, and the initial schema only—no venue or booking APIs, real authentication, payment processing, or AI integration.
+> **Prototype scope:** The frontend remains a browser-only MVP using local business rules and `localStorage`; it does not call the backend. Demo role selection is not authentication or authorization. The backend now provides health monitoring and a first identity/access milestone; venue and booking APIs, payment processing, and AI integration are not implemented.
 
 ## Run locally
 
@@ -65,20 +65,22 @@ The role picker displays the sample identities: `alex@demo.com`, `jordan@demo.co
 - Demo payment actions do not move money. Venue photography is loaded from Unsplash and needs an internet connection; the UI still works if an image fails to load.
 - Demo account switching is intentionally not an authentication mechanism. Do not deploy this prototype as-is.
 
-## Backend (initial milestone)
+## Backend (identity milestone)
 
-The backend is a Java 21 / Spring Boot 4.2 modular monolith in `backend/`. It currently exposes `GET /api/v1/health`, uses Flyway for PostgreSQL schema creation, and validates Hibernate mappings against that schema. Domain repositories and entities are foundations only; no domain CRUD endpoints are available yet.
+The backend is a Java 21 / Spring Boot 4.2 modular monolith in `backend/`. It exposes `GET /api/v1/health`, customer/owner registration at `POST /api/v1/auth/register`, login at `POST /api/v1/auth/login`, and authenticated identity at `GET /api/v1/auth/me`. Access is stateless with 15-minute JWTs, BCrypt password hashes, role-based authorization support, and an optional environment-configured initial admin. Refresh tokens are not issued; clients must log in again when an access token expires. No venue or booking APIs are available yet.
 
-Requirements: Java 21 and Docker Compose. From the repository root, create a local environment file and set a non-empty development-only database password in it:
+Requirements: Java 21 and Docker Compose. From the repository root, create a local environment file and set a non-empty development-only database password and a random 32-byte Base64 JWT secret in it:
 
 ```powershell
 Copy-Item .env.example .env
-# Edit .env and set DB_PASSWORD locally; do not commit .env.
+# Edit .env; never commit it. For a random local JWT secret, run:
+[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
 docker compose up -d
 $settings = Get-Content .env | ConvertFrom-StringData
 $env:DB_URL = $settings.DB_URL
 $env:DB_USERNAME = $settings.DB_USERNAME
 $env:DB_PASSWORD = $settings.DB_PASSWORD
+$env:JWT_SECRET_BASE64 = $settings.JWT_SECRET_BASE64
 Set-Location backend
 .\mvnw.cmd -B verify
 .\mvnw.cmd spring-boot:run
@@ -86,6 +88,6 @@ Set-Location backend
 
 The Maven Wrapper downloads Maven on first use. `verify` runs unit and PostgreSQL integration tests; the integration tests skip when Docker is unavailable. With the backend running, check <http://localhost:8080/api/v1/health>.
 
-The database schema contains users, one-to-one venue-owner profiles, venues, venue amenities, venue images, and booking requests. IDs are UUIDs; monetary estimates use `NUMERIC`; foreign keys, checks, unique indexes, and query indexes are defined in the first Flyway migration. The `users` table intentionally has no password field until an authentication milestone defines secure password hashing.
+Flyway creates users, one-to-one venue-owner profiles, venues, venue amenities, venue images, and booking requests. Migration V2 adds user roles and a BCrypt hash column; new accounts never store plaintext passwords. IDs are UUIDs; monetary values use `NUMERIC`; foreign keys, checks, unique indexes, and query indexes are defined in the migrations. If `INITIAL_ADMIN_EMAIL` and `INITIAL_ADMIN_PASSWORD` are set, startup bootstraps an admin account; keep these values in an environment-specific secret store and never in source control.
 
-GitHub Pages remains a static frontend host: pushing this backend does not make the Java API or PostgreSQL available through the Pages URL. The frontend is deliberately not connected to this incomplete API. CI runs Maven verification, including the PostgreSQL-backed integration suite, on GitHub Actions.
+GitHub Pages remains a static frontend host: pushing this backend does not make the Java API or PostgreSQL available through the Pages URL. The frontend is deliberately not connected to this incomplete API. CI runs Maven verification, including the PostgreSQL-backed integration suite, on GitHub Actions. Login throttling is not implemented yet; see [ADR 0001](backend/docs/adr/0001-stateless-access-tokens.md) for the recorded security decisions and follow-up.

@@ -7,4 +7,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import com.venuelookup.users.entity.VenueOwnerProfile;
 
 public interface VenueOwnerProfileRepository extends JpaRepository<VenueOwnerProfile, UUID> {
+
+	boolean existsByUser_Id(UUID userId);
 }

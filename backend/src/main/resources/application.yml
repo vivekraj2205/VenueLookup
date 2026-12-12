@@ -18,6 +18,19 @@ spring:
     enabled: true
     clean-disabled: true
 
+app:
+  security:
+    jwt:
+      secret-base64: ${JWT_SECRET_BASE64:}
+      issuer: ${JWT_ISSUER:VenueLookup API}
+      access-token-ttl: ${JWT_ACCESS_TOKEN_TTL:PT15M}
+    bootstrap-admin:
+      email: ${INITIAL_ADMIN_EMAIL:}
+      password: ${INITIAL_ADMIN_PASSWORD:}
+      display-name: ${INITIAL_ADMIN_DISPLAY_NAME:Platform Admin}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+
 management:
   endpoints:
     web:
