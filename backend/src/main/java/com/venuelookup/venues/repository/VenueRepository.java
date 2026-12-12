@@ -4,6 +4,8 @@ import java.util.UUID;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
@@ -17,4 +19,6 @@ public interface VenueRepository extends JpaRepository<Venue, UUID>, JpaSpecific
 	Optional<Venue> findByIdAndOwnerProfile_User_Id(UUID id, UUID userId);
 
 	List<Venue> findAllByOwnerProfile_User_IdOrderByCreatedAtDesc(UUID userId);
+
+	Page<Venue> findAllByStatus(VenueStatus status, Pageable pageable);
 }

@@ -19,7 +19,9 @@ import com.venuelookup.users.service.EmailAlreadyRegisteredException;
 import com.venuelookup.users.service.InvalidCredentialsException;
 import com.venuelookup.users.service.InvalidRegistrationException;
 import com.venuelookup.users.service.OwnerProfileNotFoundException;
+import com.venuelookup.users.service.UserNotFoundException;
 import com.venuelookup.venues.service.InvalidVenueSearchException;
+import com.venuelookup.venues.service.VenueModerationConflictException;
 import com.venuelookup.venues.service.VenueInputException;
 import com.venuelookup.venues.service.VenueNotFoundException;
 import com.venuelookup.venues.storage.ImageProcessingException;
@@ -74,6 +76,16 @@ public class ApiExceptionHandler {
 	@ExceptionHandler(OwnerProfileNotFoundException.class)
 	public ResponseEntity<ProblemDetail> handleOwnerProfileNotFound() {
 		return problem(HttpStatus.NOT_FOUND, "Owner profile not found", "The requested owner profile does not exist");
+	}
+
+	@ExceptionHandler(UserNotFoundException.class)
+	public ResponseEntity<ProblemDetail> handleUserNotFound() {
+		return problem(HttpStatus.NOT_FOUND, "User not found", "The requested user does not exist");
+	}
+
+	@ExceptionHandler(VenueModerationConflictException.class)
+	public ResponseEntity<ProblemDetail> handleModerationConflict() {
+		return problem(HttpStatus.CONFLICT, "Venue moderation conflict", "The venue cannot transition from its current status");
 	}
 
 	@ExceptionHandler(VenueInputException.class)

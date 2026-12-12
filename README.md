@@ -57,7 +57,7 @@ The role picker displays the sample identities: `alex@demo.com`, `jordan@demo.co
 
 ## Known limitations
 
-- The backend currently provides health monitoring, customer/owner registration and login, JWT access tokens, public approved-venue search/detail, owner venue management, and local/S3-compatible image storage. Admin moderation endpoints, booking APIs, login throttling, and frontend API integration are not implemented.
+- The backend currently provides health monitoring, customer/owner registration and login, JWT access tokens, public approved-venue search/detail, owner venue management, admin venue moderation, and local/S3-compatible image storage. Booking APIs, login throttling, and frontend API integration are not implemented.
 - Browser storage is device-local and can be edited by the user; it is not suitable for real user or business data.
 - For price comparisons, hourly venues use an assumed four-hour booking and daily venues use one day; estimates include the existing cleaning fee, service fee, and applicable venue discount. These are comparison estimates, not quotes.
 - Booking form defaults to the next date on the browser's local calendar. Booking date validation and display use local calendar dates.
@@ -72,6 +72,8 @@ The backend is a Java 21 / Spring Boot 4.2 modular monolith in `backend/`. It ex
 Public catalog reads are available at `GET /api/v1/venues` and `GET /api/v1/venues/{id}`. Search supports exact case-insensitive city, explicit event, guest capacity, estimated budget, indoor/outdoor, all-required amenities, sorting, and bounded pagination. Only approved listings are returned. The catalog schema stores explicit event types, the frontend's canonical amenity vocabulary, moderation metadata/audit records, and image storage keys. `PricingCalculator` mirrors the frontend estimate: four assumed hours for hourly venues, one day for daily venues, $85 cleaning, 8% service fee, venue discount, and whole-currency `HALF_UP` rounding.
 
 Owners can create/update their listings, view their own statuses, resubmit rejected listings, upload/reorder/delete images, and address their data through `/api/v1/owner/venues`. Uploads are signature-checked (JPEG/PNG/WebP), limited to 10 MB and 10 images per venue, re-encoded to strip metadata, and served through `/api/v1/images/{storageKey}`. Local filesystem storage is the default. An optional S3-compatible MinIO profile is available for development.
+
+Administrators can browse venues by moderation status at `GET /api/v1/admin/venues` and approve or reject pending listings. Rejections require a reason; every valid status transition records its actor, prior/new status, timestamp, and rejection reason where applicable.
 
 Requirements: Java 21 and Docker Compose. From the repository root, create a local environment file and set a non-empty development-only database password and a random 32-byte Base64 JWT secret in it:
 
@@ -117,4 +119,4 @@ Flyway V1 creates users, venue-owner profiles, venues, venue amenities/images, a
 
 GitHub Pages remains a static frontend host: pushing this backend does not make the Java API or PostgreSQL available through the Pages URL. The frontend is deliberately not connected to this incomplete API. CI runs Maven verification, including the PostgreSQL-backed integration suite, on GitHub Actions. Login throttling is not implemented yet; see [ADR 0001](backend/docs/adr/0001-stateless-access-tokens.md) for the recorded security decisions and follow-up.
 
-Known backend gaps: admin moderation routes, booking APIs, login throttling, production storage/hosting decisions, and frontend integration. The current public venue API does not make the frontend use a remote backend; the frontend remains localStorage-backed.
+Known backend gaps: booking APIs, login throttling, production storage/hosting decisions, and frontend integration. The current public venue API does not make the frontend use a remote backend; the frontend remains localStorage-backed.
