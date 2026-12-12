@@ -15,6 +15,9 @@ dist-ssr
 .env.*
 !.env.example
 coverage
+**/target/
+var/venue-images/
+backend/var/venue-images/
 
 # Editor directories and files
 .vscode/*

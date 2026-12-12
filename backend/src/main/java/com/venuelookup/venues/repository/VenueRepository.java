@@ -1,6 +1,8 @@
 package com.venuelookup.venues.repository;
 
 import java.util.UUID;
+import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -10,5 +12,9 @@ import com.venuelookup.venues.entity.VenueStatus;
 
 public interface VenueRepository extends JpaRepository<Venue, UUID>, JpaSpecificationExecutor<Venue> {
 
-	java.util.Optional<Venue> findByIdAndStatus(UUID id, VenueStatus status);
+	Optional<Venue> findByIdAndStatus(UUID id, VenueStatus status);
+
+	Optional<Venue> findByIdAndOwnerProfile_User_Id(UUID id, UUID userId);
+
+	List<Venue> findAllByOwnerProfile_User_IdOrderByCreatedAtDesc(UUID userId);
 }

@@ -18,8 +18,11 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 import com.venuelookup.users.service.EmailAlreadyRegisteredException;
 import com.venuelookup.users.service.InvalidCredentialsException;
 import com.venuelookup.users.service.InvalidRegistrationException;
+import com.venuelookup.users.service.OwnerProfileNotFoundException;
 import com.venuelookup.venues.service.InvalidVenueSearchException;
+import com.venuelookup.venues.service.VenueInputException;
 import com.venuelookup.venues.service.VenueNotFoundException;
+import com.venuelookup.venues.storage.ImageProcessingException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -66,6 +69,22 @@ public class ApiExceptionHandler {
 	@ExceptionHandler(VenueNotFoundException.class)
 	public ResponseEntity<ProblemDetail> handleVenueNotFound() {
 		return problem(HttpStatus.NOT_FOUND, "Venue not found", "The requested venue does not exist");
+	}
+
+	@ExceptionHandler(OwnerProfileNotFoundException.class)
+	public ResponseEntity<ProblemDetail> handleOwnerProfileNotFound() {
+		return problem(HttpStatus.NOT_FOUND, "Owner profile not found", "The requested owner profile does not exist");
+	}
+
+	@ExceptionHandler(VenueInputException.class)
+	public ResponseEntity<ProblemDetail> handleVenueInput(VenueInputException exception) {
+		return validationProblem(List.of(new FieldViolation(
+				exception.getField(), exception.getCode(), exception.getMessage())));
+	}
+
+	@ExceptionHandler(ImageProcessingException.class)
+	public ResponseEntity<ProblemDetail> handleInvalidImage(ImageProcessingException exception) {
+		return validationProblem(List.of(new FieldViolation("file", "invalid_image", exception.getMessage())));
 	}
 
 	@ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)

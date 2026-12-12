@@ -2,7 +2,7 @@
 
 A responsive event-venue discovery prototype built with React, TypeScript, and Vite, with a separate Java/Spring Boot backend foundation.
 
-> **Prototype scope:** The frontend remains a browser-only MVP using local business rules and `localStorage`; it does not call the backend. Demo role selection is not authentication or authorization. The backend now provides health monitoring and a first identity/access milestone; venue and booking APIs, payment processing, and AI integration are not implemented.
+> **Prototype scope:** The frontend remains a browser-only MVP using local business rules and `localStorage`; it does not call the backend. Demo role selection is not authentication or authorization. The backend provides identity/access and an initial venue catalog API; booking APIs, payment processing, and AI integration are not implemented.
 
 ## Run locally
 
@@ -57,7 +57,7 @@ The role picker displays the sample identities: `alex@demo.com`, `jordan@demo.co
 
 ## Known limitations
 
-- The backend currently provides health monitoring, customer/owner registration and login, JWT access tokens, and catalog-domain foundations. Public venue search/detail, owner listing management, moderation endpoints, booking APIs, rate limiting, and API documentation are not implemented.
+- The backend currently provides health monitoring, customer/owner registration and login, JWT access tokens, public approved-venue search/detail, owner venue management, and local/S3-compatible image storage. Admin moderation endpoints, booking APIs, login throttling, and frontend API integration are not implemented.
 - Browser storage is device-local and can be edited by the user; it is not suitable for real user or business data.
 - For price comparisons, hourly venues use an assumed four-hour booking and daily venues use one day; estimates include the existing cleaning fee, service fee, and applicable venue discount. These are comparison estimates, not quotes.
 - Booking form defaults to the next date on the browser's local calendar. Booking date validation and display use local calendar dates.
@@ -70,6 +70,8 @@ The role picker displays the sample identities: `alex@demo.com`, `jordan@demo.co
 The backend is a Java 21 / Spring Boot 4.2 modular monolith in `backend/`. It exposes `GET /api/v1/health`, customer/owner registration at `POST /api/v1/auth/register`, login at `POST /api/v1/auth/login`, and authenticated identity at `GET /api/v1/auth/me`. Access is stateless with 15-minute JWTs, BCrypt password hashes, role-based authorization support, and an optional environment-configured initial admin. Refresh tokens are not issued; clients must log in again when an access token expires.
 
 Public catalog reads are available at `GET /api/v1/venues` and `GET /api/v1/venues/{id}`. Search supports exact case-insensitive city, explicit event, guest capacity, estimated budget, indoor/outdoor, all-required amenities, sorting, and bounded pagination. Only approved listings are returned. The catalog schema stores explicit event types, the frontend's canonical amenity vocabulary, moderation metadata/audit records, and image storage keys. `PricingCalculator` mirrors the frontend estimate: four assumed hours for hourly venues, one day for daily venues, $85 cleaning, 8% service fee, venue discount, and whole-currency `HALF_UP` rounding.
+
+Owners can create/update their listings, view their own statuses, resubmit rejected listings, upload/reorder/delete images, and address their data through `/api/v1/owner/venues`. Uploads are signature-checked (JPEG/PNG/WebP), limited to 10 MB and 10 images per venue, re-encoded to strip metadata, and served through `/api/v1/images/{storageKey}`. Local filesystem storage is the default. An optional S3-compatible MinIO profile is available for development.
 
 Requirements: Java 21 and Docker Compose. From the repository root, create a local environment file and set a non-empty development-only database password and a random 32-byte Base64 JWT secret in it:
 
@@ -90,8 +92,29 @@ Set-Location backend
 
 The Maven Wrapper downloads Maven on first use. `verify` runs unit and PostgreSQL integration tests; the integration tests skip when Docker is unavailable. With the backend running, check <http://localhost:8080/api/v1/health>.
 
+For MinIO-backed local image storage, set `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, `S3_ACCESS_KEY`, and `S3_SECRET_KEY` in `.env` (use local-only development values). In a terminal at the repository root, start MinIO and its bucket initializer:
+
+```powershell
+Set-Location (git rev-parse --show-toplevel)
+docker compose --profile s3 up -d
+```
+
+In a second terminal at the repository root, configure the backend and run it with:
+
+```powershell
+$settings = Get-Content .env | ConvertFrom-StringData
+$env:IMAGE_STORAGE_PROVIDER = "s3"
+$env:S3_ENDPOINT_URL = "http://localhost:9000"
+$env:S3_BUCKET = $settings.S3_BUCKET
+$env:S3_REGION = $settings.S3_REGION
+$env:S3_ACCESS_KEY = $settings.S3_ACCESS_KEY
+$env:S3_SECRET_KEY = $settings.S3_SECRET_KEY
+Set-Location backend
+.\mvnw.cmd spring-boot:run
+```
+
 Flyway V1 creates users, venue-owner profiles, venues, venue amenities/images, and booking requests. V2 adds user roles and a BCrypt hash column; new accounts never store plaintext passwords. V3 adds event types, moderation data, and image storage keys. IDs are UUIDs; monetary values use `NUMERIC`; foreign keys, checks, unique indexes, and query indexes are defined in the migrations. If `INITIAL_ADMIN_EMAIL` and `INITIAL_ADMIN_PASSWORD` are set, startup bootstraps an admin account; keep these values in an environment-specific secret store and never in source control. OpenAPI is available at `/v3/api-docs` and Swagger UI at `/swagger-ui/index.html`.
 
 GitHub Pages remains a static frontend host: pushing this backend does not make the Java API or PostgreSQL available through the Pages URL. The frontend is deliberately not connected to this incomplete API. CI runs Maven verification, including the PostgreSQL-backed integration suite, on GitHub Actions. Login throttling is not implemented yet; see [ADR 0001](backend/docs/adr/0001-stateless-access-tokens.md) for the recorded security decisions and follow-up.
 
-Known backend gaps: venue-owner listing management, image uploads/adapters, admin moderation routes, booking APIs, login throttling, and a production hosting target. The current public venue API does not make the frontend use a remote backend; the frontend remains localStorage-backed.
+Known backend gaps: admin moderation routes, booking APIs, login throttling, production storage/hosting decisions, and frontend integration. The current public venue API does not make the frontend use a remote backend; the frontend remains localStorage-backed.

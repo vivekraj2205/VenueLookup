@@ -44,10 +44,15 @@ public class VenueImage extends BaseEntity {
 	}
 
 	public VenueImage(Venue venue, String imageUrl, String altText, int displayOrder) {
+		this(venue, imageUrl, altText, displayOrder, null);
+	}
+
+	public VenueImage(Venue venue, String imageUrl, String altText, int displayOrder, String storageKey) {
 		this.venue = venue;
 		this.imageUrl = imageUrl;
 		this.altText = altText;
 		this.displayOrder = displayOrder;
+		this.storageKey = storageKey;
 	}
 
 	public Venue getVenue() {
@@ -68,5 +73,9 @@ public class VenueImage extends BaseEntity {
 
 	public String getStorageKey() {
 		return storageKey;
+	}
+
+	public void setDisplayOrder(int displayOrder) {
+		this.displayOrder = displayOrder;
 	}
 }

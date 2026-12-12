@@ -130,6 +130,26 @@ public class Venue extends BaseEntity {
 	protected Venue() {
 	}
 
+	public Venue(
+			VenueOwnerProfile ownerProfile,
+			String name,
+			String venueType,
+			String streetAddress,
+			String city,
+			String stateCode,
+			String description,
+			PricingUnit pricingUnit,
+			BigDecimal price,
+			BigDecimal discountPercent,
+			int capacity,
+			boolean indoor,
+			Set<VenueEventType> eventTypes) {
+		this.ownerProfile = ownerProfile;
+		updateListing(
+				name, venueType, streetAddress, city, stateCode, description, pricingUnit,
+				price, discountPercent, capacity, indoor, eventTypes);
+	}
+
 	public VenueOwnerProfile getOwnerProfile() {
 		return ownerProfile;
 	}
@@ -231,6 +251,40 @@ public class Venue extends BaseEntity {
 		if (updatedStatus != status) {
 			status = updatedStatus;
 			clearReview();
+		}
+	}
+
+	public void updateListing(
+			String name,
+			String venueType,
+			String streetAddress,
+			String city,
+			String stateCode,
+			String description,
+			PricingUnit pricingUnit,
+			BigDecimal price,
+			BigDecimal discountPercent,
+			int capacity,
+			boolean indoor,
+			Set<VenueEventType> eventTypes) {
+		boolean materialChange = !java.util.Objects.equals(this.name, name)
+				|| !java.util.Objects.equals(this.streetAddress, streetAddress)
+				|| !java.util.Objects.equals(this.description, description);
+		this.name = name;
+		this.venueType = venueType;
+		this.streetAddress = streetAddress;
+		this.city = city;
+		this.stateCode = stateCode;
+		this.description = description;
+		this.pricingUnit = pricingUnit;
+		this.price = price;
+		this.discountPercent = discountPercent;
+		this.capacity = capacity;
+		this.indoor = indoor;
+		this.eventTypes.clear();
+		this.eventTypes.addAll(eventTypes);
+		if (materialChange) {
+			markMaterialEdit();
 		}
 	}
 

@@ -11,4 +11,8 @@ import com.venuelookup.venues.entity.VenueAmenity;
 public interface VenueAmenityRepository extends JpaRepository<VenueAmenity, UUID> {
 
 	List<VenueAmenity> findAllByVenue_IdIn(Collection<UUID> venueIds);
+
+	void deleteAllByVenue_Id(UUID venueId);
+
+	List<VenueAmenity> findAllByVenue_IdOrderByAmenityNameAsc(UUID venueId);
 }
