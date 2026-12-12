@@ -24,6 +24,9 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
+import org.hibernate.annotations.BatchSize;
+import org.hibernate.annotations.Formula;
+
 import com.venuelookup.common.persistence.BaseEntity;
 import com.venuelookup.users.entity.User;
 import com.venuelookup.users.entity.VenueOwnerProfile;
@@ -97,7 +100,16 @@ public class Venue extends BaseEntity {
 	@CollectionTable(name = "venue_event_types", joinColumns = @JoinColumn(name = "venue_id"))
 	@Column(name = "event_type", nullable = false, length = 32)
 	@Convert(converter = VenueEventTypeConverter.class)
+	@BatchSize(size = 50)
 	private Set<VenueEventType> eventTypes = EnumSet.noneOf(VenueEventType.class);
+
+	@Formula("""
+			(case when pricing_unit = 'HOUR' then round(price * 4) else price end
+			 + 85
+			 + round((case when pricing_unit = 'HOUR' then round(price * 4) else price end) * 0.08)
+			 - round((case when pricing_unit = 'HOUR' then round(price * 4) else price end) * discount_percent / 100))
+			""")
+	private BigDecimal estimatedBookingCost;
 
 	@NotNull
 	@Enumerated(EnumType.STRING)
@@ -134,6 +146,18 @@ public class Venue extends BaseEntity {
 		return city;
 	}
 
+	public String getStreetAddress() {
+		return streetAddress;
+	}
+
+	public String getDescription() {
+		return description;
+	}
+
+	public BigDecimal getDiscountPercent() {
+		return discountPercent;
+	}
+
 	public String getStateCode() {
 		return stateCode;
 	}
@@ -154,8 +178,16 @@ public class Venue extends BaseEntity {
 		return indoor;
 	}
 
+	public boolean isVerified() {
+		return verified;
+	}
+
 	public VenueStatus getStatus() {
 		return status;
+	}
+
+	public BigDecimal getEstimatedBookingCost() {
+		return estimatedBookingCost;
 	}
 
 	public Set<VenueEventType> getEventTypes() {

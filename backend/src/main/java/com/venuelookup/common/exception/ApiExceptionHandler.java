@@ -18,6 +18,8 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 import com.venuelookup.users.service.EmailAlreadyRegisteredException;
 import com.venuelookup.users.service.InvalidCredentialsException;
 import com.venuelookup.users.service.InvalidRegistrationException;
+import com.venuelookup.venues.service.InvalidVenueSearchException;
+import com.venuelookup.venues.service.VenueNotFoundException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -53,6 +55,24 @@ public class ApiExceptionHandler {
 	@ExceptionHandler(InvalidRegistrationException.class)
 	public ResponseEntity<ProblemDetail> handleInvalidRegistration(InvalidRegistrationException exception) {
 		return validationProblem(List.of(new FieldViolation(exception.getField(), "invalid_value", exception.getMessage())));
+	}
+
+	@ExceptionHandler(InvalidVenueSearchException.class)
+	public ResponseEntity<ProblemDetail> handleInvalidVenueSearch(InvalidVenueSearchException exception) {
+		return validationProblem(List.of(new FieldViolation(
+				exception.getField(), exception.getCode(), exception.getMessage())));
+	}
+
+	@ExceptionHandler(VenueNotFoundException.class)
+	public ResponseEntity<ProblemDetail> handleVenueNotFound() {
+		return problem(HttpStatus.NOT_FOUND, "Venue not found", "The requested venue does not exist");
+	}
+
+	@ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)
+	public ResponseEntity<ProblemDetail> handleInvalidParameter(
+			org.springframework.web.method.annotation.MethodArgumentTypeMismatchException exception) {
+		return validationProblem(List.of(new FieldViolation(
+				exception.getName(), "invalid_value", "Invalid value")));
 	}
 
 	private FieldViolation toFieldViolation(FieldError fieldError) {
