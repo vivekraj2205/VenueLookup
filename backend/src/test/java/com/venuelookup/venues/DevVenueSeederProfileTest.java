@@ -13,14 +13,21 @@ class DevVenueSeederProfileTest {
 
 	@Test
 	void developmentSeederIsNotRegisteredOutsideDevProfile() {
+		assertNotRegistered();
 		for (String profile : List.of("test", "prod")) {
-			try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
-				context.getEnvironment().setActiveProfiles(profile);
-				context.register(DevVenueSeeder.class);
-				context.refresh();
+			assertNotRegistered(profile);
+		}
+	}
 
-				assertFalse(context.getBeansOfType(DevVenueSeeder.class).containsKey("devVenueSeeder"));
+	private void assertNotRegistered(String... profiles) {
+		try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
+			if (profiles.length > 0) {
+				context.getEnvironment().setActiveProfiles(profiles);
 			}
+			context.register(DevVenueSeeder.class);
+			context.refresh();
+
+			assertFalse(context.getBeansOfType(DevVenueSeeder.class).containsKey("devVenueSeeder"));
 		}
 	}
 }
