@@ -8,6 +8,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -81,6 +82,11 @@ public class ApiExceptionHandler {
 	@ExceptionHandler(UserNotFoundException.class)
 	public ResponseEntity<ProblemDetail> handleUserNotFound() {
 		return problem(HttpStatus.NOT_FOUND, "User not found", "The requested user does not exist");
+	}
+
+	@ExceptionHandler(AccessDeniedException.class)
+	public ResponseEntity<ProblemDetail> handleAccessDenied() {
+		return problem(HttpStatus.FORBIDDEN, "Forbidden", "You are not allowed to perform this action");
 	}
 
 	@ExceptionHandler(VenueModerationConflictException.class)
