@@ -1,6 +1,7 @@
 package com.venuelookup.bookings.entity;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 
@@ -20,6 +21,7 @@ import jakarta.validation.constraints.Size;
 
 import com.venuelookup.common.persistence.BaseEntity;
 import com.venuelookup.users.entity.User;
+import com.venuelookup.users.entity.UserRole;
 import com.venuelookup.venues.entity.Venue;
 
 @Entity
@@ -35,6 +37,11 @@ public class BookingRequest extends BaseEntity {
 	@ManyToOne(fetch = FetchType.LAZY, optional = false)
 	@JoinColumn(name = "customer_user_id", nullable = false)
 	private User customer;
+
+	@NotBlank
+	@Size(max = 16)
+	@Column(nullable = false, length = 16)
+	private String reference;
 
 	@NotBlank
 	@Size(max = 80)
@@ -77,7 +84,43 @@ public class BookingRequest extends BaseEntity {
 	@Column(name = "request_message", nullable = false, length = 2000)
 	private String requestMessage = "";
 
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "decided_by")
+	private User decidedBy;
+
+	@Column(name = "decided_at")
+	private Instant decidedAt;
+
+	@Size(max = 500)
+	@Column(name = "decision_reason", length = 500)
+	private String decisionReason;
+
 	protected BookingRequest() {
+	}
+
+	public BookingRequest(
+			Venue venue,
+			User customer,
+			String reference,
+			String eventType,
+			LocalDate bookingDate,
+			LocalTime startTime,
+			LocalTime endTime,
+			int guestCount,
+			BigDecimal estimatedTotal,
+			BigDecimal estimatedDeposit,
+			String requestMessage) {
+		this.venue = venue;
+		this.customer = customer;
+		this.reference = reference;
+		this.eventType = eventType;
+		this.bookingDate = bookingDate;
+		this.startTime = startTime;
+		this.endTime = endTime;
+		this.guestCount = guestCount;
+		this.estimatedTotal = estimatedTotal;
+		this.estimatedDeposit = estimatedDeposit;
+		this.requestMessage = requestMessage == null ? "" : requestMessage.trim();
 	}
 
 	public Venue getVenue() {
@@ -86,6 +129,10 @@ public class BookingRequest extends BaseEntity {
 
 	public User getCustomer() {
 		return customer;
+	}
+
+	public String getReference() {
+		return reference;
 	}
 
 	public String getEventType() {
@@ -118,5 +165,39 @@ public class BookingRequest extends BaseEntity {
 
 	public BigDecimal getEstimatedDeposit() {
 		return estimatedDeposit;
+	}
+
+	public String getRequestMessage() {
+		return requestMessage;
+	}
+
+	public User getDecidedBy() {
+		return decidedBy;
+	}
+
+	public Instant getDecidedAt() {
+		return decidedAt;
+	}
+
+	public String getDecisionReason() {
+		return decisionReason;
+	}
+
+	public void transitionTo(
+			BookingStatus next,
+			UserRole actorRole,
+			User actor,
+			String reason,
+			Instant decidedAt) {
+		if (actor == null || decidedAt == null) {
+			throw new IllegalArgumentException("Decision actor and timestamp are required");
+		}
+		if (reason != null && reason.length() > 500) {
+			throw new IllegalArgumentException("Decision reason must be at most 500 characters");
+		}
+		status = status.transitionTo(next, actorRole);
+		this.decidedBy = actor;
+		this.decidedAt = decidedAt;
+		this.decisionReason = reason == null || reason.isBlank() ? null : reason.trim();
 	}
 }

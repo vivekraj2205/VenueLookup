@@ -30,6 +30,26 @@ class PricingCalculatorTest {
 	}
 
 	@Test
+	void estimatesBookingWithFractionalHoursAndRoundsDepositLikeFrontend() {
+		PricingEstimate estimate = PricingCalculator.estimate(
+				new BigDecimal("180"), PricingUnit.HOUR, new BigDecimal("10"), new BigDecimal("1.5"));
+
+		assertEstimate(estimate, "270", "85", "22", "27", "350");
+		assertEquals(new BigDecimal("88"), PricingCalculator.estimateDeposit(estimate.total()));
+	}
+
+	@Test
+	void hourlyBookingDurationHasOneHourMinimumAndDailyRateDoesNotDependOnHours() {
+		PricingEstimate shortHourly = PricingCalculator.estimate(
+				new BigDecimal("180"), PricingUnit.HOUR, BigDecimal.ZERO, new BigDecimal("0.5"));
+		PricingEstimate daily = PricingCalculator.estimate(
+				new BigDecimal("1250"), PricingUnit.DAY, BigDecimal.ZERO, new BigDecimal("2.5"));
+
+		assertEstimate(shortHourly, "180", "85", "14", "0", "279");
+		assertEstimate(daily, "1250", "85", "100", "0", "1435");
+	}
+
+	@Test
 	void roundsEachPercentageComponentLikeMathRound() {
 		PricingEstimate estimate = PricingCalculator.estimate(
 				new BigDecimal("101"), PricingUnit.HOUR, new BigDecimal("12.5"));

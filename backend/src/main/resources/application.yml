@@ -23,6 +23,8 @@ spring:
       max-request-size: 11MB
 
 app:
+  booking:
+    default-zone: ${BOOKING_DEFAULT_ZONE:America/Chicago}
   security:
     jwt:
       secret-base64: ${JWT_SECRET_BASE64:}
