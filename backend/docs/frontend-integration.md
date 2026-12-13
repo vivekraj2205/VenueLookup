@@ -1,6 +1,6 @@
 # Frontend integration mapping
 
-The frontend remains localStorage-backed and does not call this API. This document maps the existing frontend venue contract to the backend for a later, separately scoped integration.
+The frontend remains localStorage-backed and does not call this API. This document maps the existing frontend venue and booking contracts to the backend for a later, separately scoped integration.
 
 ## Venue fields
 
@@ -49,8 +49,45 @@ Search returns a `PageEnvelope`:
 
 The current frontend expects an array; an eventual API client must read `content` and provide pagination UX. `GET /api/v1/venues/{id}` returns the same venue fields with its ordered image gallery and price estimate. Unapproved listings return 404 on public detail.
 
+## Booking fields
+
+| Frontend `Booking` field | API field / behavior | Notes |
+|---|---|---|
+| `id` | `id` and `reference` | `id` is a UUID used for API routes; `reference` is the short human-readable value such as `VL-7K2P9Q`. |
+| `venueId` | `venueId` | UUID in requests and responses; frontend seed IDs such as `v3` are not stable identifiers. |
+| `venueName` | `venueName` | Returned in booking responses. |
+| `date`, `start`, `end` | `date`, `start`, `end` | Local calendar date and venue-local `HH:mm` wall-clock values. Overnight requests are not supported. |
+| `guests`, `event`, `message` | `guests`, `event`, `message` | Event type must be explicitly supported by the venue. |
+| `total` | `estimatedTotal` | Computed by the server from venue pricing and requested duration; never send a client-calculated amount. |
+| `deposit` | `estimatedDeposit` | Non-binding 25% estimate, rounded to whole currency. It does not represent a payment due or payment state. |
+| `customer`, `customerEmail` | `customer: { id, displayName, email }` | Nested customer details are returned only to the venue owner and admins. Customers do not receive another user's data. |
+| `ownerId` | Not included | Derived from the venue-owner relationship and enforced server-side. It is not accepted from the client. |
+| `status` | `status` | Same uppercase status values. Role-specific transition rules are listed below. |
+| `createdAt` | `createdAt` | Server-generated UTC timestamp; the frontend's sample date is not used as a server timestamp. |
+| No frontend field | `decidedAt`, `decisionReason` | Decision metadata is set by the server. |
+| `payment` | No backend equivalent | Simulated deposit success/failure remains local-only. There is no payment processing or payment status in the API. |
+
+Booking endpoints:
+
+- `POST /api/v1/bookings` creates a pending request for a customer. The server validates venue approval, date/time, capacity and supported event, then computes the estimate.
+- `POST /api/v1/bookings/{id}/accept`, `/reject`, `/cancel`, and `/complete` apply the status matrix. Reject/cancel may include an optional reason of up to 500 characters.
+- `GET /api/v1/bookings/mine`, `GET /api/v1/owner/bookings`, and `GET /api/v1/admin/bookings` return the existing `PageEnvelope`, newest-first, with an optional status filter. Owner lists may also filter by `venueId`.
+- `GET /api/v1/bookings/{id}` is visible only to that booking's customer, venue owner, or an admin.
+- `GET /api/v1/venues/{id}/availability?from=&to=` returns accepted date/time ranges only, without booking IDs or personal information. The inclusive range may contain no more than 31 calendar dates.
+
+### Booking status transition matrix
+
+| Current status | Next status | Allowed actor |
+|---|---|---|
+| `PENDING` | `ACCEPTED` or `REJECTED` | Venue owner or admin |
+| `PENDING` | `CANCELLED` | Booking customer or admin |
+| `ACCEPTED` | `CANCELLED` or `COMPLETED` | Admin only |
+| `REJECTED`, `CANCELLED`, or `COMPLETED` | Any | No further transitions |
+
+Only `ACCEPTED` requests reserve a time slot. Pending requests may overlap; if one overlapping pending request is accepted, other requests remain pending, are marked `conflictsWithAccepted` in owner-facing responses, and receive `409 slot_unavailable` if later accepted. The database exclusion constraint is the concurrency-safe source of truth. See [ADR 0007](adr/0007-booking-request-lifecycle.md), [ADR 0008](adr/0008-accepted-booking-conflicts.md), and [ADR 0009](adr/0009-booking-wall-clock-timezone.md).
+
 ## Writes and unimplemented frontend data
 
 Owner listing creation/update uses `POST`/`PUT /api/v1/owner/venues`; images use multipart upload with required `altText`, plus dedicated reorder/delete routes. Owners list their own venues and resubmit rejected listings. Admin moderation is under `/api/v1/admin/venues`.
 
-The frontend `Booking` type, booking status transitions, simulated payment state, saved-venue browser state, comparison state, and planner scores have no backend equivalents in this milestone. They remain local-only; do not route those flows to catalog or moderation endpoints. This API has no review records, so ratings and review counts must stay unset/zero.
+The frontend `Booking` records have a backend equivalent, but the live frontend still uses its own localStorage copies and demo role switching. Do not mix those simulated records or payment states with authenticated API data. Saved-venue browser state, comparison state, and planner scores remain local-only. This API has no review records, so ratings and review counts must stay unset/zero.
