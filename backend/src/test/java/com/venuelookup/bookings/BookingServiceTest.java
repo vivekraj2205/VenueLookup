@@ -78,6 +78,68 @@ class BookingServiceTest {
 	}
 
 	@Test
+	void acceptsTodayAccordingToConfiguredBookingZone() {
+		UUID venueId = UUID.randomUUID();
+		when(venueBookingFacade.findBookingInfo(venueId)).thenReturn(Optional.of(approvedVenue(venueId)));
+		BookingSubmissionRequest request = new BookingSubmissionRequest(
+				venueId, "2026-01-01", "not-time", "20:00", 20, "Birthday", "");
+		BookingService service = service(
+				Clock.fixed(Instant.parse("2026-01-02T02:00:00Z"), ZoneId.of("UTC")),
+				ZoneId.of("America/Chicago"));
+
+		BookingInputException exception = assertThrows(
+				BookingInputException.class, () -> service.submit(UUID.randomUUID(), request));
+
+		assertEquals("invalid_time_range", exception.getCode());
+		assertEquals("start", exception.getField());
+	}
+
+	@Test
+	void rejectsInvalidTimeBeforeCapacityAndEventChecks() {
+		UUID venueId = UUID.randomUUID();
+		when(venueBookingFacade.findBookingInfo(venueId)).thenReturn(Optional.of(approvedVenue(venueId)));
+		BookingSubmissionRequest request = new BookingSubmissionRequest(
+				venueId, "2026-01-02", "25:00", "24:00", 100, "Unsupported", "");
+
+		BookingInputException exception = assertThrows(
+				BookingInputException.class, () -> service().submit(UUID.randomUUID(), request));
+
+		assertEquals("invalid_time_range", exception.getCode());
+		assertEquals("start", exception.getField());
+		verifyNoInteractions(bookingRepository, userAccountService);
+	}
+
+	@Test
+	void rejectsGuestCapacityBeforeUnsupportedEventType() {
+		UUID venueId = UUID.randomUUID();
+		when(venueBookingFacade.findBookingInfo(venueId)).thenReturn(Optional.of(approvedVenue(venueId)));
+		BookingSubmissionRequest request = new BookingSubmissionRequest(
+				venueId, "2026-01-02", "16:00", "18:00", 51, "Unsupported", "");
+
+		BookingInputException exception = assertThrows(
+				BookingInputException.class, () -> service().submit(UUID.randomUUID(), request));
+
+		assertEquals("capacity_exceeded", exception.getCode());
+		assertEquals("guests", exception.getField());
+		verifyNoInteractions(bookingRepository, userAccountService);
+	}
+
+	@Test
+	void rejectsAnEventNotExplicitlySupportedByTheVenue() {
+		UUID venueId = UUID.randomUUID();
+		when(venueBookingFacade.findBookingInfo(venueId)).thenReturn(Optional.of(approvedVenue(venueId)));
+		BookingSubmissionRequest request = new BookingSubmissionRequest(
+				venueId, "2026-01-02", "16:00", "18:00", 20, "Wedding", "");
+
+		BookingInputException exception = assertThrows(
+				BookingInputException.class, () -> service().submit(UUID.randomUUID(), request));
+
+		assertEquals("event_not_supported", exception.getCode());
+		assertEquals("event", exception.getField());
+		verifyNoInteractions(bookingRepository, userAccountService);
+	}
+
+	@Test
 	void computesDurationAwarePriceAndDepositOnTheServer() {
 		UUID customerId = UUID.randomUUID();
 		UUID venueId = UUID.randomUUID();
@@ -131,13 +193,69 @@ class BookingServiceTest {
 				LocalTime.parse("16:00"), LocalTime.parse("18:00"));
 	}
 
+	@Test
+	void rejectsAnIdenticalPendingRequestBeforeCheckingCustomerLimit() {
+		UUID customerId = UUID.randomUUID();
+		UUID venueId = UUID.randomUUID();
+		when(venueBookingFacade.findBookingInfo(venueId)).thenReturn(Optional.of(approvedVenue(venueId)));
+		when(bookingRepository.existsOverlappingBooking(
+				venueId, LocalDate.parse("2026-01-02"),
+				com.venuelookup.bookings.entity.BookingStatus.ACCEPTED,
+				LocalTime.parse("16:00"), LocalTime.parse("18:00"))).thenReturn(false);
+		when(bookingRepository.existsByCustomer_IdAndVenue_IdAndBookingDateAndStartTimeAndEndTimeAndStatus(
+				customerId, venueId, LocalDate.parse("2026-01-02"),
+				LocalTime.parse("16:00"), LocalTime.parse("18:00"),
+				com.venuelookup.bookings.entity.BookingStatus.PENDING)).thenReturn(true);
+
+		BookingConflictException exception = assertThrows(
+				BookingConflictException.class,
+				() -> service().submit(customerId, request(venueId, "2026-01-02", "16:00", "18:00")));
+
+		assertEquals("duplicate_request", exception.getCode());
+		verify(bookingRepository, org.mockito.Mockito.never())
+				.countByCustomer_IdAndStatus(customerId, com.venuelookup.bookings.entity.BookingStatus.PENDING);
+	}
+
+	@Test
+	void capsCustomerAtTenOpenPendingRequests() {
+		UUID customerId = UUID.randomUUID();
+		UUID venueId = UUID.randomUUID();
+		when(venueBookingFacade.findBookingInfo(venueId)).thenReturn(Optional.of(approvedVenue(venueId)));
+		when(bookingRepository.existsOverlappingBooking(
+				venueId, LocalDate.parse("2026-01-02"),
+				com.venuelookup.bookings.entity.BookingStatus.ACCEPTED,
+				LocalTime.parse("16:00"), LocalTime.parse("18:00"))).thenReturn(false);
+		when(bookingRepository.existsByCustomer_IdAndVenue_IdAndBookingDateAndStartTimeAndEndTimeAndStatus(
+				customerId, venueId, LocalDate.parse("2026-01-02"),
+				LocalTime.parse("16:00"), LocalTime.parse("18:00"),
+				com.venuelookup.bookings.entity.BookingStatus.PENDING)).thenReturn(false);
+		when(bookingRepository.countByCustomer_IdAndStatus(
+				customerId, com.venuelookup.bookings.entity.BookingStatus.PENDING)).thenReturn(10L);
+
+		BookingConflictException exception = assertThrows(
+				BookingConflictException.class,
+				() -> service().submit(customerId, request(venueId, "2026-01-02", "16:00", "18:00")));
+
+		assertEquals("pending_request_limit", exception.getCode());
+	}
+
 	private BookingService service() {
+		return service(
+				Clock.fixed(Instant.parse("2026-01-01T12:00:00Z"), ZoneId.of("UTC")),
+				ZoneId.of("America/Chicago"));
+	}
+
+	private BookingService service(Clock clock, ZoneId bookingZone) {
 		return new BookingService(
 				bookingRepository,
 				userAccountService,
 				venueBookingFacade,
-				Clock.fixed(Instant.parse("2026-01-01T12:00:00Z"), ZoneId.of("UTC")),
-				ZoneId.of("America/Chicago"));
+				clock,
+				bookingZone);
+	}
+
+	private BookingSubmissionRequest request(UUID venueId, String date, String start, String end) {
+		return new BookingSubmissionRequest(venueId, date, start, end, 20, "Birthday", "");
 	}
 
 	private VenueBookingInfo approvedVenue(UUID venueId) {
