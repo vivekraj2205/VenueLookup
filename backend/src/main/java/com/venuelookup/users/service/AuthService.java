@@ -27,17 +27,20 @@ public class AuthService {
 	private final VenueOwnerProfileRepository ownerProfileRepository;
 	private final PasswordEncoder passwordEncoder;
 	private final JwtTokenService jwtTokenService;
+	private final LoginThrottle loginThrottle;
 	private String dummyPasswordHash;
 
 	public AuthService(
 			UserRepository userRepository,
 			VenueOwnerProfileRepository ownerProfileRepository,
 			PasswordEncoder passwordEncoder,
-			JwtTokenService jwtTokenService) {
+			JwtTokenService jwtTokenService,
+			LoginThrottle loginThrottle) {
 		this.userRepository = userRepository;
 		this.ownerProfileRepository = ownerProfileRepository;
 		this.passwordEncoder = passwordEncoder;
 		this.jwtTokenService = jwtTokenService;
+		this.loginThrottle = loginThrottle;
 	}
 
 	@PostConstruct
@@ -74,15 +77,18 @@ public class AuthService {
 		return authenticationResponse(user);
 	}
 
-	public AuthResponse login(LoginRequest request) {
+	public AuthResponse login(LoginRequest request, String remoteAddress) {
+		loginThrottle.checkAllowed(request.email(), remoteAddress);
 		User user = userRepository.findByEmailIgnoreCase(normalizeEmail(request.email())).orElse(null);
 		String hash = user == null || user.getPasswordHash() == null
 				? dummyPasswordHash
 				: user.getPasswordHash();
 		boolean passwordMatches = passwordEncoder.matches(request.password(), hash);
 		if (user == null || user.getPasswordHash() == null || !passwordMatches) {
+			loginThrottle.recordFailure(request.email(), remoteAddress);
 			throw new InvalidCredentialsException();
 		}
+		loginThrottle.recordSuccess(request.email(), remoteAddress);
 		return authenticationResponse(user);
 	}
 

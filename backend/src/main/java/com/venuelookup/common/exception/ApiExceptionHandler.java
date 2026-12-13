@@ -8,6 +8,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
@@ -19,6 +20,7 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 import com.venuelookup.users.service.EmailAlreadyRegisteredException;
 import com.venuelookup.users.service.InvalidCredentialsException;
 import com.venuelookup.users.service.InvalidRegistrationException;
+import com.venuelookup.users.service.LoginThrottledException;
 import com.venuelookup.users.service.OwnerProfileNotFoundException;
 import com.venuelookup.users.service.UserNotFoundException;
 import com.venuelookup.venues.service.InvalidVenueSearchException;
@@ -56,6 +58,17 @@ public class ApiExceptionHandler {
 	@ExceptionHandler(InvalidCredentialsException.class)
 	public ResponseEntity<ProblemDetail> handleInvalidCredentials(InvalidCredentialsException exception) {
 		return problem(HttpStatus.UNAUTHORIZED, "Authentication failed", exception.getMessage());
+	}
+
+	@ExceptionHandler(LoginThrottledException.class)
+	public ResponseEntity<ProblemDetail> handleLoginThrottled(LoginThrottledException exception) {
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, exception.getMessage());
+		problem.setTitle("Too many login attempts");
+		problem.setProperty("code", "login_throttled");
+		problem.setProperty("errors", List.of());
+		return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+				.header(HttpHeaders.RETRY_AFTER, Long.toString(exception.getRetryAfterSeconds()))
+				.body(problem);
 	}
 
 	@ExceptionHandler(InvalidRegistrationException.class)

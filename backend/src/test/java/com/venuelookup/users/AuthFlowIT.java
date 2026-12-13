@@ -125,6 +125,24 @@ class AuthFlowIT {
 				.startsWith("application/problem+json"));
 	}
 
+	@Test
+	void repeatedFailedLoginAttemptsReturnRetryAfterProblemDetails() throws Exception {
+		String email = "throttled-" + UUID.randomUUID() + "@example.test";
+		for (int attempt = 0; attempt < 5; attempt++) {
+			HttpResponse<String> denied = post("/api/v1/auth/login", """
+					{"email":"%s","password":"incorrect password"}
+					""".formatted(email));
+			assertEquals(401, denied.statusCode());
+		}
+
+		HttpResponse<String> throttled = post("/api/v1/auth/login", """
+				{"email":"%s","password":"incorrect password"}
+				""".formatted(email));
+		assertEquals(429, throttled.statusCode());
+		assertTrue(throttled.headers().firstValue("Retry-After").isPresent());
+		assertTrue(throttled.body().contains("\"code\":\"login_throttled\""));
+	}
+
 	private HttpResponse<String> post(String path, String json) throws Exception {
 		HttpRequest request = HttpRequest.newBuilder()
 				.uri(URI.create("http://localhost:" + port + path))

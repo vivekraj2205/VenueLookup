@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import jakarta.servlet.http.HttpServletRequest;
 
 import com.venuelookup.users.dto.AuthResponse;
 import com.venuelookup.users.dto.LoginRequest;
@@ -40,8 +41,8 @@ public class AuthController {
 
 	@PostMapping("/login")
 	@PreAuthorize("permitAll()")
-	public AuthResponse login(@Valid @RequestBody LoginRequest request) {
-		return authService.login(request);
+	public AuthResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest servletRequest) {
+		return authService.login(request, servletRequest.getRemoteAddr());
 	}
 
 	@GetMapping("/me")
