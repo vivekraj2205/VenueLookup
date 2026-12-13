@@ -23,6 +23,7 @@ import com.venuelookup.bookings.entity.BookingRequest;
 import com.venuelookup.bookings.entity.BookingStatus;
 import com.venuelookup.bookings.repository.BookingRequestRepository;
 import com.venuelookup.users.entity.User;
+import com.venuelookup.users.entity.UserRole;
 import com.venuelookup.users.service.UserAccountService;
 import com.venuelookup.venues.entity.VenueEventType;
 import com.venuelookup.venues.pricing.PricingCalculator;
@@ -144,6 +145,52 @@ public class BookingService {
 				false,
 				null,
 				venue.ownerBusinessName());
+	}
+
+	@Transactional
+	public BookingResponse response(UUID bookingId, UUID viewerId) {
+		BookingRequest booking = bookingRepository.findById(bookingId)
+				.orElseThrow(BookingNotFoundException::new);
+		User viewer = userAccountService.requireById(viewerId);
+		UUID venueId = booking.getVenue().getId();
+		VenueBookingInfo venue = venueBookingFacade.findBookingInfo(venueId)
+				.orElseThrow(() -> new BookingInputException(
+						"venueId", "venue_not_bookable", "This venue is not currently available"));
+		boolean ownerOrAdmin = viewer.getRole() == UserRole.OWNER || viewer.getRole() == UserRole.ADMIN;
+		boolean conflictsWithAccepted = viewer.getRole() == UserRole.OWNER
+				&& booking.getStatus() == BookingStatus.PENDING
+				&& bookingRepository.existsOverlappingBooking(
+						venueId,
+						booking.getBookingDate(),
+						BookingStatus.ACCEPTED,
+						booking.getStartTime(),
+						booking.getEndTime());
+		BookingResponse.CustomerSummary customer = ownerOrAdmin
+				? new BookingResponse.CustomerSummary(
+						booking.getCustomer().getId(),
+						booking.getCustomer().getDisplayName(),
+						booking.getCustomer().getEmail())
+				: null;
+		return new BookingResponse(
+				booking.getId(),
+				booking.getReference(),
+				venueId,
+				venue.name(),
+				booking.getBookingDate(),
+				booking.getStartTime(),
+				booking.getEndTime(),
+				booking.getGuestCount(),
+				booking.getEventType(),
+				booking.getStatus(),
+				booking.getEstimatedTotal(),
+				booking.getEstimatedDeposit(),
+				booking.getRequestMessage(),
+				booking.getCreatedAt(),
+				booking.getDecidedAt(),
+				booking.getDecisionReason(),
+				conflictsWithAccepted,
+				customer,
+				viewer.getRole() == UserRole.CUSTOMER ? venue.ownerBusinessName() : null);
 	}
 
 	private LocalDate parseDate(String value) {

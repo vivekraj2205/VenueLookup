@@ -24,7 +24,9 @@ import com.venuelookup.users.service.LoginThrottledException;
 import com.venuelookup.users.service.OwnerProfileNotFoundException;
 import com.venuelookup.users.service.UserNotFoundException;
 import com.venuelookup.bookings.service.BookingConflictException;
+import com.venuelookup.bookings.service.BookingDecisionConflictException;
 import com.venuelookup.bookings.service.BookingInputException;
+import com.venuelookup.bookings.service.BookingNotFoundException;
 import com.venuelookup.venues.service.InvalidVenueSearchException;
 import com.venuelookup.venues.service.VenueModerationConflictException;
 import com.venuelookup.venues.service.VenueInputException;
@@ -128,6 +130,20 @@ public class ApiExceptionHandler {
 		problem.setProperty("errors", List.of(new FieldViolation(
 				exception.getField(), exception.getCode(), exception.getMessage())));
 		return ResponseEntity.status(HttpStatus.CONFLICT).body(problem);
+	}
+
+	@ExceptionHandler(BookingDecisionConflictException.class)
+	public ResponseEntity<ProblemDetail> handleBookingDecisionConflict(BookingDecisionConflictException exception) {
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
+		problem.setTitle("Booking decision conflict");
+		problem.setProperty("errors", List.of(new FieldViolation(
+				"status", "invalid_transition", exception.getMessage())));
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(problem);
+	}
+
+	@ExceptionHandler(BookingNotFoundException.class)
+	public ResponseEntity<ProblemDetail> handleBookingNotFound() {
+		return problem(HttpStatus.NOT_FOUND, "Booking not found", "The requested booking does not exist");
 	}
 
 	@ExceptionHandler(ImageProcessingException.class)

@@ -24,6 +24,11 @@ public class VenueBookingFacade {
 		return venueRepository.findById(venueId).map(this::toBookingInfo);
 	}
 
+	@Transactional
+	public boolean isOwnedBy(UUID venueId, UUID ownerUserId) {
+		return venueRepository.findByIdAndOwnerProfile_User_Id(venueId, ownerUserId).isPresent();
+	}
+
 	private VenueBookingInfo toBookingInfo(Venue venue) {
 		return new VenueBookingInfo(
 				venue,
