@@ -11,8 +11,10 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.venuelookup.bookings.dto.BookingResponse;
@@ -20,7 +22,9 @@ import com.venuelookup.bookings.dto.BookingDecisionRequest;
 import com.venuelookup.bookings.dto.BookingSubmissionRequest;
 import com.venuelookup.bookings.entity.BookingStatus;
 import com.venuelookup.bookings.service.BookingDecisionService;
+import com.venuelookup.bookings.service.BookingReadService;
 import com.venuelookup.bookings.service.BookingService;
+import com.venuelookup.venues.dto.PageEnvelope;
 
 @RestController
 @RequestMapping("/api/v1/bookings")
@@ -28,10 +32,35 @@ public class BookingController {
 
 	private final BookingService bookingService;
 	private final BookingDecisionService bookingDecisionService;
+	private final BookingReadService bookingReadService;
 
-	public BookingController(BookingService bookingService, BookingDecisionService bookingDecisionService) {
+	public BookingController(
+			BookingService bookingService,
+			BookingDecisionService bookingDecisionService,
+			BookingReadService bookingReadService) {
 		this.bookingService = bookingService;
 		this.bookingDecisionService = bookingDecisionService;
+		this.bookingReadService = bookingReadService;
+	}
+
+	@GetMapping("/mine")
+	@PreAuthorize("hasRole('CUSTOMER')")
+	@Operation(summary = "List booking requests submitted by the authenticated customer")
+	public PageEnvelope<BookingResponse> mine(
+			@AuthenticationPrincipal Jwt jwt,
+			@org.springframework.web.bind.annotation.RequestParam(required = false) BookingStatus status,
+			@RequestParam(defaultValue = "0") int page,
+			@RequestParam(defaultValue = "20") int size) {
+		return bookingReadService.mine(UUID.fromString(jwt.getSubject()), status, page, size);
+	}
+
+	@GetMapping("/{id}")
+	@PreAuthorize("hasAnyRole('CUSTOMER', 'OWNER', 'ADMIN')")
+	@Operation(summary = "Get a booking visible to the authenticated customer, owner, or admin")
+	public BookingResponse getById(
+			@AuthenticationPrincipal Jwt jwt,
+			@org.springframework.web.bind.annotation.PathVariable UUID id) {
+		return bookingReadService.detail(id, UUID.fromString(jwt.getSubject()));
 	}
 
 	@PostMapping

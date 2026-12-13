@@ -16,6 +16,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 
 import com.venuelookup.users.service.EmailAlreadyRegisteredException;
 import com.venuelookup.users.service.InvalidCredentialsException;
@@ -156,6 +157,13 @@ public class ApiExceptionHandler {
 			org.springframework.web.method.annotation.MethodArgumentTypeMismatchException exception) {
 		return validationProblem(List.of(new FieldViolation(
 				exception.getName(), "invalid_value", "Invalid value")));
+	}
+
+	@ExceptionHandler(MissingServletRequestParameterException.class)
+	public ResponseEntity<ProblemDetail> handleMissingParameter(
+			MissingServletRequestParameterException exception) {
+		return validationProblem(List.of(new FieldViolation(
+				exception.getParameterName(), "required", "A value is required")));
 	}
 
 	private FieldViolation toFieldViolation(FieldError fieldError) {

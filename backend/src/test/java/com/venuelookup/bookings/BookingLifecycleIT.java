@@ -1,6 +1,7 @@
 package com.venuelookup.bookings;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
@@ -19,6 +20,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.SessionFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -63,6 +66,9 @@ class BookingLifecycleIT {
 
 	@Autowired
 	private BookingEventRepository bookingEventRepository;
+
+	@Autowired
+	private EntityManagerFactory entityManagerFactory;
 
 	private final HttpClient httpClient = HttpClient.newHttpClient();
 
@@ -111,12 +117,41 @@ class BookingLifecycleIT {
 		assertEquals(BookingStatus.PENDING, bookingRepository.findById(pendingId).orElseThrow().getStatus());
 		assertEquals(1, bookingEventRepository.findAllByBookingRequest_IdOrderByCreatedAtAsc(acceptedId).size());
 
+		SessionFactory sessionFactory = entityManagerFactory.unwrap(SessionFactory.class);
+		sessionFactory.getStatistics().setStatisticsEnabled(true);
+		sessionFactory.getStatistics().clear();
+		HttpResponse<String> ownerList = get("/api/v1/owner/bookings", ownerToken);
+		assertEquals(200, ownerList.statusCode(), ownerList.body());
+		assertTrue(ownerList.body().contains("\"conflictsWithAccepted\":true"));
+		assertTrue(ownerList.body().contains("Customer One") || ownerList.body().contains("Customer Two"));
+		assertTrue(sessionFactory.getStatistics().getPrepareStatementCount() <= 6,
+				"Owner booking page should batch-load venue and conflict data");
+
 		String loserToken = acceptedId.toString().equals(firstBookingId) ? customerTwoToken : customerOneToken;
+		HttpResponse<String> availability = get(
+				"/api/v1/venues/" + venueId + "/availability?from=" + date + "&to=" + date,
+				null);
+		assertEquals(200, availability.statusCode(), availability.body());
+		assertTrue(availability.body().contains("\"date\":\"" + date + "\""));
+		assertFalse(availability.body().contains(firstBookingId));
+		assertFalse(availability.body().contains(secondBookingId));
+		assertFalse(availability.body().contains("customer@example.test"));
+
+		HttpResponse<String> ownerDetail = get("/api/v1/bookings/" + acceptedId, ownerToken);
+		assertEquals(200, ownerDetail.statusCode(), ownerDetail.body());
+		assertTrue(ownerDetail.body().contains("\"email\":\"customer"));
+		HttpResponse<String> hiddenDetail = get("/api/v1/bookings/" + acceptedId, loserToken);
+		assertEquals(404, hiddenDetail.statusCode(), hiddenDetail.body());
+
 		HttpResponse<String> cancellation = post(
 				"/api/v1/bookings/" + pendingId + "/cancel", "{}", loserToken);
 		assertEquals(200, cancellation.statusCode(), cancellation.body());
 		assertEquals(BookingStatus.CANCELLED, bookingRepository.findById(pendingId).orElseThrow().getStatus());
 		assertEquals(1, bookingEventRepository.findAllByBookingRequest_IdOrderByCreatedAtAsc(pendingId).size());
+		HttpResponse<String> customerList = get("/api/v1/bookings/mine", loserToken);
+		assertEquals(200, customerList.statusCode(), customerList.body());
+		assertTrue(customerList.body().contains("\"status\":\"CANCELLED\""));
+		assertTrue(customerList.body().contains("\"ownerBusinessName\":\"Test Venue Co\""));
 	}
 
 	private UUID createAndApproveVenue(String ownerToken) throws Exception {
@@ -181,6 +216,16 @@ class BookingLifecycleIT {
 		return httpClient.send(
 				builder.POST(HttpRequest.BodyPublishers.ofString(json)).build(),
 				HttpResponse.BodyHandlers.ofString());
+	}
+
+	private HttpResponse<String> get(String path, String token) throws Exception {
+		HttpRequest.Builder builder = HttpRequest.newBuilder()
+				.uri(URI.create("http://localhost:" + port + path));
+		if (token != null) {
+			builder.header("Authorization", "Bearer " + token);
+		}
+		HttpRequest request = builder.GET().build();
+		return httpClient.send(request, HttpResponse.BodyHandlers.ofString());
 	}
 
 	private HttpResponse<String> postUnchecked(String path, String json, String token) {

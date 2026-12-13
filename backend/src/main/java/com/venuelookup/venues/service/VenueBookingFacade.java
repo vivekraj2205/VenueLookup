@@ -1,7 +1,11 @@
 package com.venuelookup.venues.service;
 
 import java.util.Optional;
+import java.util.Collection;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import jakarta.transaction.Transactional;
 
@@ -27,6 +31,16 @@ public class VenueBookingFacade {
 	@Transactional
 	public boolean isOwnedBy(UUID venueId, UUID ownerUserId) {
 		return venueRepository.findByIdAndOwnerProfile_User_Id(venueId, ownerUserId).isPresent();
+	}
+
+	@Transactional
+	public Map<UUID, VenueBookingInfo> findBookingInfos(Collection<UUID> venueIds) {
+		if (venueIds.isEmpty()) {
+			return Map.of();
+		}
+		return venueRepository.findAllWithBookingInfoByIds(venueIds).stream()
+				.map(this::toBookingInfo)
+				.collect(Collectors.toUnmodifiableMap(VenueBookingInfo::venueId, Function.identity()));
 	}
 
 	private VenueBookingInfo toBookingInfo(Venue venue) {

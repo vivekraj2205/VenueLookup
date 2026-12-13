@@ -37,4 +37,10 @@ class ArchitectureRulesTest {
 			noClasses()
 					.that().resideInAPackage("com.venuelookup.venues..")
 					.should().dependOnClassesThat().resideInAPackage("com.venuelookup.users.repository..");
+
+	@ArchTest
+	static final ArchRule bookingsFeatureDoesNotAccessVenueRepositories =
+			noClasses()
+					.that().resideInAPackage("com.venuelookup.bookings..")
+					.should().dependOnClassesThat().resideInAPackage("com.venuelookup.venues.repository..");
 }
