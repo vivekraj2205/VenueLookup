@@ -1,0 +1,42 @@
+package com.venuelookup.venues.service;
+
+import java.util.Optional;
+import java.util.UUID;
+
+import jakarta.transaction.Transactional;
+
+import org.springframework.stereotype.Service;
+
+import com.venuelookup.venues.entity.Venue;
+import com.venuelookup.venues.repository.VenueRepository;
+
+@Service
+public class VenueBookingFacade {
+
+	private final VenueRepository venueRepository;
+
+	public VenueBookingFacade(VenueRepository venueRepository) {
+		this.venueRepository = venueRepository;
+	}
+
+	@Transactional
+	public Optional<VenueBookingInfo> findBookingInfo(UUID venueId) {
+		return venueRepository.findById(venueId).map(this::toBookingInfo);
+	}
+
+	private VenueBookingInfo toBookingInfo(Venue venue) {
+		return new VenueBookingInfo(
+				venue,
+				venue.getId(),
+				venue.getName(),
+				venue.getStatus() == com.venuelookup.venues.entity.VenueStatus.APPROVED,
+				venue.getCapacity(),
+				venue.getEventTypes().stream().map(com.venuelookup.venues.entity.VenueEventType::label)
+						.collect(java.util.stream.Collectors.toUnmodifiableSet()),
+				venue.getPrice(),
+				venue.getPricingUnit(),
+				venue.getDiscountPercent(),
+				venue.getOwnerProfile().getUser().getId(),
+				venue.getOwnerProfile().getBusinessName());
+	}
+}

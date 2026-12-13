@@ -23,6 +23,8 @@ import com.venuelookup.users.service.InvalidRegistrationException;
 import com.venuelookup.users.service.LoginThrottledException;
 import com.venuelookup.users.service.OwnerProfileNotFoundException;
 import com.venuelookup.users.service.UserNotFoundException;
+import com.venuelookup.bookings.service.BookingConflictException;
+import com.venuelookup.bookings.service.BookingInputException;
 import com.venuelookup.venues.service.InvalidVenueSearchException;
 import com.venuelookup.venues.service.VenueModerationConflictException;
 import com.venuelookup.venues.service.VenueInputException;
@@ -111,6 +113,21 @@ public class ApiExceptionHandler {
 	public ResponseEntity<ProblemDetail> handleVenueInput(VenueInputException exception) {
 		return validationProblem(List.of(new FieldViolation(
 				exception.getField(), exception.getCode(), exception.getMessage())));
+	}
+
+	@ExceptionHandler(BookingInputException.class)
+	public ResponseEntity<ProblemDetail> handleBookingInput(BookingInputException exception) {
+		return validationProblem(List.of(new FieldViolation(
+				exception.getField(), exception.getCode(), exception.getMessage())));
+	}
+
+	@ExceptionHandler(BookingConflictException.class)
+	public ResponseEntity<ProblemDetail> handleBookingConflict(BookingConflictException exception) {
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
+		problem.setTitle("Booking conflict");
+		problem.setProperty("errors", List.of(new FieldViolation(
+				exception.getField(), exception.getCode(), exception.getMessage())));
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(problem);
 	}
 
 	@ExceptionHandler(ImageProcessingException.class)
