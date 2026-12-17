@@ -5,4 +5,12 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   base: '/VenueLookup/',
   plugins: [react()],
+  server: {
+    proxy: {
+      '/booking-preview-api': {
+        target: 'http://127.0.0.1:8080',
+        rewrite: path => path.replace(/^\/booking-preview-api/, ''),
+      },
+    },
+  },
 })
