@@ -37,7 +37,7 @@ To confirm or change the Pages publishing source in GitHub, open **Settings → 
 
 1. Use **Explore** or the homepage search to filter seeded venues by city, occasion, guest capacity, budget, and amenities. Sort by recommendation, price, or rating.
 2. Open a venue to inspect its details and live price estimate; save it or add it to comparison.
-3. Use **AI planner** to extract supported event, city, guest count, budget, and amenity terms from a natural-language request. Edit the extracted preferences and view ranked matches. The planner is a deterministic keyword simulator; no language model is connected.
+3. Use **Venue shortlist** to extract supported event, city, guest count, budget, and amenity terms from a natural-language request. Edit the extracted preferences and view ranked matches. The shortlist uses deterministic keyword rules and returns up to five results. Unsupported policies and unconfirmed pricing or availability are not treated as verified. No language model is connected.
 4. Open **Dashboard** as the customer and submit a booking request from a venue detail page. The customer flow validates date, time range, and capacity, then saves the request locally.
 5. Switch to **Venue owner** using the account menu, review and accept/reject eligible requests, or submit a new venue for moderation.
 6. Switch to **Platform admin** and approve or reject pending venue listings.
