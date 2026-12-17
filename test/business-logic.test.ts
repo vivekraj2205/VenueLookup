@@ -1,3 +1,4 @@
+import { assessVenueFacts, detectPilotRequirements } from '../src/business/venue-facts.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
@@ -130,4 +131,18 @@ test('shortlist handles unsupported currencies and conflicting space preferences
   assert.deepEqual(brief.required, [])
   assert.ok(brief.unverified.includes('Budget in a currency other than USD'))
   assert.ok(brief.unverified.includes('Location not detected in the demo catalog'))
+})
+
+test('venue facts exclude known seated and catering mismatches, not unknowns', () => {
+  const need = detectPilotRequirements('seated dinner for 70 guests with outside catering')
+  assert.deepEqual(need, { seated: true, outsideCatering: true })
+  assert.equal(assessVenueFacts('v1', '70', { seated: true, outsideCatering: false }).excludes, true)
+  assert.equal(assessVenueFacts('v1', '60', { seated: true, outsideCatering: false }).excludes, false)
+  assert.equal(assessVenueFacts('v1', '20', need).excludes, true)
+  assert.equal(assessVenueFacts('v2', '70', need).provisional, false)
+  assert.equal(assessVenueFacts('v2', '', need).provisional, true)
+  assert.equal(assessVenueFacts('v3', '70', need).excludes, false)
+  assert.equal(assessVenueFacts('v3', '70', need).provisional, true)
+  assert.equal(assessVenueFacts('v2', '70', need).verification, 'No real-world verification date')
+  assert.equal(detectPilotRequirements('dinner without outside catering').outsideCatering, false)
 })
