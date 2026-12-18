@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 
+import com.venuelookup.enquiries.service.EnquiryVenueIneligibleException;
 import com.venuelookup.users.service.EmailAlreadyRegisteredException;
 import com.venuelookup.users.service.InvalidCredentialsException;
 import com.venuelookup.users.service.InvalidRegistrationException;
@@ -203,6 +204,11 @@ public class ApiExceptionHandler {
 	@ExceptionHandler(DataIntegrityViolationException.class)
 	public ResponseEntity<ProblemDetail> handleDataConflict() {
 		return problem(HttpStatus.CONFLICT, "Data conflict", "The request conflicts with existing data");
+	}
+
+	@ExceptionHandler(EnquiryVenueIneligibleException.class)
+	public ResponseEntity<ProblemDetail> handleEnquiryVenueIneligible(EnquiryVenueIneligibleException exception) {
+		return problem(HttpStatus.UNPROCESSABLE_CONTENT, "Venue does not fit enquiry", exception.getMessage());
 	}
 
 	@ExceptionHandler(Exception.class)
