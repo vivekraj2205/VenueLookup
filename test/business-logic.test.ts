@@ -1,3 +1,4 @@
+import { assessEnquiryFit } from '../src/business/enquiry-fit.ts'
 import { createEnquiryDraft, readEnquiryDraft } from '../src/business/enquiry-draft.ts'
 import { assessVenueFacts, detectPilotRequirements } from '../src/business/venue-facts.ts'
 import assert from 'node:assert/strict'
@@ -168,4 +169,15 @@ test('enquiry draft reloads only well-formed, allowed fields', () => {
   for (const value of [null, '', '{', '[]', 'true', JSON.stringify({ ...record, guestCount: -1 })]) {
     assert.equal(readEnquiryDraft(value), null)
   }
+})
+
+test('editing an enquiry rechecks demo venue capacity and preserves uncertainty', () => {
+  const requirements = { seated: true, outsideCatering: true }
+  const garden = { id: 'v2', capacity: 120 }
+  const fitError = (fit: ReturnType<typeof assessEnquiryFit>) => 'error' in fit ? fit.error : ''
+  assert.deepEqual(assessEnquiryFit(garden, 70, requirements), { provisional: false })
+  assert.match(fitError(assessEnquiryFit(garden, 110, requirements)), /Seats 100/)
+  assert.match(fitError(assessEnquiryFit(garden, 121, requirements)), /exceeds/)
+  assert.deepEqual(assessEnquiryFit({ id: 'v3', capacity: 65 }, 40, requirements), { provisional: true })
+  assert.equal(readEnquiryDraft(JSON.stringify({ reference: 'VL-TEST', venueId: 'v3', eventDate: '2026-12-20', guestCount: 40, provisional: true }))?.provisional, true)
 })

@@ -2,10 +2,13 @@ import { useState, type FormEvent } from 'react'
 import { createEnquiryDraft, ENQUIRY_DRAFT_KEY, readEnquiryDraft } from './business/enquiry-draft'
 import { formatLocalDate, getLocalDateString } from './business/local-date'
 
-type VenueOption = { id: string; name: string }
+import { assessEnquiryFit } from './business/enquiry-fit'
+import type { PilotRequirements } from './business/venue-facts'
 
-export function EnquiryDraftPanel({ venues, allVenues, suggestedGuests }: {
-  venues: VenueOption[]; allVenues: VenueOption[]; suggestedGuests: string
+type VenueOption = { id: string; name: string; capacity: number }
+
+export function EnquiryDraftPanel({ venues, allVenues, suggestedGuests, requirements }: {
+  venues: VenueOption[]; allVenues: VenueOption[]; suggestedGuests: string; requirements: PilotRequirements
 }) {
   const [draft, setDraft] = useState(() => {
     try { return readEnquiryDraft(localStorage.getItem(ENQUIRY_DRAFT_KEY)) } catch { return null }
@@ -27,8 +30,13 @@ export function EnquiryDraftPanel({ venues, allVenues, suggestedGuests }: {
         agreed: fields.get('agreed') === 'on',
       }, today, 'VL-' + globalThis.crypto.randomUUID().slice(0, 8).toUpperCase())
       if ('error' in result) { setError(result.error); return }
-      localStorage.setItem(ENQUIRY_DRAFT_KEY, JSON.stringify(result.draft))
-      setDraft(result.draft)
+      const venue = venues.find(candidate => candidate.id === result.draft.venueId)
+      if (!venue) { setError('Choose a venue from the shortlist.'); return }
+      const fit = assessEnquiryFit(venue, result.draft.guestCount, requirements)
+      if ('error' in fit) { setError(fit.error); return }
+      const next = { ...result.draft, provisional: fit.provisional }
+      localStorage.setItem(ENQUIRY_DRAFT_KEY, JSON.stringify(next))
+      setDraft(next)
       setGuestInput(null)
     } catch {
       setError('This browser could not save the draft. Nothing was sent.')
@@ -52,7 +60,7 @@ export function EnquiryDraftPanel({ venues, allVenues, suggestedGuests }: {
       <p>Only your venue, event date, and guest count are saved in this browser. Nothing is sent to the venue. This is not a booking.</p>
     </div>
     {draft ? <>
-      <p role="status"><b>Draft saved · {draft.reference}</b> · {allVenues.find(venue => venue.id === draft.venueId)?.name ?? 'Previously selected venue'} · {formatLocalDate(draft.eventDate)} · {draft.guestCount} guests</p>
+      <p role="status"><b>Draft saved · {draft.reference}</b> · {allVenues.find(venue => venue.id === draft.venueId)?.name ?? 'Previously selected venue'} · {formatLocalDate(draft.eventDate)} · {draft.guestCount} guests{draft.provisional && ' · Requested details still need confirmation'}</p>
       <button type="button" className="button-outline" onClick={clearDraft}>Delete draft</button>
     </> : <form onSubmit={saveDraft}>
       <div className="preferences-grid">
