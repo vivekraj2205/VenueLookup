@@ -19,6 +19,7 @@ import { getLocalDateString, getDefaultBookingDate, formatLocalDate } from './bu
 import { estimateBooking, filterVenues, scoreVenueMatch, sortVenues, type VenueSort } from './business/venue-search'
 import { parseVenueBrief, SHORTLIST_LIMIT } from './business/venue-brief'
 import { assessVenueFacts, detectPilotRequirements, type PilotRequirements } from './business/venue-facts'
+import { EnquiryDraftPanel } from './EnquiryDraftPanel'
 import './App.css'
 
 type Page = 'home' | 'explore' | 'planner' | 'saved' | 'compare' | 'customer' | 'owner' | 'admin'
@@ -246,7 +247,7 @@ function App() {
       <main>
         {page === 'home' && <HomePage draft={draft} setDraft={setDraft} runSearch={runSearch} searchByEvent={searchByEvent} venues={approved} openDetail={setDetail} toggleSaved={toggleSaved} saved={saved} navigate={navigate} plannerText={plannerText} setPlannerText={setPlannerText} parsePlanner={parsePlanner} />}
         {page === 'explore' && <ExplorePage query={query} setQuery={setQuery} visibleVenues={visibleVenues} count={approved.length} sort={sort} setSort={setSort} openDetail={setDetail} toggleSaved={toggleSaved} saved={saved} compared={compared} toggleRequired={toggleQueryRequired} clear={() => { setQuery(blankSearch); setDraft(blankSearch) }} />}
-        {page === 'planner' && <PlannerPage text={plannerText} setText={setPlannerText} parsed={plannerParsed} unverified={unverifiedBrief} requirements={pilotRequirements} parse={parsePlanner} query={query} setQuery={setQuery} matches={visibleVenues} openDetail={setDetail} toggleSaved={toggleSaved} saved={saved} toggleRequired={toggleQueryRequired} />}
+        {page === 'planner' && <PlannerPage text={plannerText} setText={setPlannerText} parsed={plannerParsed} unverified={unverifiedBrief} requirements={pilotRequirements} parse={parsePlanner} query={query} setQuery={setQuery} matches={visibleVenues} allVenues={approved} openDetail={setDetail} toggleSaved={toggleSaved} saved={saved} toggleRequired={toggleQueryRequired} />}
         {page === 'saved' && <SavedPage venues={venues.filter((venue) => saved.includes(venue.id))} openDetail={setDetail} toggleSaved={toggleSaved} />}
         {page === 'compare' && <ComparePage venues={compareVenues} toggleCompared={toggleCompared} clearComparison={clearComparison} openDetail={setDetail} />}
         {page === 'customer' && <CustomerPage bookings={bookings} updateBooking={updateBooking} simulatePayment={simulatePayment} openDetail={(id) => setDetail(venues.find((venue) => venue.id === id) ?? null)} savedCount={saved.length} />}
@@ -342,9 +343,9 @@ function ExplorePage({ query, setQuery, visibleVenues, count, sort, setSort, ope
   )
 }
 
-function PlannerPage({ text, setText, parsed, unverified, requirements, parse, query, setQuery, matches, openDetail, toggleSaved, saved, toggleRequired }: {
+function PlannerPage({ text, setText, parsed, unverified, requirements, parse, query, setQuery, matches, allVenues, openDetail, toggleSaved, saved, toggleRequired }: {
   text: string; setText: (value: string) => void; parsed: boolean; unverified: string[]; requirements: PilotRequirements; parse: () => void; query: SearchForm;
-  setQuery: React.Dispatch<React.SetStateAction<SearchForm>>; matches: Venue[]; openDetail: (venue: Venue) => void;
+  setQuery: React.Dispatch<React.SetStateAction<SearchForm>>; matches: Venue[]; allVenues: Venue[]; openDetail: (venue: Venue) => void;
   toggleSaved: (venue: Venue) => void; saved: string[]; toggleRequired: (name: string) => void
 }) {
   const hasCriteria = Boolean(query.city.trim() || query.event || query.guests || query.budget || query.space || query.required.length || requirements.seated || requirements.outsideCatering)
@@ -393,6 +394,7 @@ function PlannerPage({ text, setText, parsed, unverified, requirements, parse, q
           </article>
         })}</div> : <div className="empty-state"><div className="empty-icon"><Search /></div><h3>{hasCriteria ? 'No exact matches' : 'Add a search preference'}</h3><p>{hasCriteria ? 'No venue passes all supported filters. Review your preferences to broaden the search.' : 'Enter a supported city, event type, guest count, budget, or amenity to see a shortlist.'}</p></div>}
       </>}
+      <EnquiryDraftPanel venues={parsed ? shortlist.map(({ venue }) => venue) : []} allVenues={allVenues} suggestedGuests={query.guests} />
       <div className="planner-disclaimer"><CircleHelp size={15} /> No AI model is connected. Results use sample data and are not live venue quotes or availability.</div>
     </section>
   )

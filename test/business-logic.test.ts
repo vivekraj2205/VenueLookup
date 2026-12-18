@@ -1,3 +1,4 @@
+import { createEnquiryDraft, readEnquiryDraft } from '../src/business/enquiry-draft.ts'
 import { assessVenueFacts, detectPilotRequirements } from '../src/business/venue-facts.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -145,4 +146,26 @@ test('venue facts exclude known seated and catering mismatches, not unknowns', (
   assert.equal(assessVenueFacts('v3', '70', need).provisional, true)
   assert.equal(assessVenueFacts('v2', '70', need).verification, 'No real-world verification date')
   assert.equal(detectPilotRequirements('dinner without outside catering').outsideCatering, false)
+})
+
+
+test('enquiry draft requires explicit consent and valid structured details', () => {
+  const input = { venueId: 'v2', eventDate: '2026-12-20', guestCount: '45', agreed: true }
+  const today = '2026-12-18'
+  const reference = 'VL-DEMO'
+  assert.deepEqual(createEnquiryDraft(input, today, reference), {
+    draft: { reference, venueId: 'v2', eventDate: '2026-12-20', guestCount: 45 },
+  })
+  for (const change of [
+    { agreed: false }, { venueId: '' }, { eventDate: '2026-12-17' }, { eventDate: '2027-02-29' },
+    { guestCount: '' }, { guestCount: '0' }, { guestCount: '1.5' }, { guestCount: '1e2' },
+  ]) assert.ok('error' in createEnquiryDraft({ ...input, ...change }, today, reference))
+})
+
+test('enquiry draft reloads only well-formed, allowed fields', () => {
+  const record = { reference: 'VL-DEMO', venueId: 'v2', eventDate: '2026-12-20', guestCount: 45 }
+  assert.deepEqual(readEnquiryDraft(JSON.stringify({ ...record, extra: 'ignored' })), record)
+  for (const value of [null, '', '{', '[]', 'true', JSON.stringify({ ...record, guestCount: -1 })]) {
+    assert.equal(readEnquiryDraft(value), null)
+  }
 })
