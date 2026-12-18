@@ -1,3 +1,6 @@
+import { assessEnquiryFit } from '../src/business/enquiry-fit.ts'
+import { createEnquiryDraft, readEnquiryDraft } from '../src/business/enquiry-draft.ts'
+import { assessVenueFacts, detectPilotRequirements } from '../src/business/venue-facts.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
@@ -104,4 +107,77 @@ test('booking and listing actions reject invalid demo-role transitions', () => {
   assert.equal(canSimulatePayment({ ...accepted, customerEmail: 'alex@demo.com', payment: 'SUCCEEDED' }, 'CUSTOMER'), false)
   assert.equal(canModerateDemoListing(pendingListing, 'APPROVED', 'ADMIN'), true)
   assert.equal(canModerateDemoListing(pendingListing, 'APPROVED', 'CUSTOMER'), false)
+})
+
+test('free-text shortlist distinguishes known filters from unverified requirements', async () => {
+  const { parseVenueBrief, SHORTLIST_LIMIT } = await import('../src/business/venue-brief.ts')
+  const parsed = parseVenueBrief('Office offsite in Austin for 80 guests, under $2k, with indoor seating, outside catering, parking, and no pool.')
+  assert.equal(parsed.city, 'Austin')
+  assert.equal(parsed.guests, '80')
+  assert.equal(parsed.budget, '2000')
+  assert.equal(parsed.event, 'Corporate Event')
+  assert.equal(parsed.space, 'indoor')
+  assert.deepEqual(parsed.required, ['Parking'])
+  assert.ok(parsed.unverified.includes('Outside catering policy'))
+  assert.ok(parsed.unverified.includes('Exclusions or optional features'))
+  assert.equal(SHORTLIST_LIMIT, 5)
+})
+
+test('shortlist handles unsupported currencies and conflicting space preferences without guessing', async () => {
+  const { parseVenueBrief } = await import('../src/business/venue-brief.ts')
+  const brief = parseVenueBrief('In Hyderabad, indoor or outdoor for 1200 attendees, under £2,500, wi-fi optional.')
+  assert.equal(brief.city, '')
+  assert.equal(brief.space, '')
+  assert.equal(brief.guests, '1200')
+  assert.equal(brief.budget, '')
+  assert.deepEqual(brief.required, [])
+  assert.ok(brief.unverified.includes('Budget in a currency other than USD'))
+  assert.ok(brief.unverified.includes('Location not detected in the demo catalog'))
+})
+
+test('venue facts exclude known seated and catering mismatches, not unknowns', () => {
+  const need = detectPilotRequirements('seated dinner for 70 guests with outside catering')
+  assert.deepEqual(need, { seated: true, outsideCatering: true })
+  assert.equal(assessVenueFacts('v1', '70', { seated: true, outsideCatering: false }).excludes, true)
+  assert.equal(assessVenueFacts('v1', '60', { seated: true, outsideCatering: false }).excludes, false)
+  assert.equal(assessVenueFacts('v1', '20', need).excludes, true)
+  assert.equal(assessVenueFacts('v2', '70', need).provisional, false)
+  assert.equal(assessVenueFacts('v2', '', need).provisional, true)
+  assert.equal(assessVenueFacts('v3', '70', need).excludes, false)
+  assert.equal(assessVenueFacts('v3', '70', need).provisional, true)
+  assert.equal(assessVenueFacts('v2', '70', need).verification, 'No real-world verification date')
+  assert.equal(detectPilotRequirements('dinner without outside catering').outsideCatering, false)
+})
+
+
+test('enquiry draft requires explicit consent and valid structured details', () => {
+  const input = { venueId: 'v2', eventDate: '2026-12-20', guestCount: '45', agreed: true }
+  const today = '2026-12-18'
+  const reference = 'VL-DEMO'
+  assert.deepEqual(createEnquiryDraft(input, today, reference), {
+    draft: { reference, venueId: 'v2', eventDate: '2026-12-20', guestCount: 45 },
+  })
+  for (const change of [
+    { agreed: false }, { venueId: '' }, { eventDate: '2026-12-17' }, { eventDate: '2027-02-29' },
+    { guestCount: '' }, { guestCount: '0' }, { guestCount: '1.5' }, { guestCount: '1e2' },
+  ]) assert.ok('error' in createEnquiryDraft({ ...input, ...change }, today, reference))
+})
+
+test('enquiry draft reloads only well-formed, allowed fields', () => {
+  const record = { reference: 'VL-DEMO', venueId: 'v2', eventDate: '2026-12-20', guestCount: 45 }
+  assert.deepEqual(readEnquiryDraft(JSON.stringify({ ...record, extra: 'ignored' })), record)
+  for (const value of [null, '', '{', '[]', 'true', JSON.stringify({ ...record, guestCount: -1 })]) {
+    assert.equal(readEnquiryDraft(value), null)
+  }
+})
+
+test('editing an enquiry rechecks demo venue capacity and preserves uncertainty', () => {
+  const requirements = { seated: true, outsideCatering: true }
+  const garden = { id: 'v2', capacity: 120 }
+  const fitError = (fit: ReturnType<typeof assessEnquiryFit>) => 'error' in fit ? fit.error : ''
+  assert.deepEqual(assessEnquiryFit(garden, 70, requirements), { provisional: false })
+  assert.match(fitError(assessEnquiryFit(garden, 110, requirements)), /Seats 100/)
+  assert.match(fitError(assessEnquiryFit(garden, 121, requirements)), /exceeds/)
+  assert.deepEqual(assessEnquiryFit({ id: 'v3', capacity: 65 }, 40, requirements), { provisional: true })
+  assert.equal(readEnquiryDraft(JSON.stringify({ reference: 'VL-TEST', venueId: 'v3', eventDate: '2026-12-20', guestCount: 40, provisional: true }))?.provisional, true)
 })

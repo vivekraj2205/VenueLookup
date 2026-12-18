@@ -37,7 +37,7 @@ To confirm or change the Pages publishing source in GitHub, open **Settings → 
 
 1. Use **Explore** or the homepage search to filter seeded venues by city, occasion, guest capacity, budget, and amenities. Sort by recommendation, price, or rating.
 2. Open a venue to inspect its details and live price estimate; save it or add it to comparison.
-3. Use **AI planner** to extract supported event, city, guest count, budget, and amenity terms from a natural-language request. Edit the extracted preferences and view ranked matches. The planner is a deterministic keyword simulator; no language model is connected.
+3. Use **Venue shortlist** to extract supported event, city, guest count, budget, and amenity terms from a natural-language request. Edit the extracted preferences and view ranked matches. The shortlist uses deterministic keyword rules and returns up to five results. Unsupported policies and unconfirmed pricing or availability are not treated as verified. No language model is connected. Under the shortlist, select a venue to save a local enquiry draft with an event date and guest count. The form requires explicit consent to save on this device, shows a reference, and lets you delete the draft. It collects no contact information, makes no network submission, and does not reserve a venue.
 4. Open **Dashboard** as the customer and submit a booking request from a venue detail page. The customer flow validates date, time range, and capacity, then saves the request locally.
 5. Switch to **Venue owner** using the account menu, review and accept/reject eligible requests, or submit a new venue for moderation.
 6. Switch to **Platform admin** and approve or reject pending venue listings.
@@ -129,3 +129,24 @@ Flyway V1 creates users, venue-owner profiles, venues, venue amenities/images, a
 GitHub Pages remains a static frontend host: pushing this backend does not make the Java API or PostgreSQL available through the Pages URL. The frontend is deliberately not connected to this API. CI runs Maven verification, including the PostgreSQL-backed integration suite, on GitHub Actions. Login throttling is process-local and does not coordinate across backend instances; see [ADR 0001](backend/docs/adr/0001-stateless-access-tokens.md).
 
 Known backend gaps: per-venue timezone handling, distributed login throttling, production storage/hosting decisions, payment processing, and frontend integration. The frontend remains localStorage-backed; see [frontend integration mapping](backend/docs/frontend-integration.md) before beginning the API migration.
+
+### Private enquiry draft API
+
+The search demo still uses browser storage. This separate Spring Boot API uses the
+authenticated customer account and PostgreSQL, so the same draft can be retrieved
+on another device signed into that account. The frontend is not wired to it yet.
+
+Call `/api/v1/enquiry-draft` with a customer bearer token from
+`/api/v1/auth/login`. Use an approved venue UUID from `GET /api/v1/venues`;
+browser demo venue IDs are not backend venue IDs.
+
+- `PUT` saves or replaces the account's one draft. Send
+  `{"venueId":"<approved venue UUID>","eventDate":"<YYYY-MM-DD>","guestCount":75,"agreedToSave":true}`.
+  An identical retry returns the same reference. An invalid request returns 400;
+  an unavailable venue or one below the party's general capacity returns 422.
+- `GET` returns only the caller's draft, or 404 if none is saved.
+- `DELETE` removes only the caller's draft and returns 204 even if it was absent.
+
+The reference is not an access credential. Saving does not notify a venue, hold
+a date, collect contact details, or create a booking. Seated-layout capacity,
+outside-catering rules, and availability are **not** confirmed by this API.

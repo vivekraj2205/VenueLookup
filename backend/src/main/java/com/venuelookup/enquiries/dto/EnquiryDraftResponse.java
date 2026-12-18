@@ -1,0 +1,8 @@
+package com.venuelookup.enquiries.dto;
+
+import java.time.LocalDate;
+import java.util.UUID;
+
+public record EnquiryDraftResponse(
+		UUID reference, UUID venueId, LocalDate eventDate, int guestCount) {
+}
