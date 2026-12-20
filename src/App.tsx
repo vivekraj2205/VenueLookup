@@ -20,6 +20,7 @@ import { estimateBooking, filterVenues, scoreVenueMatch, sortVenues, type VenueS
 import { parseVenueBrief, SHORTLIST_LIMIT } from './business/venue-brief'
 import { assessVenueFacts, detectPilotRequirements, type PilotRequirements } from './business/venue-facts'
 import { EnquiryDraftPanel } from './EnquiryDraftPanel'
+import { AccountEnquiryPanel } from './AccountEnquiryPanel'
 import './App.css'
 
 type Page = 'home' | 'explore' | 'planner' | 'saved' | 'compare' | 'customer' | 'owner' | 'admin'
@@ -395,6 +396,7 @@ function PlannerPage({ text, setText, parsed, unverified, requirements, parse, q
         })}</div> : <div className="empty-state"><div className="empty-icon"><Search /></div><h3>{hasCriteria ? 'No exact matches' : 'Add a search preference'}</h3><p>{hasCriteria ? 'No venue passes all supported filters. Review your preferences to broaden the search.' : 'Enter a supported city, event type, guest count, budget, or amenity to see a shortlist.'}</p></div>}
       </>}
       <EnquiryDraftPanel venues={parsed ? shortlist.map(({ venue }) => venue) : []} allVenues={allVenues} suggestedGuests={query.guests} requirements={requirements} />
+      <AccountEnquiryPanel />
       <div className="planner-disclaimer"><CircleHelp size={15} /> No AI model is connected. Results use sample data and are not live venue quotes or availability.</div>
     </section>
   )

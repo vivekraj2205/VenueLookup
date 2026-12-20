@@ -132,9 +132,9 @@ Known backend gaps: per-venue timezone handling, distributed login throttling, p
 
 ### Private enquiry draft API
 
-The search demo still uses browser storage. This separate Spring Boot API uses the
-authenticated customer account and PostgreSQL, so the same draft can be retrieved
-on another device signed into that account. The frontend is not wired to it yet.
+The default search demo still uses browser storage. The optional account preview
+uses the Spring Boot API and PostgreSQL so the same draft can be retrieved on
+another device signed into that account.
 
 Call `/api/v1/enquiry-draft` with a customer bearer token from
 `/api/v1/auth/login`. Use an approved venue UUID from `GET /api/v1/venues`;
@@ -150,3 +150,25 @@ browser demo venue IDs are not backend venue IDs.
 The reference is not an access credential. Saving does not notify a venue, hold
 a date, collect contact details, or create a booking. Seated-layout capacity,
 outside-catering rules, and availability are **not** confirmed by this API.
+
+### Opt-in account draft preview
+
+The normal demo is browser-only and remains unchanged when
+`VITE_ENQUIRY_API_ORIGIN` is blank. To try account drafts, start the backend and
+set `VITE_ENQUIRY_API_ORIGIN=http://localhost:8080` in the frontend environment
+before running Vite. For non-loopback hosts use HTTPS. Set the backend's
+`CORS_ALLOWED_ORIGINS` to the frontend origin, then open the planner's **Private
+account enquiry** panel and sign in with an existing customer account (create
+one through `POST /api/v1/auth/register` if needed).
+
+Choose a venue from the backend catalogue, enter the date, guest count, layout
+and catering requirement, and explicitly agree to save to the account. Local
+demo drafts are not imported or deleted. The token stays in memory only, so a
+reload or another device requires signing in again to reopen the same draft.
+
+The API also accepts `layout` (`UNSPECIFIED`, `STANDING`, or `BANQUET`) and
+`outsideCateringRequired` (boolean). Existing drafts default to unspecified
+layout and no stated outside-catering requirement. These are planner
+requirements, not venue facts. The account UI labels layout-dependent
+capacity, applicable catering rules, and availability as unconfirmed rather
+than treating general capacity as a fit. No venue is contacted.

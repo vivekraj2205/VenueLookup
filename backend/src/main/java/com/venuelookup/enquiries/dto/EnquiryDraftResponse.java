@@ -4,5 +4,6 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 public record EnquiryDraftResponse(
-		UUID reference, UUID venueId, LocalDate eventDate, int guestCount) {
+		UUID reference, UUID venueId, LocalDate eventDate, int guestCount,
+		EnquiryLayout layout, boolean outsideCateringRequired) {
 }

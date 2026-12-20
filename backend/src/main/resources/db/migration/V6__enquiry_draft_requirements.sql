@@ -1,0 +1,4 @@
+ALTER TABLE enquiry_drafts
+    ADD COLUMN layout VARCHAR(16) NOT NULL DEFAULT 'UNSPECIFIED'
+        CHECK (layout IN ('UNSPECIFIED', 'STANDING', 'BANQUET')),
+    ADD COLUMN outside_catering_required BOOLEAN NOT NULL DEFAULT FALSE;

@@ -12,5 +12,10 @@ public record EnquiryDraftRequest(
 		@NotNull UUID venueId,
 		@NotNull @FutureOrPresent LocalDate eventDate,
 		@NotNull @Positive Integer guestCount,
-		@AssertTrue boolean agreedToSave) {
+		@AssertTrue boolean agreedToSave,
+		EnquiryLayout layout,
+		boolean outsideCateringRequired) {
+	public EnquiryDraftRequest {
+		if (layout == null) layout = EnquiryLayout.UNSPECIFIED;
+	}
 }

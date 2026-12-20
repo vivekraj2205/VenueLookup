@@ -66,7 +66,9 @@ class EnquiryDraftIT {
 
 		String payload = draft(approved, 80, true, 7);
 		var saved = call("PUT", PATH, alice, payload);
-		assertEquals(200, saved.statusCode());
+		assertEquals(200, saved.statusCode(), saved.body());
+		assertEquals("BANQUET", json.readTree(saved.body()).get("layout").asText());
+		assertEquals(true, json.readTree(saved.body()).get("outsideCateringRequired").asBoolean());
 		assertEquals(saved.body(), call("PUT", PATH, alice, payload).body());
 		String otherSession = token(call("POST", "/api/v1/auth/login", null,
 				"{\"email\":\"%s\",\"password\":\"not-a-real-password-123\"}".formatted(aliceEmail)), 200);
@@ -106,7 +108,7 @@ class EnquiryDraftIT {
 
 	private String draft(UUID venue, int guests, boolean agreed, int days) {
 		return """
-				{"venueId":"%s","eventDate":"%s","guestCount":%d,"agreedToSave":%s}
+				{"venueId":"%s","eventDate":"%s","guestCount":%d,"agreedToSave":%s,"layout":"BANQUET","outsideCateringRequired":true}
 				""".formatted(venue, LocalDate.now().plusDays(days), guests, agreed);
 	}
 

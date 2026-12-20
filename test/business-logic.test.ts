@@ -1,3 +1,4 @@
+import { AccountApiError, accountApiOrigin, createAccountEnquiryApi, draftFitNotes } from '../src/business/account-enquiry.ts'
 import { assessEnquiryFit } from '../src/business/enquiry-fit.ts'
 import { createEnquiryDraft, readEnquiryDraft } from '../src/business/enquiry-draft.ts'
 import { assessVenueFacts, detectPilotRequirements } from '../src/business/venue-facts.ts'
@@ -180,4 +181,40 @@ test('editing an enquiry rechecks demo venue capacity and preserves uncertainty'
   assert.match(fitError(assessEnquiryFit(garden, 121, requirements)), /exceeds/)
   assert.deepEqual(assessEnquiryFit({ id: 'v3', capacity: 65 }, 40, requirements), { provisional: true })
   assert.equal(readEnquiryDraft(JSON.stringify({ reference: 'VL-TEST', venueId: 'v3', eventDate: '2026-12-20', guestCount: 40, provisional: true }))?.provisional, true)
+})
+
+test('account preview requires a secure configured origin outside loopback', () => {
+  assert.equal(accountApiOrigin(), null)
+  assert.equal(accountApiOrigin('http://localhost:8080'), 'http://localhost:8080')
+  assert.equal(accountApiOrigin('http://venue.example'), null)
+  assert.equal(accountApiOrigin('https://venue.example/'), 'https://venue.example')
+  assert.equal(accountApiOrigin('https://venue.example/path'), null)
+})
+
+test('account drafts reject local IDs and unconsented saves; approved UUID requests preserve requirements', async () => {
+  const requests: { url: string; init?: RequestInit }[] = []
+  const venueId = 'abb17f32-8d19-4d15-9a90-2376b5f62cf0'
+  const fields = { venueId, eventDate: '2030-01-05', guestCount: 30, layout: 'BANQUET' as const, outsideCateringRequired: true }
+  const api = createAccountEnquiryApi('https://venue.example', async (input, init) => {
+    requests.push({ url: String(input), init })
+    return init?.method === 'PUT' ? Response.json({ reference: 'ref', ...fields }) : new Response(null, { status: 404 })
+  })
+  await assert.rejects(api.save('token', fields, false), AccountApiError)
+  await assert.rejects(api.save('token', { ...fields, venueId: 'v1' }, true), AccountApiError)
+  assert.equal(requests.length, 0)
+  assert.deepEqual(await api.save('token', fields, true), { reference: 'ref', ...fields })
+  assert.equal(requests[0].url, 'https://venue.example/api/v1/enquiry-draft')
+  assert.equal(new Headers(requests[0].init?.headers).get('Authorization'), 'Bearer token')
+  assert.equal(requests[0].init?.redirect, 'error')
+  assert.deepEqual(JSON.parse(String(requests[0].init?.body)), { ...fields, agreedToSave: true })
+  assert.equal(await api.get('other-token'), null)
+})
+
+test('a reopened account draft never confirms layout, catering or availability from general capacity', () => {
+  assert.deepEqual(draftFitNotes({ layout: 'BANQUET', outsideCateringRequired: true }), [
+    'Banquet seating capacity is unconfirmed.',
+    'Outside catering is unconfirmed.',
+    'Availability is unconfirmed. No reservation has been made.',
+  ])
+  assert.equal(draftFitNotes({ layout: 'STANDING', outsideCateringRequired: false })[0], 'Standing capacity is unconfirmed.')
 })
