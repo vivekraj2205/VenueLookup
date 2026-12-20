@@ -199,3 +199,15 @@ psql "$DATABASE_URL" \
 
 Use the official source again before relying on an older review. The import
 does not create or publish listings, add prices, reserve space, or send enquiries.
+
+### Sourced catalogue search
+
+In the opted-in account preview, search the backend catalogue by city, guest
+count (1–10,000), layout and outside catering before signing in. The backend
+returns up to five approved venues, excludes known mismatches, and ranks
+candidates with unresolved requirements after sourced matches. Availability is
+never assumed. Selecting a candidate can prefill a new account form after
+sign-in, but never saves automatically or replaces an existing draft.
+
+`GET /api/v1/venues/shortlist?city=Austin&guestCount=30&layout=BANQUET&outsideCateringRequired=true`
+is read-only and returns public catalogue information. The normal demo is unchanged.

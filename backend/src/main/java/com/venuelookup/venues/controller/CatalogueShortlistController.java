@@ -1,0 +1,35 @@
+package com.venuelookup.venues.controller;
+
+import java.util.List;
+
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.venuelookup.venues.dto.CatalogueMatch;
+import com.venuelookup.venues.service.CatalogueShortlistService;
+import com.venuelookup.venues.service.CatalogueShortlistService.Layout;
+
+@RestController
+public class CatalogueShortlistController {
+
+	private final CatalogueShortlistService service;
+
+	public CatalogueShortlistController(CatalogueShortlistService service) {
+		this.service = service;
+	}
+
+	@GetMapping("/api/v1/venues/shortlist")
+	public List<CatalogueMatch> shortlist(
+			@RequestParam @NotBlank @Size(max = 100) String city,
+			@RequestParam @Min(1) @Max(10000) int guestCount,
+			@RequestParam(defaultValue = "UNSPECIFIED") Layout layout,
+			@RequestParam(defaultValue = "false") boolean outsideCateringRequired) {
+		return service.search(city, guestCount, layout, outsideCateringRequired);
+	}
+}

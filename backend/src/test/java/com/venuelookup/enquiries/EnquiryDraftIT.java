@@ -113,6 +113,42 @@ class EnquiryDraftIT {
 		assertEquals(saved.body(), call("GET", PATH, token, null).body());
 	}
 
+	@Test
+	void catalogueSearchUsesPublicFactsAndRanksKnownFitAheadOfUnknowns() throws Exception {
+		UUID known = seedVenue("APPROVED");
+		UUID tooSmallForBanquet = seedVenue("APPROVED");
+		UUID cateringBlocked = seedVenue("APPROVED");
+		UUID unknown = seedVenue("APPROVED");
+		UUID pending = seedVenue("PENDING");
+		UUID generalTooSmall = seedVenue("APPROVED");
+		for (UUID venue : new UUID[]{known, tooSmallForBanquet, cateringBlocked, unknown, pending, generalTooSmall}) {
+			jdbc.update("UPDATE venues SET city = ? WHERE id = ?", "O'Fallon", venue);
+		}
+		jdbc.update("UPDATE venues SET capacity=20 WHERE id=?", generalTooSmall);
+		String facts = """
+				INSERT INTO venue_fit_facts (venue_id,banquet_capacity,capacity_source_url,outside_catering_policy,catering_source_url,reviewed_on)
+				VALUES (?,?,'https://example.test/seating',?,'https://example.test/catering',CURRENT_DATE)
+				""";
+		jdbc.update(facts, known, 40, "ALLOWED");
+		jdbc.update(facts, tooSmallForBanquet, 24, "ALLOWED");
+		jdbc.update(facts, cateringBlocked, 50, "NOT_ALLOWED");
+		jdbc.update(facts, pending, 50, "ALLOWED");
+		String search = "/api/v1/venues/shortlist?city=O%27Fallon&layout=BANQUET&outsideCateringRequired=true&guestCount=";
+		var response = call("GET", search + "30", null, null);
+		assertEquals(200, response.statusCode(), response.body());
+		var matches = json.readTree(response.body());
+		assertEquals(2, matches.size());
+		assertEquals(known.toString(), matches.get(0).get("venueId").asText());
+		assertEquals(false, matches.get(0).get("needsConfirmation").asBoolean());
+		assertEquals(unknown.toString(), matches.get(1).get("venueId").asText());
+		assertEquals(true, matches.get(1).get("needsConfirmation").asBoolean());
+		assertEquals(false, matches.get(0).has("email"));
+		assertEquals(false, matches.get(0).has("ownerProfile"));
+		assertEquals(400, call("GET", search + "0", null, null).statusCode());
+		assertEquals(400, call("GET", search + "10001", null, null).statusCode());
+		assertEquals(400, call("GET", "/api/v1/venues/shortlist?city=O%27Fallon&layout=UNKNOWN&guestCount=30", null, null).statusCode());
+	}
+
 	private String register(String email) throws Exception {
 		return token(call("POST", "/api/v1/auth/register", null, """
 				{"email":"%s","password":"not-a-real-password-123","displayName":"Test Planner","role":"CUSTOMER"}

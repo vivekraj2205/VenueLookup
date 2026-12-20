@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import {
   accountApiOrigin, AccountApiError, createAccountEnquiryApi, draftFitNotes, httpsSource, knownFitConflict,
   type AccountDraft, type AccountVenue, type EnquiryLayout, type VenueFitFacts,
+  type CatalogueBrief, type CatalogueMatch,
 } from './business/account-enquiry'
 import { formatLocalDate, getLocalDateString } from './business/local-date'
 
@@ -14,6 +15,7 @@ type Session = {
   draft: AccountDraft | null
   venues: AccountVenue[]
   hasNext: boolean
+  suggestion?: CatalogueBrief & { venueId: string }
 }
 
 function errorMessage(error: unknown, fallback: string) {
@@ -28,6 +30,7 @@ function errorMessage(error: unknown, fallback: string) {
 
 export function AccountEnquiryPanel() {
   const [session, setSession] = useState<Session | null>(null)
+  const [suggestion, setSuggestion] = useState<Session['suggestion']>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   if (!api) return null
@@ -45,10 +48,15 @@ export function AccountEnquiryPanel() {
     try {
       const token = await client.login(String(data.get('email') ?? '').trim(), password)
       const [draft, venues] = await Promise.all([client.get(token), client.venues()])
-      const savedVenue = draft && !venues.content.some(venue => venue.id === draft.venueId)
-        ? await client.venue(draft.venueId).catch(() => null)
+      const preferred = draft?.venueId ?? suggestion?.venueId
+      const preferredVenue = preferred && !venues.content.some(venue => venue.id === preferred)
+        ? await client.venue(preferred).catch(() => null)
         : null
-      setSession({ token, draft, venues: savedVenue ? [...venues.content, savedVenue] : venues.content, hasNext: venues.hasNext })
+      setSession({
+        token, draft, venues: preferredVenue ? [...venues.content, preferredVenue] : venues.content,
+        hasNext: venues.hasNext, suggestion: draft ? undefined : suggestion,
+      })
+      setSuggestion(undefined)
     } catch (error) {
       setError(errorMessage(error, 'Could not open your account draft. Check the API connection and try again.'))
     } finally {
@@ -62,6 +70,8 @@ export function AccountEnquiryPanel() {
       <h2 id="account-enquiry-title">Private account enquiry</h2>
       <p>Save one private draft to your account and reopen it after signing in on another device. This is separate from the browser demo. No venue is notified.</p>
     </div>
+    <CatalogueShortlist onChoose={!session && !busy ? (brief, venueId) => setSuggestion({ ...brief, venueId }) : undefined} />
+    {suggestion && !session && <p role="status">Selection ready. Sign in to review a private draft. Nothing has been saved.</p>}
     {session
       ? <SignedInDraft session={session} signOut={(expired) => {
         if (expired) setError('Your session expired. Sign in again to see whether your draft was saved.')
@@ -80,6 +90,7 @@ export function AccountEnquiryPanel() {
 
 function SignedInDraft({ session, signOut }: { session: Session; signOut: (expired?: boolean) => void }) {
   const [draft, setDraft] = useState(session.draft)
+  const [prefill, setPrefill] = useState(session.suggestion)
   const [editing, setEditing] = useState(!session.draft)
   const [venues, setVenues] = useState(session.venues)
   const [page, setPage] = useState(0)
@@ -89,7 +100,7 @@ function SignedInDraft({ session, signOut }: { session: Session; signOut: (expir
   const [confirmDelete, setConfirmDelete] = useState(false)
   const selected = venues.find(venue => venue.id === draft?.venueId)
   const client = api!
-  const [venueChoice, setVenueChoice] = useState(draft?.venueId ?? '')
+  const [venueChoice, setVenueChoice] = useState(draft?.venueId ?? session.suggestion?.venueId ?? '')
   const [fitResult, setFitResult] = useState<{id: string; facts: VenueFitFacts | null} | null>(null)
   const factVenue = editing ? venueChoice : (draft?.venueId ?? '')
   const fit = fitResult?.id === factVenue ? fitResult.facts : null
@@ -138,6 +149,7 @@ function SignedInDraft({ session, signOut }: { session: Session; signOut: (expir
     void handle(async () => {
       const saved = await client.save(session.token, input, consent)
       setDraft(saved)
+      setPrefill(undefined)
       setEditing(false)
     })
   }
@@ -168,8 +180,8 @@ function SignedInDraft({ session, signOut }: { session: Session; signOut: (expir
           </select>
         </label>
         <label>Account event date<input type="date" name="accountEventDate" min={getLocalDateString()} required defaultValue={draft?.eventDate} /></label>
-        <label>Account guest count<input type="number" name="accountGuestCount" min={1} max={2147483647} step={1} required defaultValue={draft?.guestCount} /></label>
-        <label>Requested layout<select name="accountLayout" defaultValue={draft?.layout ?? 'UNSPECIFIED'}>
+        <label>Account guest count<input type="number" name="accountGuestCount" min={1} max={2147483647} step={1} required defaultValue={draft?.guestCount ?? prefill?.guestCount} /></label>
+        <label>Requested layout<select name="accountLayout" defaultValue={draft?.layout ?? prefill?.layout ?? 'UNSPECIFIED'}>
           <option value="UNSPECIFIED">Not specified</option><option value="STANDING">Standing</option><option value="BANQUET">Banquet tables</option>
         </select></label>
       </div>
@@ -187,7 +199,7 @@ function SignedInDraft({ session, signOut }: { session: Session; signOut: (expir
       <FitSources facts={fit} />
       <p>Missing details and availability stay unconfirmed. Saving does not reserve the venue.</p>
       <div className="planner-amenities">
-        <label><input type="checkbox" name="accountCatering" defaultChecked={draft?.outsideCateringRequired} /> Outside catering required</label>
+        <label><input type="checkbox" name="accountCatering" defaultChecked={draft?.outsideCateringRequired ?? prefill?.outsideCateringRequired} /> Outside catering required</label>
         <label><input type="checkbox" name="accountConsent" required /> Save this private draft to my account</label>
       </div>
       <button type="submit" className="button-primary" disabled={busy}>Save to account</button>
@@ -206,4 +218,59 @@ function FitSources({ facts }: { facts: VenueFitFacts | null }) {
     {capacity && <> <a href={capacity} target="_blank" rel="noreferrer">Capacity source</a>.</>}
     {catering && <> <a href={catering} target="_blank" rel="noreferrer">Catering source</a>.</>}
   </p>
+}
+
+function CatalogueShortlist({ onChoose }: { onChoose?: (brief: CatalogueBrief, venueId: string) => void }) {
+  const [result, setResult] = useState<{ brief: CatalogueBrief; rows: CatalogueMatch[] } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function search(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy) return
+    const fields = new FormData(event.currentTarget)
+    const brief = {
+      city: String(fields.get('shortlistCity') ?? ''),
+      guestCount: Number(fields.get('shortlistGuests')),
+      layout: String(fields.get('shortlistLayout')) as EnquiryLayout,
+      outsideCateringRequired: fields.get('shortlistCatering') === 'on',
+    }
+    setBusy(true)
+    setError('')
+    setResult(null)
+    try {
+      const rows = await api!.shortlist(brief)
+      setResult({ brief, rows })
+    } catch (error) {
+      setError(errorMessage(error, 'Could not load the shortlist. Try again.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <div className="catalogue-shortlist">
+    <h3>Search the preview catalogue</h3>
+    <p>No sign-in required. Known mismatches are excluded; missing details and availability are not confirmed.</p>
+    <form onSubmit={search}>
+      <div className="preferences-grid">
+        <label>Catalogue city<input name="shortlistCity" maxLength={100} required /></label>
+        <label>Shortlist guest count<input name="shortlistGuests" type="number" min={1} max={10000} required /></label>
+        <label>Shortlist layout<select name="shortlistLayout" defaultValue="UNSPECIFIED">
+          <option value="UNSPECIFIED">Not specified</option><option value="STANDING">Standing</option><option value="BANQUET">Banquet tables</option>
+        </select></label>
+      </div>
+      <div className="planner-amenities"><label><input type="checkbox" name="shortlistCatering" /> Search for outside catering</label></div>
+      <button className="button-primary" disabled={busy} type="submit">{busy ? 'Searching…' : 'Search catalogue'}</button>
+    </form>
+    {error && <p role="alert">{error}</p>}
+    {result && <div aria-live="polite">
+      <p>{result.rows.length ? `Showing ${result.rows.length} candidate venues for ${result.brief.city.trim()}.` : 'No approved venue matches these requirements.'}</p>
+      {result.rows.map(row => <article key={row.venueId} className="catalogue-result">
+        <h4>{row.name}</h4>
+        <p>{row.city}, {row.state} · General capacity {row.generalCapacity}</p>
+        <p><b>{row.needsConfirmation ? 'Requested details need confirmation' : 'No known mismatch for these requirements'}</b></p>
+        <ul>{draftFitNotes(result.brief, row.facts).map(note => <li key={note}>{note}</li>)}</ul>
+        <FitSources facts={row.facts} />
+        {onChoose && <button className="button-outline" type="button" onClick={() => onChoose(result.brief, row.venueId)}>Use {row.name} for a draft</button>}
+      </article>)}
+    </div>}
+  </div>
 }

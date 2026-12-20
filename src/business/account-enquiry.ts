@@ -76,6 +76,23 @@ export function httpsSource(value?: string | null): string | null {
   }
 }
 
+export type CatalogueBrief = { city: string } & Pick<AccountDraftInput, 'guestCount' | 'layout' | 'outsideCateringRequired'>
+export type CatalogueMatch = {
+  venueId: string; name: string; city: string; state: string; generalCapacity: number
+  facts: VenueFitFacts | null; needsConfirmation: boolean
+}
+
+export function catalogueSearchParams(brief: CatalogueBrief): URLSearchParams {
+  const city = brief.city.trim()
+  if (!city || city.length > 100 || !Number.isSafeInteger(brief.guestCount) ||
+      brief.guestCount < 1 || brief.guestCount > 10000 ||
+      !['UNSPECIFIED', 'BANQUET', 'STANDING'].includes(brief.layout)) throw new AccountApiError(400)
+  return new URLSearchParams({
+    city, guestCount: String(brief.guestCount), layout: brief.layout,
+    outsideCateringRequired: String(brief.outsideCateringRequired),
+  })
+}
+
 export class AccountApiError extends Error {
   readonly status: number
 
@@ -100,6 +117,11 @@ export function createAccountEnquiryApi(origin: string, request = globalThis.fet
   }
 
   return {
+    async shortlist(brief: CatalogueBrief): Promise<CatalogueMatch[]> {
+      const response = await call(`/venues/shortlist?${catalogueSearchParams(brief)}`)
+      requireOk(response)
+      return (await response.json() as CatalogueMatch[]).filter(row => isUuid(row.venueId))
+    },
     async login(email: string, password: string): Promise<string> {
       const response = await call('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) })
       requireOk(response)

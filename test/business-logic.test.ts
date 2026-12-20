@@ -1,4 +1,4 @@
-import { AccountApiError, accountApiOrigin, createAccountEnquiryApi, draftFitNotes, httpsSource, knownFitConflict } from '../src/business/account-enquiry.ts'
+import { AccountApiError, accountApiOrigin, catalogueSearchParams, createAccountEnquiryApi, draftFitNotes, httpsSource, knownFitConflict } from '../src/business/account-enquiry.ts'
 import { assessEnquiryFit } from '../src/business/enquiry-fit.ts'
 import { createEnquiryDraft, readEnquiryDraft } from '../src/business/enquiry-draft.ts'
 import { assessVenueFacts, detectPilotRequirements } from '../src/business/venue-facts.ts'
@@ -234,4 +234,24 @@ test('published venue facts constrain the requested layout without inventing ava
   assert.match(draftFitNotes(draft, facts)[2], /No reservation/)
   assert.equal(httpsSource('javascript:alert(1)'), null)
   assert.equal(httpsSource('https://example.test/venue'), facts.capacitySourceUrl)
+})
+
+test('catalogue request limits and encodes ordinary city names, and search sends no credentials', async () => {
+  const input = { city: " O'Fallon ", guestCount: 30, layout: 'BANQUET' as const, outsideCateringRequired: true }
+  const query = catalogueSearchParams(input)
+  assert.equal(query.get('city'), "O'Fallon")
+  assert.equal(query.get('layout'), 'BANQUET')
+  assert.throws(() => catalogueSearchParams({ ...input, guestCount: 10001 }), AccountApiError)
+  assert.throws(() => catalogueSearchParams({ ...input, city: ' '.repeat(101) }), AccountApiError)
+  let requested = false
+  const api = createAccountEnquiryApi('https://venue.example', async (url, init) => {
+    requested = true
+    assert.equal(new URL(String(url)).pathname, '/api/v1/venues/shortlist')
+    assert.equal(new URL(String(url)).searchParams.get('city'), "O'Fallon")
+    assert.equal(init?.credentials, 'omit')
+    assert.equal(new Headers(init?.headers).has('Authorization'), false)
+    return Response.json([])
+  })
+  assert.deepEqual(await api.shortlist(input), [])
+  assert.equal(requested, true)
 })
