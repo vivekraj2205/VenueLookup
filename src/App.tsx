@@ -17,6 +17,10 @@ import {
 } from './business/booking'
 import { getLocalDateString, getDefaultBookingDate, formatLocalDate } from './business/local-date'
 import { estimateBooking, filterVenues, scoreVenueMatch, sortVenues, type VenueSort } from './business/venue-search'
+import { parseVenueBrief, SHORTLIST_LIMIT } from './business/venue-brief'
+import { assessVenueFacts, detectPilotRequirements, type PilotRequirements } from './business/venue-facts'
+import { EnquiryDraftPanel } from './EnquiryDraftPanel'
+import { AccountEnquiryPanel } from './AccountEnquiryPanel'
 import './App.css'
 
 type Page = 'home' | 'explore' | 'planner' | 'saved' | 'compare' | 'customer' | 'owner' | 'admin'
@@ -42,6 +46,8 @@ function App() {
   const [sort, setSort] = useState<VenueSort>('recommended')
   const [plannerText, setPlannerText] = useState('')
   const [plannerParsed, setPlannerParsed] = useState(false)
+  const [pilotRequirements, setPilotRequirements] = useState<PilotRequirements>({ seated: false, outsideCatering: false })
+  const [unverifiedBrief, setUnverifiedBrief] = useState<string[]>([])
   const [detail, setDetail] = useState<Venue | null>(null)
   const [bookingVenue, setBookingVenue] = useState<Venue | null>(null)
   const [loginOpen, setLoginOpen] = useState(false)
@@ -107,26 +113,14 @@ function App() {
     navigate('explore')
   }
   const parsePlanner = () => {
-    const text = plannerText.toLowerCase()
-    const event = categories.map((item) => item.name).find((item) => text.includes(item.toLowerCase())) ?? ''
-    const city = ['Austin', 'Dallas', 'Houston', 'San Antonio', 'Dripping Springs', 'Fredericksburg'].find((item) => text.includes(item.toLowerCase())) ?? ''
-    const guestMatch = text.match(/(\d{1,3})\s*(?:guests?|people|attendees|persons?)/)
-    const budgetMatch = text.match(/(?:under|below|less than|max(?:imum)?(?: of)?|budget(?: of)?|up to)\s*\$?\s*([\d,]+)/)
-    const required = amenities.filter((item) => {
-      const aliases: Record<string, string[]> = { 'Tables & chairs': ['tables', 'chairs'], 'Outdoor space': ['outdoor', 'outside'], 'Wheelchair access': ['wheelchair', 'accessible'] }
-      return (aliases[item] ?? [item.toLowerCase()]).some((term) => text.includes(term.toLowerCase()))
-    })
-    const space: SearchForm['space'] = text.includes('indoor') ? 'indoor' : text.includes('outdoor') ? 'outdoor' : ''
-    const next = { ...blankSearch, event, city, guests: guestMatch?.[1] ?? '', budget: budgetMatch?.[1].replaceAll(',', '') ?? '', space, required }
-    setDraft(next)
-    setQuery(next)
+    const { unverified, ...criteria } = parseVenueBrief(plannerText)
+    setDraft(criteria)
+    setQuery(criteria)
+    setUnverifiedBrief(unverified)
+    setPilotRequirements(detectPilotRequirements(plannerText))
     setPlannerParsed(true)
-    if (!event && !city && !guestMatch && !budgetMatch && !required.length) {
-      notify('Add a city, event type, guest count, budget, or amenity to get started')
-      return
-    }
     setPage('planner')
-    notify('Preferences extracted. Adjust them below or view your matches.')
+    notify('Review the detected preferences and any details to confirm.')
   }
   const estimate = (venue: Venue, start: string, end: string) => {
     const [startHour, startMinute] = start.split(':').map(Number)
@@ -239,7 +233,7 @@ function App() {
         <button className="brand" onClick={() => navigate('home')} aria-label="VenueLookup home"><span className="brand-mark"><House size={19} strokeWidth={2.5} /></span><span>venue<span className="brand-light">lookup</span></span></button>
         <nav className={mobileMenu ? 'main-nav is-open' : 'main-nav'}>
           <button className={page === 'explore' ? 'nav-active' : ''} onClick={() => navigate('explore')}>Explore</button>
-          <button className={page === 'planner' ? 'nav-active' : ''} onClick={() => navigate('planner')}><Sparkles size={15} /> AI planner</button>
+          <button className={page === 'planner' ? 'nav-active' : ''} onClick={() => navigate('planner')}><Sparkles size={15} /> Venue shortlist</button>
           <button className={page === 'saved' ? 'nav-active' : ''} onClick={() => navigate('saved')}>Saved</button>
           <button className={page === 'compare' ? 'nav-active' : ''} onClick={() => navigate('compare')}>Compare {compared.length > 0 && <span className="nav-count">{compared.length}</span>}</button>
           <button className={['customer', 'owner', 'admin'].includes(page) ? 'nav-active' : ''} onClick={() => navigate(role === 'ADMIN' ? 'admin' : role === 'OWNER' ? 'owner' : 'customer')}>Dashboard</button>
@@ -254,7 +248,7 @@ function App() {
       <main>
         {page === 'home' && <HomePage draft={draft} setDraft={setDraft} runSearch={runSearch} searchByEvent={searchByEvent} venues={approved} openDetail={setDetail} toggleSaved={toggleSaved} saved={saved} navigate={navigate} plannerText={plannerText} setPlannerText={setPlannerText} parsePlanner={parsePlanner} />}
         {page === 'explore' && <ExplorePage query={query} setQuery={setQuery} visibleVenues={visibleVenues} count={approved.length} sort={sort} setSort={setSort} openDetail={setDetail} toggleSaved={toggleSaved} saved={saved} compared={compared} toggleRequired={toggleQueryRequired} clear={() => { setQuery(blankSearch); setDraft(blankSearch) }} />}
-        {page === 'planner' && <PlannerPage text={plannerText} setText={setPlannerText} parsed={plannerParsed} parse={parsePlanner} query={query} setQuery={setQuery} matches={visibleVenues} openDetail={setDetail} toggleSaved={toggleSaved} saved={saved} toggleRequired={toggleQueryRequired} />}
+        {page === 'planner' && <PlannerPage text={plannerText} setText={setPlannerText} parsed={plannerParsed} unverified={unverifiedBrief} requirements={pilotRequirements} parse={parsePlanner} query={query} setQuery={setQuery} matches={visibleVenues} allVenues={approved} openDetail={setDetail} toggleSaved={toggleSaved} saved={saved} toggleRequired={toggleQueryRequired} />}
         {page === 'saved' && <SavedPage venues={venues.filter((venue) => saved.includes(venue.id))} openDetail={setDetail} toggleSaved={toggleSaved} />}
         {page === 'compare' && <ComparePage venues={compareVenues} toggleCompared={toggleCompared} clearComparison={clearComparison} openDetail={setDetail} />}
         {page === 'customer' && <CustomerPage bookings={bookings} updateBooking={updateBooking} simulatePayment={simulatePayment} openDetail={(id) => setDetail(venues.find((venue) => venue.id === id) ?? null)} savedCount={saved.length} />}
@@ -285,8 +279,8 @@ function HomePage({ draft, setDraft, runSearch, searchByEvent, venues, openDetai
     <section className="hero-section">
       <div className="hero-copy"><div className="eyebrow"><span className="eyebrow-dot" /> A better kind of gathering starts here</div><h1>Make room for<br /><em>something special.</em></h1><p>Thoughtful spaces for the moments that bring us together. Find your place to celebrate.</p>
         <form className="hero-search" onSubmit={runSearch}><label className="search-field location-field"><MapPin size={19} /><span><small>LOCATION</small><input aria-label="Location" placeholder="City or neighborhood" value={draft.city} onChange={(event) => setDraft((value) => ({ ...value, city: event.target.value }))} /></span></label><span className="search-divider" /><label className="search-field"><CalendarDays size={19} /><span><small>OCCASION</small><select aria-label="Event type" value={draft.event} onChange={(event) => setDraft((value) => ({ ...value, event: event.target.value }))}><option value="">Any occasion</option>{categories.map((category) => <option key={category.name}>{category.name}</option>)}</select></span></label><button className="search-submit" type="submit"><Search size={19} /><span>Find a space</span></button></form>
-        <div className="hero-ai"><Sparkles size={17} /><input value={plannerText} onChange={(event) => setPlannerText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); parsePlanner() } }} placeholder="Or describe your event and let us find the fit…" /><button onClick={parsePlanner} aria-label="Plan with AI"><ArrowRight size={18} /></button></div>
-        <button className="ai-text-link" onClick={() => navigate('planner')}>Try the AI event planner <ArrowRight size={14} /></button>
+        <div className="hero-ai"><Sparkles size={17} /><input value={plannerText} onChange={(event) => setPlannerText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); parsePlanner() } }} placeholder="Or describe your event and let us find the fit…" /><button onClick={parsePlanner} aria-label="Find matching venues"><ArrowRight size={18} /></button></div>
+        <button className="ai-text-link" onClick={() => navigate('planner')}>Try the venue shortlist <ArrowRight size={14} /></button>
       </div>
       <div className="hero-visual"><img src="https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=1400&q=90" alt="Elegant sunlit event venue set for a celebration" /><div className="hero-caption"><span className="caption-stars"><Star size={15} fill="currentColor" /> 4.9</span><span><b>The Glasshouse on 5th</b><small>Austin, Texas · from $180/hr</small></span><span className="caption-heart"><Heart size={17} /></span></div><div className="floating-note"><span className="floating-check"><Check size={15} /></span><span><b>Your kind of place</b><small>Matched to your moment</small></span></div><span className="visual-count">Curated spaces <b>01 — 14</b></span></div>
     </section>
@@ -328,7 +322,7 @@ function ExplorePage({ query, setQuery, visibleVenues, count, sort, setSort, ope
           <div className="filter-heading"><b>Refine your search</b><button onClick={clear}>Clear all</button></div>
           <div className="filter-group"><b>Guest capacity</b><div className="select-shell"><Users size={15} /><input type="number" min="1" placeholder="Minimum guests" value={query.guests} onChange={(event) => setQuery((value) => ({ ...value, guests: event.target.value }))} /></div></div>
           <div className="filter-group"><b>Maximum estimated booking total</b><div className="select-shell"><span>$</span><input type="number" min="1" placeholder="No limit" value={query.budget} onChange={(event) => setQuery((value) => ({ ...value, budget: event.target.value }))} /></div><small className="filter-hint">Hourly venues use 4 hours; daily venues use their day rate. Fees and discounts are included.</small></div>
-          <div className="filter-group"><b>Must-have amenities</b><div className="check-list">{amenities.slice(0, 8).map((name) => <label key={name}><input type="checkbox" checked={query.required.includes(name)} onChange={() => toggleRequired(name)} /><span className="check-custom" />{name}</label>)}</div></div>
+          <div className="filter-group"><b>Must-have amenities</b><div className="check-list">{amenities.map((name) => <label key={name}><input type="checkbox" checked={query.required.includes(name)} onChange={() => toggleRequired(name)} /><span className="check-custom" />{name}</label>)}</div></div>
           <div className="map-preview"><div className="map-grid"><span className="map-road road-a" /><span className="map-road road-b" /><span className="map-road road-c" /><span className="map-pin pin-a"><MapPin size={17} fill="currentColor" /></span><span className="map-pin pin-b"><MapPin size={17} fill="currentColor" /></span><span className="map-pin pin-c"><MapPin size={17} fill="currentColor" /></span></div><span className="map-caption"><MapPin size={12} /> Austin area · demo map</span></div>
         </aside>
         <div className="results-panel">
@@ -350,22 +344,27 @@ function ExplorePage({ query, setQuery, visibleVenues, count, sort, setSort, ope
   )
 }
 
-function PlannerPage({ text, setText, parsed, parse, query, setQuery, matches, openDetail, toggleSaved, saved, toggleRequired }: {
-  text: string; setText: (value: string) => void; parsed: boolean; parse: () => void; query: SearchForm;
-  setQuery: React.Dispatch<React.SetStateAction<SearchForm>>; matches: Venue[]; openDetail: (venue: Venue) => void;
+function PlannerPage({ text, setText, parsed, unverified, requirements, parse, query, setQuery, matches, allVenues, openDetail, toggleSaved, saved, toggleRequired }: {
+  text: string; setText: (value: string) => void; parsed: boolean; unverified: string[]; requirements: PilotRequirements; parse: () => void; query: SearchForm;
+  setQuery: React.Dispatch<React.SetStateAction<SearchForm>>; matches: Venue[]; allVenues: Venue[]; openDetail: (venue: Venue) => void;
   toggleSaved: (venue: Venue) => void; saved: string[]; toggleRequired: (name: string) => void
 }) {
+  const hasCriteria = Boolean(query.city.trim() || query.event || query.guests || query.budget || query.space || query.required.length || requirements.seated || requirements.outsideCatering)
+  const assessed = matches.map(venue => ({ venue, facts: assessVenueFacts(venue.id, query.guests, requirements) }))
+    .filter(({ facts }) => !facts.excludes)
+    .sort((a, b) => Number(a.facts.provisional) - Number(b.facts.provisional))
+  const shortlist = hasCriteria ? assessed.slice(0, SHORTLIST_LIMIT) : []
   return (
     <section className="planner-page">
       <div className="planner-intro">
-        <div className="eyebrow"><Sparkles size={15} /> YOUR VERY OWN EVENT CO-PILOT</div>
+        <div className="eyebrow"><Sparkles size={15} /> VENUE DISCOVERY</div>
         <h1>Tell us what you’re<br /><em>dreaming up.</em></h1>
         <p>A few details are all we need to find spaces that feel just right.</p>
       </div>
       <div className="planner-box">
-        <div className="planner-box-header"><span className="planner-icon"><Sparkles size={18} /></span><span><b>Describe your gathering</b><small>Our offline demo planner finds the details you mention.</small></span><span className="demo-pill">DEMO PLANNER</span></div>
+        <div className="planner-box-header"><span className="planner-icon"><Sparkles size={18} /></span><span><b>Describe your gathering</b><small>This rules-based demo finds supported details from your brief.</small></span><span className="demo-pill">SEARCH DEMO</span></div>
         <textarea value={text} onChange={(event) => setText(event.target.value)} placeholder="I’m hosting a baby shower for 60 guests in Austin. I need an indoor venue with parking and a kitchen, under $900." rows={4} />
-        <div className="planner-box-footer"><span>Try: “Birthday for 40 in Austin, under $700, with parking”</span><button className="button-primary" onClick={parse}><Sparkles size={16} /> Find my space <ArrowRight size={15} /></button></div>
+        <div className="planner-box-footer"><span>Try: “Birthday for 40 guests in Austin, under $700, with parking”</span><button className="button-primary" onClick={parse}><Sparkles size={16} /> Find my space <ArrowRight size={15} /></button></div>
       </div>
       {parsed && <>
         <div className="preferences-panel">
@@ -377,24 +376,28 @@ function PlannerPage({ text, setText, parsed, parse, query, setQuery, matches, o
             <label>Maximum budget<input type="number" value={query.budget} onChange={(event) => setQuery((value) => ({ ...value, budget: event.target.value }))} placeholder="No limit" /></label>
             <label>Space<select value={query.space} onChange={(event) => setQuery((value) => ({ ...value, space: event.target.value as SearchForm['space'] }))}><option value="">Indoor or outdoor</option><option value="indoor">Indoor only</option><option value="outdoor">Outdoor only</option></select></label>
           </div>
-          <div className="planner-amenities"><b>Must-haves</b>{amenities.slice(0, 8).map((name) => <label key={name}><input type="checkbox" checked={query.required.includes(name)} onChange={() => toggleRequired(name)} />{name}</label>)}</div>
+          <div className="planner-amenities"><b>Must-haves</b>{amenities.map((name) => <label key={name}><input type="checkbox" checked={query.required.includes(name)} onChange={() => toggleRequired(name)} />{name}</label>)}</div>
         </div>
-        <div className="recommendations-heading"><div><div className="eyebrow">THOUGHTFUL MATCHES</div><h2>Your spaces to consider</h2></div><span>Ranked from real venue details · {matches.length} matches</span></div>
-        {matches.length ? <div className="recommendations-list">{matches.map((venue) => {
+        <div className="planner-disclaimer" role="status"><CircleHelp size={15} /> <span><b>Confirm before enquiring:</b> {unverified.length ? unverified.join(' · ') + ' · ' : ''}Date availability and final price are not verified. Room layout capacity and venue policies may differ from the demo. Review anything the keyword parser missed.</span></div>
+        <div className="recommendations-heading"><div><div className="eyebrow">THOUGHTFUL MATCHES</div><h2>Your spaces to consider</h2></div><span>Seeded demo data · {shortlist.length} shown of {hasCriteria ? assessed.length : 0} matches</span></div>
+        {shortlist.length ? <div className="recommendations-list">{shortlist.map(({ venue, facts }) => {
           const match = scoreVenueMatch(venue, query)
           return <article className="recommendation-card" key={venue.id}>
             <button className="recommendation-image" onClick={() => openDetail(venue)}><img src={venue.image} alt={venue.name} /></button>
             <div className="recommendation-info">
-              <span className="match-label"><Sparkles size={13} /> {match.score === null ? 'Add preferences for a match score' : `${match.score}% match`}</span>
+              <span className="match-label"><Sparkles size={13} /> {facts.provisional ? 'Requested detail needs confirmation' : 'Matches supported demo filters'}</span>
               <h3>{venue.name}</h3><p><MapPin size={13} /> {venue.city}, {venue.state} · {venue.type}</p>
               {match.reasons.length > 0 && <div className="match-reasons">{match.reasons.map((reason) => <span className={reason.matched ? 'reason-matched' : 'reason-unmatched'} key={reason.label}>{reason.matched ? <Check size={12} /> : <X size={12} />} {reason.label}</span>)}</div>}
+              <p>{facts.seated} · {facts.catering}</p><p>{facts.source} · {facts.verification}</p>
             </div>
-            <div className="recommendation-price"><span><Star size={14} fill="currentColor" /> {venue.rating}</span><b>{money(estimateBooking(venue).total)}<small> est. total</small></b><button className="button-outline" onClick={() => openDetail(venue)}>View space</button></div>
+            <div className="recommendation-price"><span><Star size={14} fill="currentColor" /> {venue.rating}</span><b>{money(estimateBooking(venue).total)}<small> demo estimate; quote unknown</small></b><button className="button-outline" onClick={() => openDetail(venue)}>View space</button></div>
             <button className={`recommendation-save ${saved.includes(venue.id) ? 'is-saved' : ''}`} onClick={() => toggleSaved(venue)} aria-label={saved.includes(venue.id) ? 'Remove saved space' : 'Save space'}><Heart size={16} fill={saved.includes(venue.id) ? 'currentColor' : 'none'} /></button>
           </article>
-        })}</div> : <div className="empty-state"><div className="empty-icon"><Search /></div><h3>No exact matches, just yet</h3><p>Try removing a must-have or increasing your budget to see more venues.</p></div>}
+        })}</div> : <div className="empty-state"><div className="empty-icon"><Search /></div><h3>{hasCriteria ? 'No exact matches' : 'Add a search preference'}</h3><p>{hasCriteria ? 'No venue passes all supported filters. Review your preferences to broaden the search.' : 'Enter a supported city, event type, guest count, budget, or amenity to see a shortlist.'}</p></div>}
       </>}
-      <div className="planner-disclaimer"><CircleHelp size={15} /> This offline prototype uses a deterministic keyword simulator — no AI model is connected. Match explanations reflect seeded venue details.</div>
+      <EnquiryDraftPanel venues={parsed ? shortlist.map(({ venue }) => venue) : []} allVenues={allVenues} suggestedGuests={query.guests} requirements={requirements} />
+      <AccountEnquiryPanel />
+      <div className="planner-disclaimer"><CircleHelp size={15} /> No AI model is connected. Results use sample data and are not live venue quotes or availability.</div>
     </section>
   )
 }
@@ -512,7 +515,7 @@ function Modal({ title, close, children, wide = false }: { title: string; close:
 }
 
 function Footer({ navigate }: { navigate: (page: Page) => void }) {
-  return <footer className="site-footer"><div className="footer-main"><div className="footer-brand"><button className="brand" onClick={() => navigate('home')}><span className="brand-mark"><House size={18} strokeWidth={2.5} /></span><span>venue<span className="brand-light">lookup</span></span></button><p>A more thoughtful way to<br />find a place to gather.</p></div><div className="footer-links"><div><b>Find a space</b><button onClick={() => navigate('explore')}>Explore venues</button><button onClick={() => navigate('planner')}>AI event planner</button><button onClick={() => navigate('saved')}>Saved spaces</button></div><div><b>Make it happen</b><button onClick={() => navigate('customer')}>Your bookings</button><button onClick={() => navigate('compare')}>Compare venues</button><button onClick={() => navigate('owner')}>List your space</button></div><div><b>A little more</b><a href="mailto:hello@venuelookup.demo">Get in touch</a><a href="#how-it-works">How it works</a><a href="#privacy">Privacy, in plain English</a></div></div></div><div className="footer-bottom"><span>© 2026 VenueLookup · Made for good gatherings</span><span className="footer-demo"><span /> Offline demo · sample data</span></div></footer>
+  return <footer className="site-footer"><div className="footer-main"><div className="footer-brand"><button className="brand" onClick={() => navigate('home')}><span className="brand-mark"><House size={18} strokeWidth={2.5} /></span><span>venue<span className="brand-light">lookup</span></span></button><p>A more thoughtful way to<br />find a place to gather.</p></div><div className="footer-links"><div><b>Find a space</b><button onClick={() => navigate('explore')}>Explore venues</button><button onClick={() => navigate('planner')}>venue shortlist</button><button onClick={() => navigate('saved')}>Saved spaces</button></div><div><b>Make it happen</b><button onClick={() => navigate('customer')}>Your bookings</button><button onClick={() => navigate('compare')}>Compare venues</button><button onClick={() => navigate('owner')}>List your space</button></div><div><b>A little more</b><a href="mailto:hello@venuelookup.demo">Get in touch</a><a href="#how-it-works">How it works</a><a href="#privacy">Privacy, in plain English</a></div></div></div><div className="footer-bottom"><span>© 2026 VenueLookup · Made for good gatherings</span><span className="footer-demo"><span /> Offline demo · sample data</span></div></footer>
 }
 
 export default App

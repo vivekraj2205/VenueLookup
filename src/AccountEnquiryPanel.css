@@ -1,0 +1,11 @@
+.account-enquiry-panel form > p,
+.account-enquiry-panel li,
+.account-enquiry-panel [role="status"] { font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.account-enquiry-panel [role="alert"] { color: #9a2e26; font-size: 14px; }
+.account-enquiry-panel button,
+.account-enquiry-panel input:not([type="checkbox"]),
+.account-enquiry-panel select { min-height: 44px; }
+.account-enquiry-panel button { margin: 8px 8px 0 0; }
+.account-enquiry-panel .planner-amenities label { font-size: 13px; min-height: 44px; }
+.catalogue-shortlist { margin: 16px 0; padding-bottom: 16px; border-bottom: 1px solid #e8ece7; }
+.catalogue-result { margin: 12px 0; padding: 12px; border: 1px solid #e8ece7; border-radius: 8px; }

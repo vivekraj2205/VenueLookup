@@ -1,3 +1,7 @@
+import { AccountApiError, accountApiOrigin, catalogueSearchParams, createAccountEnquiryApi, draftFitNotes, httpsSource, knownFitConflict } from '../src/business/account-enquiry.ts'
+import { assessEnquiryFit } from '../src/business/enquiry-fit.ts'
+import { createEnquiryDraft, readEnquiryDraft } from '../src/business/enquiry-draft.ts'
+import { assessVenueFacts, detectPilotRequirements } from '../src/business/venue-facts.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
@@ -104,4 +108,150 @@ test('booking and listing actions reject invalid demo-role transitions', () => {
   assert.equal(canSimulatePayment({ ...accepted, customerEmail: 'alex@demo.com', payment: 'SUCCEEDED' }, 'CUSTOMER'), false)
   assert.equal(canModerateDemoListing(pendingListing, 'APPROVED', 'ADMIN'), true)
   assert.equal(canModerateDemoListing(pendingListing, 'APPROVED', 'CUSTOMER'), false)
+})
+
+test('free-text shortlist distinguishes known filters from unverified requirements', async () => {
+  const { parseVenueBrief, SHORTLIST_LIMIT } = await import('../src/business/venue-brief.ts')
+  const parsed = parseVenueBrief('Office offsite in Austin for 80 guests, under $2k, with indoor seating, outside catering, parking, and no pool.')
+  assert.equal(parsed.city, 'Austin')
+  assert.equal(parsed.guests, '80')
+  assert.equal(parsed.budget, '2000')
+  assert.equal(parsed.event, 'Corporate Event')
+  assert.equal(parsed.space, 'indoor')
+  assert.deepEqual(parsed.required, ['Parking'])
+  assert.ok(parsed.unverified.includes('Outside catering policy'))
+  assert.ok(parsed.unverified.includes('Exclusions or optional features'))
+  assert.equal(SHORTLIST_LIMIT, 5)
+})
+
+test('shortlist handles unsupported currencies and conflicting space preferences without guessing', async () => {
+  const { parseVenueBrief } = await import('../src/business/venue-brief.ts')
+  const brief = parseVenueBrief('In Hyderabad, indoor or outdoor for 1200 attendees, under £2,500, wi-fi optional.')
+  assert.equal(brief.city, '')
+  assert.equal(brief.space, '')
+  assert.equal(brief.guests, '1200')
+  assert.equal(brief.budget, '')
+  assert.deepEqual(brief.required, [])
+  assert.ok(brief.unverified.includes('Budget in a currency other than USD'))
+  assert.ok(brief.unverified.includes('Location not detected in the demo catalog'))
+})
+
+test('venue facts exclude known seated and catering mismatches, not unknowns', () => {
+  const need = detectPilotRequirements('seated dinner for 70 guests with outside catering')
+  assert.deepEqual(need, { seated: true, outsideCatering: true })
+  assert.equal(assessVenueFacts('v1', '70', { seated: true, outsideCatering: false }).excludes, true)
+  assert.equal(assessVenueFacts('v1', '60', { seated: true, outsideCatering: false }).excludes, false)
+  assert.equal(assessVenueFacts('v1', '20', need).excludes, true)
+  assert.equal(assessVenueFacts('v2', '70', need).provisional, false)
+  assert.equal(assessVenueFacts('v2', '', need).provisional, true)
+  assert.equal(assessVenueFacts('v3', '70', need).excludes, false)
+  assert.equal(assessVenueFacts('v3', '70', need).provisional, true)
+  assert.equal(assessVenueFacts('v2', '70', need).verification, 'No real-world verification date')
+  assert.equal(detectPilotRequirements('dinner without outside catering').outsideCatering, false)
+})
+
+
+test('enquiry draft requires explicit consent and valid structured details', () => {
+  const input = { venueId: 'v2', eventDate: '2026-12-20', guestCount: '45', agreed: true }
+  const today = '2026-12-18'
+  const reference = 'VL-DEMO'
+  assert.deepEqual(createEnquiryDraft(input, today, reference), {
+    draft: { reference, venueId: 'v2', eventDate: '2026-12-20', guestCount: 45 },
+  })
+  for (const change of [
+    { agreed: false }, { venueId: '' }, { eventDate: '2026-12-17' }, { eventDate: '2027-02-29' },
+    { guestCount: '' }, { guestCount: '0' }, { guestCount: '1.5' }, { guestCount: '1e2' },
+  ]) assert.ok('error' in createEnquiryDraft({ ...input, ...change }, today, reference))
+})
+
+test('enquiry draft reloads only well-formed, allowed fields', () => {
+  const record = { reference: 'VL-DEMO', venueId: 'v2', eventDate: '2026-12-20', guestCount: 45 }
+  assert.deepEqual(readEnquiryDraft(JSON.stringify({ ...record, extra: 'ignored' })), record)
+  for (const value of [null, '', '{', '[]', 'true', JSON.stringify({ ...record, guestCount: -1 })]) {
+    assert.equal(readEnquiryDraft(value), null)
+  }
+})
+
+test('editing an enquiry rechecks demo venue capacity and preserves uncertainty', () => {
+  const requirements = { seated: true, outsideCatering: true }
+  const garden = { id: 'v2', capacity: 120 }
+  const fitError = (fit: ReturnType<typeof assessEnquiryFit>) => 'error' in fit ? fit.error : ''
+  assert.deepEqual(assessEnquiryFit(garden, 70, requirements), { provisional: false })
+  assert.match(fitError(assessEnquiryFit(garden, 110, requirements)), /Seats 100/)
+  assert.match(fitError(assessEnquiryFit(garden, 121, requirements)), /exceeds/)
+  assert.deepEqual(assessEnquiryFit({ id: 'v3', capacity: 65 }, 40, requirements), { provisional: true })
+  assert.equal(readEnquiryDraft(JSON.stringify({ reference: 'VL-TEST', venueId: 'v3', eventDate: '2026-12-20', guestCount: 40, provisional: true }))?.provisional, true)
+})
+
+test('account preview requires a secure configured origin outside loopback', () => {
+  assert.equal(accountApiOrigin(), null)
+  assert.equal(accountApiOrigin('http://localhost:8080'), 'http://localhost:8080')
+  assert.equal(accountApiOrigin('http://venue.example'), null)
+  assert.equal(accountApiOrigin('https://venue.example/'), 'https://venue.example')
+  assert.equal(accountApiOrigin('https://venue.example/path'), null)
+})
+
+test('account drafts reject local IDs and unconsented saves; approved UUID requests preserve requirements', async () => {
+  const requests: { url: string; init?: RequestInit }[] = []
+  const venueId = 'abb17f32-8d19-4d15-9a90-2376b5f62cf0'
+  const fields = { venueId, eventDate: '2030-01-05', guestCount: 30, layout: 'BANQUET' as const, outsideCateringRequired: true }
+  const api = createAccountEnquiryApi('https://venue.example', async (input, init) => {
+    requests.push({ url: String(input), init })
+    return init?.method === 'PUT' ? Response.json({ reference: 'ref', ...fields }) : new Response(null, { status: 404 })
+  })
+  await assert.rejects(api.save('token', fields, false), AccountApiError)
+  await assert.rejects(api.save('token', { ...fields, venueId: 'v1' }, true), AccountApiError)
+  assert.equal(requests.length, 0)
+  assert.deepEqual(await api.save('token', fields, true), { reference: 'ref', ...fields })
+  assert.equal(requests[0].url, 'https://venue.example/api/v1/enquiry-draft')
+  assert.equal(new Headers(requests[0].init?.headers).get('Authorization'), 'Bearer token')
+  assert.equal(requests[0].init?.redirect, 'error')
+  assert.deepEqual(JSON.parse(String(requests[0].init?.body)), { ...fields, agreedToSave: true })
+  assert.equal(await api.get('other-token'), null)
+})
+
+test('a reopened account draft never confirms layout, catering or availability from general capacity', () => {
+  assert.deepEqual(draftFitNotes({ layout: 'BANQUET', outsideCateringRequired: true }), [
+    'Banquet seating capacity is unconfirmed.',
+    'Outside catering is unconfirmed.',
+    'Availability is unconfirmed. No reservation has been made.',
+  ])
+  assert.equal(draftFitNotes({ layout: 'STANDING', outsideCateringRequired: false })[0], 'Standing capacity is unconfirmed.')
+})
+
+test('published venue facts constrain the requested layout without inventing availability', () => {
+  const facts = {
+    banquetCapacity: 24, standingCapacity: 65, capacitySourceUrl: 'https://example.test/venue',
+    outsideCateringPolicy: null, cateringSourceUrl: null, reviewedOn: '2026-12-20',
+  }
+  const draft = { venueId: 'id', eventDate: '2030-02-03', guestCount: 30,
+    layout: 'BANQUET' as const, outsideCateringRequired: true }
+  assert.match(knownFitConflict(draft, facts) ?? '', /capacity is 24/)
+  assert.equal(knownFitConflict({ ...draft, layout: 'STANDING' }, facts), null)
+  assert.match(knownFitConflict({ ...draft, layout: 'STANDING' }, { ...facts, outsideCateringPolicy: 'NOT_ALLOWED' }) ?? '', /does not allow/)
+  assert.match(draftFitNotes(draft, facts)[0], /exceeds that limit/)
+  assert.match(draftFitNotes(draft, facts)[1], /catering is unconfirmed/)
+  assert.match(draftFitNotes(draft, facts)[2], /No reservation/)
+  assert.equal(httpsSource('javascript:alert(1)'), null)
+  assert.equal(httpsSource('https://example.test/venue'), facts.capacitySourceUrl)
+})
+
+test('catalogue request limits and encodes ordinary city names, and search sends no credentials', async () => {
+  const input = { city: " O'Fallon ", guestCount: 30, layout: 'BANQUET' as const, outsideCateringRequired: true }
+  const query = catalogueSearchParams(input)
+  assert.equal(query.get('city'), "O'Fallon")
+  assert.equal(query.get('layout'), 'BANQUET')
+  assert.throws(() => catalogueSearchParams({ ...input, guestCount: 10001 }), AccountApiError)
+  assert.throws(() => catalogueSearchParams({ ...input, city: ' '.repeat(101) }), AccountApiError)
+  let requested = false
+  const api = createAccountEnquiryApi('https://venue.example', async (url, init) => {
+    requested = true
+    assert.equal(new URL(String(url)).pathname, '/api/v1/venues/shortlist')
+    assert.equal(new URL(String(url)).searchParams.get('city'), "O'Fallon")
+    assert.equal(init?.credentials, 'omit')
+    assert.equal(new Headers(init?.headers).has('Authorization'), false)
+    return Response.json([])
+  })
+  assert.deepEqual(await api.shortlist(input), [])
+  assert.equal(requested, true)
 })

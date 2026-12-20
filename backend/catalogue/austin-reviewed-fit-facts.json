@@ -1,0 +1,26 @@
+[
+  {
+    "catalogueName": "Zilker Botanical Garden — Memorial Arch",
+    "city": "Austin",
+    "state": "TX",
+    "banquetCapacity": 24,
+    "standingCapacity": 65,
+    "capacitySourceUrl": "https://zilkergarden.org/wp-content/uploads/2025/12/2026-Rental-Guidebook-Final.pdf#page=6",
+    "outsideCateringPolicy": null,
+    "cateringSourceUrl": null,
+    "reviewedOn": "2026-12-20",
+    "reviewNotes": "Published general room layouts. Event packages can have lower limits or other restrictions. Do not infer an outside-catering rule for all packages."
+  },
+  {
+    "catalogueName": "Austin Central Library — Special Event Center",
+    "city": "Austin",
+    "state": "TX",
+    "banquetCapacity": 230,
+    "standingCapacity": null,
+    "capacitySourceUrl": "https://library.austintexas.gov/rental",
+    "outsideCateringPolicy": "ALLOWED",
+    "cateringSourceUrl": "https://library.austintexas.gov/library/document/special_event_policy.pdf#page=10",
+    "reviewedOn": "2026-12-20",
+    "reviewNotes": "Published reception capacity was not treated as standing capacity. Vendor insurance and venue rules still apply."
+  }
+]

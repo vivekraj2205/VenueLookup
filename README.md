@@ -37,7 +37,7 @@ To confirm or change the Pages publishing source in GitHub, open **Settings → 
 
 1. Use **Explore** or the homepage search to filter seeded venues by city, occasion, guest capacity, budget, and amenities. Sort by recommendation, price, or rating.
 2. Open a venue to inspect its details and live price estimate; save it or add it to comparison.
-3. Use **AI planner** to extract supported event, city, guest count, budget, and amenity terms from a natural-language request. Edit the extracted preferences and view ranked matches. The planner is a deterministic keyword simulator; no language model is connected.
+3. Use **Venue shortlist** to extract supported event, city, guest count, budget, and amenity terms from a natural-language request. Edit the extracted preferences and view ranked matches. The shortlist uses deterministic keyword rules and returns up to five results. Unsupported policies and unconfirmed pricing or availability are not treated as verified. No language model is connected. Under the shortlist, select a venue to save a local enquiry draft with an event date and guest count. The form requires explicit consent to save on this device, shows a reference, and lets you delete the draft. It collects no contact information, makes no network submission, and does not reserve a venue.
 4. Open **Dashboard** as the customer and submit a booking request from a venue detail page. The customer flow validates date, time range, and capacity, then saves the request locally.
 5. Switch to **Venue owner** using the account menu, review and accept/reject eligible requests, or submit a new venue for moderation.
 6. Switch to **Platform admin** and approve or reject pending venue listings.
@@ -129,3 +129,85 @@ Flyway V1 creates users, venue-owner profiles, venues, venue amenities/images, a
 GitHub Pages remains a static frontend host: pushing this backend does not make the Java API or PostgreSQL available through the Pages URL. The frontend is deliberately not connected to this API. CI runs Maven verification, including the PostgreSQL-backed integration suite, on GitHub Actions. Login throttling is process-local and does not coordinate across backend instances; see [ADR 0001](backend/docs/adr/0001-stateless-access-tokens.md).
 
 Known backend gaps: per-venue timezone handling, distributed login throttling, production storage/hosting decisions, payment processing, and frontend integration. The frontend remains localStorage-backed; see [frontend integration mapping](backend/docs/frontend-integration.md) before beginning the API migration.
+
+### Private enquiry draft API
+
+The default search demo still uses browser storage. The optional account preview
+uses the Spring Boot API and PostgreSQL so the same draft can be retrieved on
+another device signed into that account.
+
+Call `/api/v1/enquiry-draft` with a customer bearer token from
+`/api/v1/auth/login`. Use an approved venue UUID from `GET /api/v1/venues`;
+browser demo venue IDs are not backend venue IDs.
+
+- `PUT` saves or replaces the account's one draft. Send
+  `{"venueId":"<approved venue UUID>","eventDate":"<YYYY-MM-DD>","guestCount":75,"agreedToSave":true}`.
+  An identical retry returns the same reference. An invalid request returns 400;
+  an unavailable venue or one below the party's general capacity returns 422.
+- `GET` returns only the caller's draft, or 404 if none is saved.
+- `DELETE` removes only the caller's draft and returns 204 even if it was absent.
+
+The reference is not an access credential. Saving does not notify a venue, hold
+a date, collect contact details, or create a booking. Known sourced layout or catering mismatches also return 422. Unrecorded facts
+and availability are never confirmed by this API.
+
+### Opt-in account draft preview
+
+The normal demo is browser-only and remains unchanged when
+`VITE_ENQUIRY_API_ORIGIN` is blank. To try account drafts, start the backend and
+set `VITE_ENQUIRY_API_ORIGIN=http://localhost:8080` in the frontend environment
+before running Vite. For non-loopback hosts use HTTPS. Set the backend's
+`CORS_ALLOWED_ORIGINS` to the frontend origin, then open the planner's **Private
+account enquiry** panel and sign in with an existing customer account (create
+one through `POST /api/v1/auth/register` if needed).
+
+Choose a venue from the backend catalogue, enter the date, guest count, layout
+and catering requirement, and explicitly agree to save to the account. Local
+demo drafts are not imported or deleted. The token stays in memory only, so a
+reload or another device requires signing in again to reopen the same draft.
+
+The API also accepts `layout` (`UNSPECIFIED`, `STANDING`, or `BANQUET`) and
+`outsideCateringRequired` (boolean). Existing drafts default to unspecified
+layout and no stated outside-catering requirement. These are planner
+requirements, not venue facts. The account UI displays sourced facts where present and labels missing
+layout, catering, and availability details as unconfirmed. No venue is contacted.
+
+### Source-backed venue facts
+
+The account preview displays published limits and outside-catering policies,
+with source URLs and a review date, where available. The API
+(`GET /api/v1/venues/{id}/fit-facts`) exposes those facts only for approved
+venues. Known capacity and catering conflicts block saves on the server.
+Unknowns do not block saving a private draft; they are never shown as a fit.
+The preview also loads current facts when reopening existing drafts.
+Availability is never inferred from catalogue facts.
+
+The reviewed Austin data in `backend/catalogue/austin-reviewed-fit-facts.json`
+covers Memorial Arch and the Central Library Special Event Center. It is not
+loaded automatically. For an isolated preview catalogue with both exact rooms
+already approved, an operator can explicitly load it after independently
+matching the two room UUIDs. Run from the repo root with an authorized,
+non-production `DATABASE_URL`:
+
+```sh
+psql "$DATABASE_URL" \
+  -v memorial_arch_id="<existing approved room UUID>" \
+  -v special_event_center_id="<existing approved room UUID>" \
+  -v facts_json="$(cat backend/catalogue/austin-reviewed-fit-facts.json)" \
+  -f backend/catalogue/import-reviewed-austin-fit-facts.sql
+```
+
+Use the official source again before relying on an older review. The import
+does not create or publish listings, add prices, reserve space, or send enquiries.
+
+### Sourced catalogue search
+
+In the opted-in account preview, search the backend catalogue by city, guest
+count (1–10,000), layout and outside catering before signing in. The backend
+returns up to five approved venues, excludes known mismatches, and ranks
+candidates with unresolved requirements after sourced matches. Availability is
+never assumed. Selecting a candidate can prefill a new account form after
+sign-in, but never saves automatically or replaces an existing draft.
+
+`GET /api/v1/venues/shortlist?city=Austin&guestCount=30&layout=BANQUET&outsideCateringRequired=true`
+is read-only and returns public catalogue information. The normal demo is unchanged.
