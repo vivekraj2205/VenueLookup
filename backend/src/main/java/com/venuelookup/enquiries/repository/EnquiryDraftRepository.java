@@ -35,7 +35,7 @@ public class EnquiryDraftRepository {
 	}
 
 	public Optional<EnquiryDraftResponse> save(UUID customer, EnquiryDraftRequest draft) {
-		// Select approved venue and check general capacity in the write itself.
+		// Check approval, general capacity and known fit constraints in the write itself.
 		// A retry for the same account retains the original reference.
 		return jdbc.query("""
 				INSERT INTO enquiry_drafts (customer_id, reference, venue_id, event_date, guest_count, layout, outside_catering_required)
@@ -43,6 +43,12 @@ public class EnquiryDraftRepository {
 				FROM users u CROSS JOIN venues v
 				WHERE u.id = ? AND u.role = 'CUSTOMER'
 				  AND v.id = ? AND v.status = 'APPROVED' AND v.capacity >= ?
+				  AND NOT EXISTS (
+				      SELECT 1 FROM venue_fit_facts f WHERE f.venue_id = v.id AND (
+				          (CASE ? WHEN 'BANQUET' THEN f.banquet_capacity WHEN 'STANDING' THEN f.standing_capacity END) < ?
+				          OR (? AND f.outside_catering_policy = 'NOT_ALLOWED')
+				      )
+				  )
 				ON CONFLICT (customer_id) DO UPDATE SET
 				    venue_id = EXCLUDED.venue_id,
 				    event_date = EXCLUDED.event_date,
@@ -52,7 +58,8 @@ public class EnquiryDraftRepository {
 				RETURNING reference, venue_id, event_date, guest_count, layout, outside_catering_required
 				""", DRAFT_ROW, UUID.randomUUID(), draft.eventDate(), draft.guestCount(),
 				draft.layout().name(), draft.outsideCateringRequired(),
-				customer, draft.venueId(), draft.guestCount()).stream().findFirst();
+				customer, draft.venueId(), draft.guestCount(),
+				draft.layout().name(), draft.guestCount(), draft.outsideCateringRequired()).stream().findFirst();
 	}
 
 	public void delete(UUID customer) {

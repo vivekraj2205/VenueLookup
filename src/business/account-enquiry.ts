@@ -24,14 +24,56 @@ export function accountApiOrigin(configured?: string): string | null {
   }
 }
 
-export function draftFitNotes(draft: Pick<AccountDraftInput, 'layout' | 'outsideCateringRequired'>): string[] {
+export type VenueFitFacts = {
+  banquetCapacity: number | null
+  standingCapacity: number | null
+  capacitySourceUrl: string | null
+  outsideCateringPolicy: 'ALLOWED' | 'NOT_ALLOWED' | null
+  cateringSourceUrl: string | null
+  reviewedOn: string
+}
+
+export function knownFitConflict(draft: AccountDraftInput, facts: VenueFitFacts | null): string | null {
+  const limit = draft.layout === 'BANQUET' ? facts?.banquetCapacity
+    : draft.layout === 'STANDING' ? facts?.standingCapacity : null
+  if (limit != null && draft.guestCount > limit) {
+    return `Published ${draft.layout === 'BANQUET' ? 'banquet' : 'standing'} capacity is ${limit}; you entered ${draft.guestCount} guests.`
+  }
+  if (draft.outsideCateringRequired && facts?.outsideCateringPolicy === 'NOT_ALLOWED') {
+    return 'The published policy does not allow outside catering.'
+  }
+  return null
+}
+
+export function draftFitNotes(
+  draft: Pick<AccountDraftInput, 'layout' | 'outsideCateringRequired'> & {guestCount?: number},
+  facts: VenueFitFacts | null = null,
+): string[] {
   const notes: string[] = []
-  if (draft.layout === 'BANQUET') notes.push('Banquet seating capacity is unconfirmed.')
-  if (draft.layout === 'STANDING') notes.push('Standing capacity is unconfirmed.')
+  const capacityNote = (label: string, limit?: number | null) => limit == null
+    ? `${label} capacity is unconfirmed.`
+    : `Published ${label.toLowerCase()} capacity: ${limit}.` +
+      (draft.guestCount != null && draft.guestCount > limit ? ' This draft exceeds that limit.' : '')
+  if (draft.layout === 'BANQUET') notes.push(capacityNote('Banquet seating', facts?.banquetCapacity))
+  if (draft.layout === 'STANDING') notes.push(capacityNote('Standing', facts?.standingCapacity))
   if (draft.layout === 'UNSPECIFIED') notes.push('Capacity by layout is unconfirmed.')
-  if (draft.outsideCateringRequired) notes.push('Outside catering is unconfirmed.')
+  if (draft.outsideCateringRequired) {
+    if (facts?.outsideCateringPolicy === 'ALLOWED') notes.push('The published policy permits outside catering. Check the venue’s conditions.')
+    else if (facts?.outsideCateringPolicy === 'NOT_ALLOWED') notes.push('The published policy does not allow outside catering. This draft does not meet that requirement.')
+    else notes.push('Outside catering is unconfirmed.')
+  }
   notes.push('Availability is unconfirmed. No reservation has been made.')
   return notes
+}
+
+export function httpsSource(value?: string | null): string | null {
+  if (!value) return null
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : null
+  } catch {
+    return null
+  }
 }
 
 export class AccountApiError extends Error {
@@ -78,6 +120,13 @@ export function createAccountEnquiryApi(origin: string, request = globalThis.fet
     async venue(id: string): Promise<AccountVenue | null> {
       if (!isUuid(id)) return null
       const response = await call(`/venues/${id}`)
+      if (response.status === 404) return null
+      requireOk(response)
+      return response.json()
+    },
+    async fitFacts(id: string): Promise<VenueFitFacts | null> {
+      if (!isUuid(id)) return null
+      const response = await call(`/venues/${id}/fit-facts`)
       if (response.status === 404) return null
       requireOk(response)
       return response.json()

@@ -148,8 +148,8 @@ browser demo venue IDs are not backend venue IDs.
 - `DELETE` removes only the caller's draft and returns 204 even if it was absent.
 
 The reference is not an access credential. Saving does not notify a venue, hold
-a date, collect contact details, or create a booking. Seated-layout capacity,
-outside-catering rules, and availability are **not** confirmed by this API.
+a date, collect contact details, or create a booking. Known sourced layout or catering mismatches also return 422. Unrecorded facts
+and availability are never confirmed by this API.
 
 ### Opt-in account draft preview
 
@@ -169,6 +169,33 @@ reload or another device requires signing in again to reopen the same draft.
 The API also accepts `layout` (`UNSPECIFIED`, `STANDING`, or `BANQUET`) and
 `outsideCateringRequired` (boolean). Existing drafts default to unspecified
 layout and no stated outside-catering requirement. These are planner
-requirements, not venue facts. The account UI labels layout-dependent
-capacity, applicable catering rules, and availability as unconfirmed rather
-than treating general capacity as a fit. No venue is contacted.
+requirements, not venue facts. The account UI displays sourced facts where present and labels missing
+layout, catering, and availability details as unconfirmed. No venue is contacted.
+
+### Source-backed venue facts
+
+The account preview displays published limits and outside-catering policies,
+with source URLs and a review date, where available. The API
+(`GET /api/v1/venues/{id}/fit-facts`) exposes those facts only for approved
+venues. Known capacity and catering conflicts block saves on the server.
+Unknowns do not block saving a private draft; they are never shown as a fit.
+The preview also loads current facts when reopening existing drafts.
+Availability is never inferred from catalogue facts.
+
+The reviewed Austin data in `backend/catalogue/austin-reviewed-fit-facts.json`
+covers Memorial Arch and the Central Library Special Event Center. It is not
+loaded automatically. For an isolated preview catalogue with both exact rooms
+already approved, an operator can explicitly load it after independently
+matching the two room UUIDs. Run from the repo root with an authorized,
+non-production `DATABASE_URL`:
+
+```sh
+psql "$DATABASE_URL" \
+  -v memorial_arch_id="<existing approved room UUID>" \
+  -v special_event_center_id="<existing approved room UUID>" \
+  -v facts_json="$(cat backend/catalogue/austin-reviewed-fit-facts.json)" \
+  -f backend/catalogue/import-reviewed-austin-fit-facts.sql
+```
+
+Use the official source again before relying on an older review. The import
+does not create or publish listings, add prices, reserve space, or send enquiries.

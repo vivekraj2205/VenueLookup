@@ -1,4 +1,4 @@
-import { AccountApiError, accountApiOrigin, createAccountEnquiryApi, draftFitNotes } from '../src/business/account-enquiry.ts'
+import { AccountApiError, accountApiOrigin, createAccountEnquiryApi, draftFitNotes, httpsSource, knownFitConflict } from '../src/business/account-enquiry.ts'
 import { assessEnquiryFit } from '../src/business/enquiry-fit.ts'
 import { createEnquiryDraft, readEnquiryDraft } from '../src/business/enquiry-draft.ts'
 import { assessVenueFacts, detectPilotRequirements } from '../src/business/venue-facts.ts'
@@ -217,4 +217,21 @@ test('a reopened account draft never confirms layout, catering or availability f
     'Availability is unconfirmed. No reservation has been made.',
   ])
   assert.equal(draftFitNotes({ layout: 'STANDING', outsideCateringRequired: false })[0], 'Standing capacity is unconfirmed.')
+})
+
+test('published venue facts constrain the requested layout without inventing availability', () => {
+  const facts = {
+    banquetCapacity: 24, standingCapacity: 65, capacitySourceUrl: 'https://example.test/venue',
+    outsideCateringPolicy: null, cateringSourceUrl: null, reviewedOn: '2026-12-20',
+  }
+  const draft = { venueId: 'id', eventDate: '2030-02-03', guestCount: 30,
+    layout: 'BANQUET' as const, outsideCateringRequired: true }
+  assert.match(knownFitConflict(draft, facts) ?? '', /capacity is 24/)
+  assert.equal(knownFitConflict({ ...draft, layout: 'STANDING' }, facts), null)
+  assert.match(knownFitConflict({ ...draft, layout: 'STANDING' }, { ...facts, outsideCateringPolicy: 'NOT_ALLOWED' }) ?? '', /does not allow/)
+  assert.match(draftFitNotes(draft, facts)[0], /exceeds that limit/)
+  assert.match(draftFitNotes(draft, facts)[1], /catering is unconfirmed/)
+  assert.match(draftFitNotes(draft, facts)[2], /No reservation/)
+  assert.equal(httpsSource('javascript:alert(1)'), null)
+  assert.equal(httpsSource('https://example.test/venue'), facts.capacitySourceUrl)
 })

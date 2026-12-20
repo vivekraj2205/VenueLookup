@@ -1,8 +1,8 @@
 import './AccountEnquiryPanel.css'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import {
-  accountApiOrigin, AccountApiError, createAccountEnquiryApi, draftFitNotes,
-  type AccountDraft, type AccountVenue, type EnquiryLayout,
+  accountApiOrigin, AccountApiError, createAccountEnquiryApi, draftFitNotes, httpsSource, knownFitConflict,
+  type AccountDraft, type AccountVenue, type EnquiryLayout, type VenueFitFacts,
 } from './business/account-enquiry'
 import { formatLocalDate, getLocalDateString } from './business/local-date'
 
@@ -20,7 +20,7 @@ function errorMessage(error: unknown, fallback: string) {
   if (!(error instanceof AccountApiError)) return fallback
   if (error.status === 401) return 'Sign-in failed or expired. Check your credentials and try again.'
   if (error.status === 403) return 'Use a customer account for account drafts.'
-  if (error.status === 422) return 'That venue is no longer approved or cannot fit your guest count.'
+  if (error.status === 422) return 'That venue is no longer approved or cannot fit your guest count, layout or catering requirements.'
   if (error.status === 400) return 'Check the venue, event date, guest count and save permission.'
   if (error.status === 429) return 'Too many attempts. Wait before trying again.'
   return fallback
@@ -89,6 +89,20 @@ function SignedInDraft({ session, signOut }: { session: Session; signOut: (expir
   const [confirmDelete, setConfirmDelete] = useState(false)
   const selected = venues.find(venue => venue.id === draft?.venueId)
   const client = api!
+  const [venueChoice, setVenueChoice] = useState(draft?.venueId ?? '')
+  const [fitResult, setFitResult] = useState<{id: string; facts: VenueFitFacts | null} | null>(null)
+  const factVenue = editing ? venueChoice : (draft?.venueId ?? '')
+  const fit = fitResult?.id === factVenue ? fitResult.facts : null
+
+  useEffect(() => {
+    if (!factVenue) return
+    let active = true
+    void client.fitFacts(factVenue).then(
+      facts => { if (active) setFitResult({ id: factVenue, facts }) },
+      () => { if (active) setFitResult({ id: factVenue, facts: null }) },
+    )
+    return () => { active = false }
+  }, [client, factVenue])
 
   async function handle(action: () => Promise<void>) {
     if (busy) return
@@ -114,12 +128,15 @@ function SignedInDraft({ session, signOut }: { session: Session; signOut: (expir
       setError('Choose a catalogue venue, enter a positive guest count and agree to save to your account.')
       return
     }
+    const input = {
+      venueId, guestCount, eventDate: String(fields.get('accountEventDate') ?? ''),
+      layout: String(fields.get('accountLayout')) as EnquiryLayout,
+      outsideCateringRequired: fields.get('accountCatering') === 'on',
+    }
+    const conflict = knownFitConflict(input, fit)
+    if (conflict) { setError(conflict); return }
     void handle(async () => {
-      const saved = await client.save(session.token, {
-        venueId, guestCount, eventDate: String(fields.get('accountEventDate') ?? ''),
-        layout: String(fields.get('accountLayout')) as EnquiryLayout,
-        outsideCateringRequired: fields.get('accountCatering') === 'on',
-      }, consent)
+      const saved = await client.save(session.token, input, consent)
       setDraft(saved)
       setEditing(false)
     })
@@ -129,12 +146,14 @@ function SignedInDraft({ session, signOut }: { session: Session; signOut: (expir
     <button type="button" className="button-outline" onClick={() => signOut()} disabled={busy}>Sign out of account</button>
     {!editing && draft ? <>
       <p role="status"><b>Account draft saved · {draft.reference}</b> · {selected?.name ?? 'Venue details not loaded'} · {formatLocalDate(draft.eventDate)} · {draft.guestCount} guests</p>
-      <ul aria-label="Unconfirmed venue details">{draftFitNotes(draft).map(note => <li key={note}>{note}</li>)}</ul>
-      <button type="button" className="button-outline" disabled={busy} onClick={() => { setConfirmDelete(false); setEditing(true) }}>Edit account draft</button>
+      <ul aria-label="Venue fit and unconfirmed details">{draftFitNotes(draft, fit).map(note => <li key={note}>{note}</li>)}</ul>
+      <FitSources facts={fit} />
+      <button type="button" className="button-outline" disabled={busy} onClick={() => { setConfirmDelete(false); setVenueChoice(draft.venueId); setEditing(true) }}>Edit account draft</button>
       {confirmDelete
         ? <button type="button" className="button-outline" disabled={busy} onClick={() => void handle(async () => {
           await client.remove(session.token)
           setDraft(null)
+          setVenueChoice('')
           setConfirmDelete(false)
           setEditing(true)
         })}>Confirm delete from account</button>
@@ -143,7 +162,7 @@ function SignedInDraft({ session, signOut }: { session: Session; signOut: (expir
     </> : <form onSubmit={save}>
       <div className="preferences-grid">
         <label>Catalogue venue
-          <select name="accountVenueId" required defaultValue={selected?.id ?? ''}>
+          <select name="accountVenueId" required value={venues.some(venue => venue.id === venueChoice) ? venueChoice : ''} onChange={event => setVenueChoice(event.target.value)}>
             <option value="" disabled>Choose an approved venue</option>
             {venues.map(venue => <option value={venue.id} key={venue.id}>{venue.name}, {venue.city} (general max {venue.capacity})</option>)}
           </select>
@@ -160,7 +179,13 @@ function SignedInDraft({ session, signOut }: { session: Session; signOut: (expir
         setPage(page + 1)
         setHasNext(next.hasNext)
       })}>Show more catalogue venues</button>}
-      <p>Only general capacity is checked. Layout, catering rules and availability are not confirmed.</p>
+      {fit && <ul aria-label="Published venue facts">
+        {fit.banquetCapacity != null && <li>Published banquet capacity: {fit.banquetCapacity}.</li>}
+        {fit.standingCapacity != null && <li>Published standing capacity: {fit.standingCapacity}.</li>}
+        {fit.outsideCateringPolicy && <li>Published outside catering: {fit.outsideCateringPolicy === 'ALLOWED' ? 'permitted; conditions may apply' : 'not permitted'}.</li>}
+      </ul>}
+      <FitSources facts={fit} />
+      <p>Missing details and availability stay unconfirmed. Saving does not reserve the venue.</p>
       <div className="planner-amenities">
         <label><input type="checkbox" name="accountCatering" defaultChecked={draft?.outsideCateringRequired} /> Outside catering required</label>
         <label><input type="checkbox" name="accountConsent" required /> Save this private draft to my account</label>
@@ -170,4 +195,15 @@ function SignedInDraft({ session, signOut }: { session: Session; signOut: (expir
     </form>}
     {error && <p role="alert">{error}</p>}
   </>
+}
+
+
+function FitSources({ facts }: { facts: VenueFitFacts | null }) {
+  if (!facts) return null
+  const capacity = httpsSource(facts.capacitySourceUrl)
+  const catering = httpsSource(facts.cateringSourceUrl)
+  return <p>Source checked {formatLocalDate(facts.reviewedOn)}.
+    {capacity && <> <a href={capacity} target="_blank" rel="noreferrer">Capacity source</a>.</>}
+    {catering && <> <a href={catering} target="_blank" rel="noreferrer">Catering source</a>.</>}
+  </p>
 }

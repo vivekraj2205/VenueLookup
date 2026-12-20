@@ -81,6 +81,38 @@ class EnquiryDraftIT {
 		assertNotEquals(saved.body(), call("PUT", PATH, alice, payload).body());
 	}
 
+	@Test
+	void rejectsPublishedLayoutAndCateringConflictsButLeavesUnknownsOpen() throws Exception {
+		String token = register(UUID.randomUUID() + "@example.test");
+		UUID venue = seedVenue("APPROVED");
+		UUID pending = seedVenue("PENDING");
+		String source = "https://example.test/rental-guide";
+		String query = """
+				INSERT INTO venue_fit_facts (venue_id, banquet_capacity, standing_capacity, capacity_source_url, reviewed_on)
+				VALUES (?, 24, 65, ?, CURRENT_DATE)
+				""";
+		jdbc.update(query, venue, source);
+		jdbc.update(query, pending, source);
+
+		var facts = call("GET", "/api/v1/venues/" + venue + "/fit-facts", null, null);
+		assertEquals(200, facts.statusCode());
+		assertEquals(24, json.readTree(facts.body()).get("banquetCapacity").asInt());
+		assertEquals(source, json.readTree(facts.body()).get("capacitySourceUrl").asText());
+		assertEquals(404, call("GET", "/api/v1/venues/" + pending + "/fit-facts", null, null).statusCode());
+
+		String banquet = draft(venue, 30, true, 7);
+		String standing = banquet.replace("BANQUET", "STANDING");
+		assertEquals(422, call("PUT", PATH, token, banquet).statusCode());
+		var saved = call("PUT", PATH, token, standing);
+		assertEquals(200, saved.statusCode(), saved.body());
+		jdbc.update("""
+				UPDATE venue_fit_facts SET outside_catering_policy = 'NOT_ALLOWED', catering_source_url = ?
+				WHERE venue_id = ?
+				""", source, venue);
+		assertEquals(422, call("PUT", PATH, token, standing).statusCode());
+		assertEquals(saved.body(), call("GET", PATH, token, null).body());
+	}
+
 	private String register(String email) throws Exception {
 		return token(call("POST", "/api/v1/auth/register", null, """
 				{"email":"%s","password":"not-a-real-password-123","displayName":"Test Planner","role":"CUSTOMER"}
