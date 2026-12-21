@@ -2,7 +2,7 @@
 
 A responsive event-venue discovery prototype built with React, TypeScript, and Vite, with a separate Java/Spring Boot backend foundation.
 
-> **Prototype scope:** The frontend remains a browser-only MVP using local business rules and `localStorage`; it does not call the backend. Demo role selection is not authentication or authorization. The backend provides identity/access, a venue catalog API, and booking-request lifecycle APIs. Payment processing and AI integration are not implemented.
+> **Prototype scope:** The frontend remains a browser-only MVP using local business rules and `localStorage`; it does not call the backend in the public demo. An opt-in local preview exercises customer booking against the API. Demo role selection is not authentication or authorization. The backend provides identity/access, a venue catalog API, and booking-request lifecycle APIs. Payment processing and AI integration are not implemented.
 
 ## Run locally
 
@@ -22,6 +22,15 @@ npm test
 npm run lint
 npm run build
 ```
+
+## Local API booking preview
+
+1. Start PostgreSQL and the backend using the steps below, with the Spring `dev` profile to seed approved venues.
+2. Run `npm run dev` from the repository root. Open `http://localhost:5173/VenueLookup/?preview=bookings` (adjust the Vite port if needed).
+3. Register a local-only customer or sign in with an existing local customer account. Choose a venue, date, times, guest count and event. Submit a request, then reload; the same server-generated reference should appear under **My booking requests**.
+4. Sign out, then sign in again to confirm the history is tied to the backend customer, not the demo role picker.
+
+Vite forwards preview API requests to Spring Boot at port 8080. The preview retains the short-lived bearer token in tab-scoped session storage to survive reload; it is not a production authentication design. It never stores booking records locally, does not collect payments, and is omitted from the production frontend build. The venue picker shows at most 50 approved venues; the customer history is paginated.
 
 ## GitHub Pages
 
@@ -57,7 +66,7 @@ The role picker displays the sample identities: `alex@demo.com`, `jordan@demo.co
 
 ## Known limitations
 
-- The backend currently provides health monitoring, customer/owner registration and login, JWT access tokens, public approved-venue search/detail, owner venue management, admin venue moderation, local/S3-compatible image storage, and the booking-request lifecycle APIs. Payment processing and frontend API integration are not implemented. Login throttling is in-memory and applies to one application instance only.
+- The backend currently provides health monitoring, customer/owner registration and login, JWT access tokens, public approved-venue search/detail, owner venue management, admin venue moderation, local/S3-compatible image storage, and the booking-request lifecycle APIs. Payment processing and public-demo API integration are not implemented. Login throttling is in-memory and applies to one application instance only.
 - Browser storage is device-local and can be edited by the user; it is not suitable for real user or business data.
 - For price comparisons, hourly venues use an assumed four-hour booking and daily venues use one day; estimates include the existing cleaning fee, service fee, and applicable venue discount. These are comparison estimates, not quotes.
 - Booking form defaults to the next date on the browser's local calendar. Booking date validation and display use local calendar dates.
@@ -126,7 +135,7 @@ Set-Location backend
 
 Flyway V1 creates users, venue-owner profiles, venues, venue amenities/images, and booking requests. V2 adds user roles and a BCrypt hash column; new accounts never store plaintext passwords. V3 adds event types, moderation data, and image storage keys. V4 adds booking references, decision metadata/audit history, and a PostgreSQL exclusion constraint for accepted-booking overlaps. IDs are UUIDs; monetary values use `NUMERIC`; foreign keys, checks, unique indexes, and query indexes are defined in the migrations. If `INITIAL_ADMIN_EMAIL` and `INITIAL_ADMIN_PASSWORD` are set, startup bootstraps an admin account; keep these values in an environment-specific secret store and never in source control. OpenAPI is available at `/v3/api-docs` and Swagger UI at `/swagger-ui/index.html`.
 
-GitHub Pages remains a static frontend host: pushing this backend does not make the Java API or PostgreSQL available through the Pages URL. The frontend is deliberately not connected to this API. CI runs Maven verification, including the PostgreSQL-backed integration suite, on GitHub Actions. Login throttling is process-local and does not coordinate across backend instances; see [ADR 0001](backend/docs/adr/0001-stateless-access-tokens.md).
+GitHub Pages remains a static frontend host: pushing this backend does not make the Java API or PostgreSQL available through the Pages URL. The public demo is deliberately not connected to this API. CI runs Maven verification, including the PostgreSQL-backed integration suite, on GitHub Actions. Login throttling is process-local and does not coordinate across backend instances; see [ADR 0001](backend/docs/adr/0001-stateless-access-tokens.md).
 
 Known backend gaps: per-venue timezone handling, distributed login throttling, production storage/hosting decisions, payment processing, and frontend integration. The frontend remains localStorage-backed; see [frontend integration mapping](backend/docs/frontend-integration.md) before beginning the API migration.
 

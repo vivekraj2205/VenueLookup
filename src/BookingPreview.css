@@ -1,0 +1,14 @@
+.booking-preview{max-width:740px;margin:auto;padding:24px;font:16px/1.5 system-ui,sans-serif;color:#14332b}
+.booking-preview section{border:1px solid #d4e1d8;border-radius:12px;padding:18px;margin:16px 0;background:#f7fbf8}
+.booking-preview h1,.booking-preview h2{line-height:1.2}
+.booking-preview h2{margin-top:0}
+.booking-preview a{color:#12624d}
+.booking-preview form,.booking-preview label{display:grid;gap:6px}
+.booking-preview form{gap:12px;margin-top:12px}
+.booking-preview input,.booking-preview select,.booking-preview textarea,.booking-preview button{font:inherit;padding:8px;border:1px solid #597869;border-radius:5px}
+.booking-preview button{width:fit-content;background:#fff;color:#14332b;cursor:pointer;margin:4px 6px 4px 0}
+.booking-preview button:disabled{cursor:default;opacity:.55}
+.booking-preview [role=alert]{padding:10px;background:#fce6e3;color:#77281e}
+.booking-preview [role=status]{padding:10px;background:#e1f2e5;color:#174d2e}
+.booking-preview li{margin-bottom:8px}
+.preview-times{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}

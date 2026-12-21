@@ -1,6 +1,6 @@
 # Frontend integration mapping
 
-The frontend remains localStorage-backed and does not call this API. This document maps the existing frontend venue and booking contracts to the backend for a later, separately scoped integration.
+The public demo remains localStorage-backed and does not call this API. The separate local customer preview uses authentication, approved venues, booking submission, and customer history. This document maps contracts for further integration.
 
 ## Venue fields
 
