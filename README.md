@@ -2,7 +2,7 @@
 
 A responsive event-venue discovery prototype built with React, TypeScript, and Vite, with a separate Java/Spring Boot backend foundation.
 
-> **Prototype scope:** The frontend remains a browser-only MVP using local business rules and `localStorage`; it does not call the backend. Demo role selection is not authentication or authorization. The backend provides identity/access, a venue catalog API, and booking-request lifecycle APIs. Payment processing and AI integration are not implemented.
+> **Prototype scope:** The default frontend is a browser-only demo using sample data, local business rules and `localStorage`. An explicitly configured private preview calls the backend for venue shortlist and account enquiry drafts. Demo role selection is not authentication or authorization. The backend provides identity/access, a venue catalog API, and booking-request lifecycle APIs. Payment processing and AI integration are not implemented.
 
 ## Run locally
 
@@ -57,7 +57,7 @@ The role picker displays the sample identities: `alex@demo.com`, `jordan@demo.co
 
 ## Known limitations
 
-- The backend currently provides health monitoring, customer/owner registration and login, JWT access tokens, public approved-venue search/detail, owner venue management, admin venue moderation, local/S3-compatible image storage, and the booking-request lifecycle APIs. Payment processing and frontend API integration are not implemented. Login throttling is in-memory and applies to one application instance only.
+- The backend currently provides health monitoring, customer/owner registration and login, JWT access tokens, public approved-venue search/detail, owner venue management, admin venue moderation, local/S3-compatible image storage, and the booking-request lifecycle APIs. Payment processing is not implemented; the private enquiry preview is opt-in. Login throttling is in-memory and applies to one application instance only.
 - Browser storage is device-local and can be edited by the user; it is not suitable for real user or business data.
 - For price comparisons, hourly venues use an assumed four-hour booking and daily venues use one day; estimates include the existing cleaning fee, service fee, and applicable venue discount. These are comparison estimates, not quotes.
 - Booking form defaults to the next date on the browser's local calendar. Booking date validation and display use local calendar dates.
@@ -126,7 +126,7 @@ Set-Location backend
 
 Flyway V1 creates users, venue-owner profiles, venues, venue amenities/images, and booking requests. V2 adds user roles and a BCrypt hash column; new accounts never store plaintext passwords. V3 adds event types, moderation data, and image storage keys. V4 adds booking references, decision metadata/audit history, and a PostgreSQL exclusion constraint for accepted-booking overlaps. IDs are UUIDs; monetary values use `NUMERIC`; foreign keys, checks, unique indexes, and query indexes are defined in the migrations. If `INITIAL_ADMIN_EMAIL` and `INITIAL_ADMIN_PASSWORD` are set, startup bootstraps an admin account; keep these values in an environment-specific secret store and never in source control. OpenAPI is available at `/v3/api-docs` and Swagger UI at `/swagger-ui/index.html`.
 
-GitHub Pages remains a static frontend host: pushing this backend does not make the Java API or PostgreSQL available through the Pages URL. The frontend is deliberately not connected to this API. CI runs Maven verification, including the PostgreSQL-backed integration suite, on GitHub Actions. Login throttling is process-local and does not coordinate across backend instances; see [ADR 0001](backend/docs/adr/0001-stateless-access-tokens.md).
+GitHub Pages remains a static frontend host: pushing this backend does not make the Java API or PostgreSQL available through the Pages URL. The default demo is deliberately not connected to this API; the private preview can be configured separately. CI runs Maven verification, including the PostgreSQL-backed integration suite, on GitHub Actions. Login throttling is process-local and does not coordinate across backend instances; see [ADR 0001](backend/docs/adr/0001-stateless-access-tokens.md).
 
 Known backend gaps: per-venue timezone handling, distributed login throttling, production storage/hosting decisions, payment processing, and frontend integration. The frontend remains localStorage-backed; see [frontend integration mapping](backend/docs/frontend-integration.md) before beginning the API migration.
 
@@ -183,15 +183,17 @@ The preview also loads current facts when reopening existing drafts.
 Availability is never inferred from catalogue facts.
 
 The reviewed Austin data in `backend/catalogue/austin-reviewed-fit-facts.json`
-covers Memorial Arch and the Central Library Special Event Center. It is not
-loaded automatically. For an isolated preview catalogue with both exact rooms
-already approved, an operator can explicitly load it after independently
-matching the two room UUIDs. Run from the repo root with an authorized,
+covers the Central Library Special Event Center only. Memorial Arch is held
+in `backend/catalogue/austin-held-fit-facts.json` pending reconciliation of
+conflicting capacity evidence; do not publish or route the held room. Facts
+are never imported automatically. For an isolated preview catalogue, an
+operator can explicitly load the library facts after independently matching
+the exact, already-approved room UUID. Outside catering is conditional;
+the shortlist and reopened private draft show the published requirements. Run from the repo root with an authorized,
 non-production `DATABASE_URL`:
 
 ```sh
 psql "$DATABASE_URL" \
-  -v memorial_arch_id="<existing approved room UUID>" \
   -v special_event_center_id="<existing approved room UUID>" \
   -v facts_json="$(cat backend/catalogue/austin-reviewed-fit-facts.json)" \
   -f backend/catalogue/import-reviewed-austin-fit-facts.sql
@@ -205,7 +207,7 @@ does not create or publish listings, add prices, reserve space, or send enquirie
 In the opted-in account preview, search the backend catalogue by city, guest
 count (1–10,000), layout and outside catering before signing in. The backend
 returns up to five approved venues, excludes known mismatches, and ranks
-candidates with unresolved requirements after sourced matches. Availability is
+candidates with unresolved or conditional requirements after sourced matches. Availability is
 never assumed. Selecting a candidate can prefill a new account form after
 sign-in, but never saves automatically or replaces an existing draft.
 

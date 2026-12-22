@@ -195,6 +195,7 @@ function SignedInDraft({ session, signOut }: { session: Session; signOut: (expir
         {fit.banquetCapacity != null && <li>Published banquet capacity: {fit.banquetCapacity}.</li>}
         {fit.standingCapacity != null && <li>Published standing capacity: {fit.standingCapacity}.</li>}
         {fit.outsideCateringPolicy && <li>Published outside catering: {fit.outsideCateringPolicy === 'ALLOWED' ? 'permitted; conditions may apply' : 'not permitted'}.</li>}
+        {fit.outsideCateringPolicy === 'ALLOWED' && fit.cateringConditions && <li>{fit.cateringConditions}</li>}
       </ul>}
       <FitSources facts={fit} />
       <p>Missing details and availability stay unconfirmed. Saving does not reserve the venue.</p>

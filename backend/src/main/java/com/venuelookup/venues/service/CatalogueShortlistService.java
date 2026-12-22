@@ -29,7 +29,7 @@ public class CatalogueShortlistService {
 				), candidates AS (
 				    SELECT v.id, v.name, v.city, v.state_code, v.capacity,
 				           f.banquet_capacity, f.standing_capacity, f.capacity_source_url,
-				           f.outside_catering_policy, f.catering_source_url, f.reviewed_on,
+				           f.outside_catering_policy, f.catering_source_url, f.catering_conditions, f.reviewed_on,
 				           CASE b.layout WHEN 'BANQUET' THEN f.banquet_capacity
 				                         WHEN 'STANDING' THEN f.standing_capacity END AS layout_capacity,
 				           b.guests, b.layout, b.catering
@@ -37,7 +37,7 @@ public class CatalogueShortlistService {
 				    WHERE v.status = 'APPROVED' AND LOWER(v.city) = LOWER(b.city) AND v.capacity >= b.guests
 				)
 				SELECT *, (layout <> 'UNSPECIFIED' AND layout_capacity IS NULL)
-				           OR (catering AND outside_catering_policy IS NULL) AS needs_confirmation
+				           OR (catering AND (outside_catering_policy IS NULL OR catering_conditions IS NOT NULL)) AS needs_confirmation
 				FROM candidates
 				WHERE (layout_capacity IS NULL OR layout_capacity >= guests)
 				  AND (NOT catering OR outside_catering_policy IS DISTINCT FROM 'NOT_ALLOWED')
@@ -48,7 +48,7 @@ public class CatalogueShortlistService {
 			var facts = reviewedOn == null ? null : new VenueFitFacts(
 					rs.getObject("banquet_capacity", Integer.class), rs.getObject("standing_capacity", Integer.class),
 					rs.getString("capacity_source_url"), rs.getString("outside_catering_policy"),
-					rs.getString("catering_source_url"), reviewedOn);
+					rs.getString("catering_source_url"), rs.getString("catering_conditions"), reviewedOn);
 			return new CatalogueMatch(rs.getObject("id", UUID.class), rs.getString("name"), rs.getString("city"),
 					rs.getString("state_code"), rs.getInt("capacity"), facts, rs.getBoolean("needs_confirmation"));
 		}, city.strip(), guestCount, layout.name(), outsideCateringRequired);

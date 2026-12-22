@@ -255,3 +255,18 @@ test('catalogue request limits and encodes ordinary city names, and search sends
   assert.deepEqual(await api.shortlist(input), [])
   assert.equal(requested, true)
 })
+
+test('conditional catering is shown as text without turning it into a hard rejection', () => {
+  const draft = { venueId: 'abc', eventDate: '2030-01-01', guestCount: 200, layout: 'BANQUET' as const, outsideCateringRequired: true }
+  const condition = 'Insurance certificates due 30 days before the event.'
+  const facts = {
+    banquetCapacity: 230, standingCapacity: null, capacitySourceUrl: 'https://example.test/seating',
+    outsideCateringPolicy: 'ALLOWED' as const, cateringSourceUrl: 'https://example.test/policy',
+    cateringConditions: condition, reviewedOn: '2026-12-22',
+  }
+  assert.equal(knownFitConflict(draft, facts), null)
+  assert.ok(draftFitNotes(draft, facts).includes(condition))
+  assert.match(knownFitConflict({ ...draft, guestCount: 231 }, facts) ?? '', /230/)
+  assert.match(draftFitNotes({ ...draft, layout: 'STANDING' }, facts)[0], /unconfirmed/)
+  assert.ok(!draftFitNotes({ ...draft, outsideCateringRequired: false }, facts).includes(condition))
+})

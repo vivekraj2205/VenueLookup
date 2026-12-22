@@ -1,0 +1,18 @@
+[
+  {
+    "catalogueName": "Zilker Botanical Garden — Memorial Arch",
+    "city": "Austin",
+    "state": "TX",
+    "banquetCapacity": 24,
+    "standingCapacity": 65,
+    "capacitySourceUrl": "https://zilkergarden.org/wp-content/uploads/2025/12/2026-Rental-Guidebook-Final.pdf#page=6",
+    "outsideCateringPolicy": null,
+    "cateringSourceUrl": null,
+    "reviewedOn": "2026-12-20",
+    "reviewNotes": "Published general room layouts. Event packages can have lower limits or other restrictions. Do not infer an outside-catering rule for all packages.",
+    "holdReason": "Superseded guide unavailable; current city guide gives 50 general, not layout-specific. Do not import or confirm standing/banquet fit until reconciled.",
+    "currentSourceUrl": "https://austin.widen.net/content/dgkktb7dsu/original/ZBG-Rental-Guidebook.pdf?download=true#page=3",
+    "currentReviewDate": "2026-12-21",
+    "status": "HELD"
+  }
+]

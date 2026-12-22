@@ -149,6 +149,38 @@ class EnquiryDraftIT {
 		assertEquals(400, call("GET", "/api/v1/venues/shortlist?city=O%27Fallon&layout=UNKNOWN&guestCount=30", null, null).statusCode());
 	}
 
+	@Test
+	void conditionalCateringIsProvisionalAndPublicFactsStayCurrentAcrossDraftSessions() throws Exception {
+		UUID venue = seedVenue("APPROVED");
+		jdbc.update("UPDATE venues SET capacity=475, city='LibraryTest' WHERE id=?", venue);
+		String condition = "Insurance certificates due 30 days before the event.";
+		jdbc.update("""
+				INSERT INTO venue_fit_facts (venue_id,banquet_capacity,capacity_source_url,
+				outside_catering_policy,catering_source_url,catering_conditions,reviewed_on)
+				VALUES (?,230,'https://example.test/seating','ALLOWED','https://example.test/policy',?,CURRENT_DATE)
+				""", venue, condition);
+		String search = "/api/v1/venues/shortlist?city=LibraryTest&outsideCateringRequired=true&layout=";
+		var matches = json.readTree(call("GET", search+"BANQUET&guestCount=200", null, null).body());
+		assertEquals(1, matches.size());
+		assertEquals(true, matches.get(0).get("needsConfirmation").asBoolean());
+		assertEquals(condition, matches.get(0).get("facts").get("cateringConditions").asText());
+		assertEquals(0, json.readTree(call("GET", search+"BANQUET&guestCount=231", null, null).body()).size());
+		matches = json.readTree(call("GET", search+"STANDING&guestCount=200", null, null).body());
+		assertEquals(1, matches.size());
+		assertEquals(true, matches.get(0).get("needsConfirmation").asBoolean());
+		assertEquals(true, matches.get(0).get("facts").get("standingCapacity").isNull());
+		String email = UUID.randomUUID()+"@example.test";
+		String customer = register(email);
+		String other = register(UUID.randomUUID()+"@example.test");
+		assertEquals(422, call("PUT", PATH, customer, draft(venue,231,true,7)).statusCode());
+		assertEquals(200, call("PUT", PATH, customer, draft(venue,200,true,7)).statusCode());
+		assertEquals(404, call("GET", PATH, other, null).statusCode());
+		assertEquals(200, call("GET", PATH, customer, null).statusCode());
+		jdbc.update("UPDATE venue_fit_facts SET catering_conditions=? WHERE venue_id=?", "Updated condition", venue);
+		var reopenedFacts = json.readTree(call("GET", "/api/v1/venues/"+venue+"/fit-facts", null, null).body());
+		assertEquals("Updated condition", reopenedFacts.get("cateringConditions").asText());
+	}
+
 	private String register(String email) throws Exception {
 		return token(call("POST", "/api/v1/auth/register", null, """
 				{"email":"%s","password":"not-a-real-password-123","displayName":"Test Planner","role":"CUSTOMER"}

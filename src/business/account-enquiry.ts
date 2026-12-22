@@ -30,6 +30,7 @@ export type VenueFitFacts = {
   capacitySourceUrl: string | null
   outsideCateringPolicy: 'ALLOWED' | 'NOT_ALLOWED' | null
   cateringSourceUrl: string | null
+  cateringConditions?: string | null
   reviewedOn: string
 }
 
@@ -58,7 +59,10 @@ export function draftFitNotes(
   if (draft.layout === 'STANDING') notes.push(capacityNote('Standing', facts?.standingCapacity))
   if (draft.layout === 'UNSPECIFIED') notes.push('Capacity by layout is unconfirmed.')
   if (draft.outsideCateringRequired) {
-    if (facts?.outsideCateringPolicy === 'ALLOWED') notes.push('The published policy permits outside catering. Check the venue’s conditions.')
+    if (facts?.outsideCateringPolicy === 'ALLOWED') {
+      notes.push('The published policy permits outside catering. Check the venue’s conditions.')
+      if (facts.cateringConditions) notes.push(facts.cateringConditions)
+    }
     else if (facts?.outsideCateringPolicy === 'NOT_ALLOWED') notes.push('The published policy does not allow outside catering. This draft does not meet that requirement.')
     else notes.push('Outside catering is unconfirmed.')
   }
