@@ -212,3 +212,12 @@ sign-in, but never saves automatically or replaces an existing draft.
 
 `GET /api/v1/venues/shortlist?city=Austin&guestCount=30&layout=BANQUET&outsideCateringRequired=true`
 is read-only and returns public catalogue information. Optional parameters are `event=Corporate%20Event`, `space=indoor`, and repeated `amenities=Parking&amenities=Wi-Fi` (canonical listing labels). Only the reviewed structured filters are sent. The API echoes applied event, setting and amenity matches; the client refuses to label results from an older backend as matching filters it ignored. There is no automatic saving, actual availability, confirmed price, external AI cost, or automatic switch to demo results if the API fails. The default public demo stays sample-only.
+
+### Hosted preview preparation
+
+Use the [zero-cost hosted pilot guide](backend/docs/hosted-pilot.md) for the
+restricted Java API profile, HTTPS database connection, storage requirements,
+provider choices and remaining release gates. `VITE_PUBLIC_BASE=/` builds
+the frontend for a root-hosted static site, while the default remains the
+sample GitHub Pages subpath. No actual hosted deployment or billing changes
+are performed by this configuration.

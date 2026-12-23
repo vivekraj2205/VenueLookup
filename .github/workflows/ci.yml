@@ -26,8 +26,17 @@ jobs:
         run: npm test
       - name: Lint
         run: npm run lint
-      - name: Build
-        run: npm run build
+      - name: Build sample demo
+        run: |
+          npm run build
+          grep -q "/VenueLookup/assets/" dist/index.html
+      - name: Build root-hosted preview
+        env:
+          VITE_PUBLIC_BASE: /
+          VITE_ENQUIRY_API_ORIGIN: https://api.example.org
+        run: |
+          npm run build
+          grep -q 'src="/assets/' dist/index.html
 
   backend:
     runs-on: ubuntu-latest
