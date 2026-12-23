@@ -181,6 +181,38 @@ class EnquiryDraftIT {
 		assertEquals("Updated condition", reopenedFacts.get("cateringConditions").asText());
 	}
 
+	@Test
+	void shortlistCombinesAllStructuredListingFiltersAndReportsOnlyAppliedMatches() throws Exception {
+		UUID match = seedVenue("APPROVED");
+		UUID missingAmenity = seedVenue("APPROVED");
+		UUID wrongEvent = seedVenue("APPROVED");
+		UUID wrongSpace = seedVenue("APPROVED");
+		UUID pending = seedVenue("PENDING");
+		for (UUID id : new UUID[]{match, missingAmenity, wrongEvent, wrongSpace, pending}) {
+			jdbc.update("UPDATE venues SET city = 'Hyderabad' WHERE id = ?", id);
+			jdbc.update("INSERT INTO venue_event_types (venue_id,event_type) VALUES (?,?)",
+					id, id.equals(wrongEvent) ? "Wedding" : "Corporate Event");
+			jdbc.update("INSERT INTO venue_amenities (id,venue_id,amenity_name) VALUES (?,?,'Parking')", UUID.randomUUID(), id);
+			if (!id.equals(missingAmenity)) {
+				jdbc.update("INSERT INTO venue_amenities (id,venue_id,amenity_name) VALUES (?,?,'Wi-Fi')", UUID.randomUUID(), id);
+			}
+		}
+		jdbc.update("UPDATE venues SET indoor=false WHERE id=?", wrongSpace);
+		String query = "/api/v1/venues/shortlist?city=Hyderabad&guestCount=60&event=Corporate%20Event&space=indoor&amenities=Parking&amenities=Wi-Fi";
+		var response = call("GET", query, null, null);
+		assertEquals(200, response.statusCode(), response.body());
+		var rows = json.readTree(response.body());
+		assertEquals(1, rows.size(), response.body());
+		assertEquals(match.toString(), rows.get(0).get("venueId").asText());
+		assertEquals("Corporate Event", rows.get(0).get("matchedEvent").asText());
+		assertEquals("indoor", rows.get(0).get("matchedSpace").asText());
+		assertEquals(2, rows.get(0).get("matchedAmenities").size());
+		assertEquals(400, call("GET", query.replace("Wi-Fi","unknown"), null, null).statusCode());
+		assertEquals(400, call("GET", query.replace("Corporate%20Event","not-valid"), null, null).statusCode());
+		assertEquals(400, call("GET", query + "&amenities=" + "Parking&amenities=".repeat(10) + "Parking", null, null).statusCode());
+		assertEquals(0, json.readTree(call("GET", query.replace("Hyderabad", "Hyderabad%27%20OR%20%271%27%3D%271"), null, null).body()).size());
+	}
+
 	private String register(String email) throws Exception {
 		return token(call("POST", "/api/v1/auth/register", null, """
 				{"email":"%s","password":"not-a-real-password-123","displayName":"Test Planner","role":"CUSTOMER"}

@@ -270,3 +270,62 @@ test('conditional catering is shown as text without turning it into a hard rejec
   assert.match(draftFitNotes({ ...draft, layout: 'STANDING' }, facts)[0], /unconfirmed/)
   assert.ok(!draftFitNotes({ ...draft, outsideCateringRequired: false }, facts).includes(condition))
 })
+
+test('catalogue text extraction is independent of the sample city list and does not imply verified price', async () => {
+  const { parseCatalogueBrief } = await import('../src/business/catalogue-brief.ts')
+  const parsed = parseCatalogueBrief('Corporate conference in Hyderabad for 120 guests with banquet tables, outside catering, indoor space, Wi-Fi and parking, under ₹50,000.')
+  assert.deepEqual(parsed.fields, {
+    city: 'Hyderabad', guests: '120', layout: 'BANQUET', outsideCateringRequired: true,
+    event: 'Corporate Event', space: 'indoor', amenities: ['Parking', 'Wi-Fi'],
+  })
+  assert.ok(parsed.notes.some(note => note.includes('Budget is not filtered')))
+  assert.deepEqual(parseCatalogueBrief("Wedding in O'Fallon for 1,200 guests").fields.city, "O'Fallon")
+  assert.equal(parseCatalogueBrief('Dinner for 100 guests').fields.city, '')
+  assert.equal(parseCatalogueBrief('Reception in Austin for 12.5 guests').fields.guests, '')
+  assert.equal(parseCatalogueBrief('Reception in Austin for 80–100 guests').fields.guests, '')
+  assert.equal(parseCatalogueBrief('Reception in Austin for 10001 guests').fields.guests, '')
+  assert.equal(parseCatalogueBrief('x'.repeat(601)).fields.guests, '')
+})
+
+test('catalogue extraction does not silently convert exclusions and conflicting options into required filters', async () => {
+  const { parseCatalogueBrief } = await import('../src/business/catalogue-brief.ts')
+  const parsed = parseCatalogueBrief('Party in Dallas or Austin for 80 guests, no pool, outside catering optional, indoor or outdoor.')
+  assert.equal(parsed.fields.city, '')
+  assert.equal(parsed.fields.guests, '80')
+  assert.equal(parsed.fields.space, '')
+  assert.equal(parsed.fields.outsideCateringRequired, false)
+  assert.deepEqual(parsed.fields.amenities, [])
+  assert.ok(parsed.notes.some(note => note.includes('Exclusions')))
+  const outdoor = parseCatalogueBrief('Birthday in Dallas for 80 guests with indoor room and outdoor space.')
+  assert.equal(outdoor.fields.space, 'indoor')
+  assert.deepEqual(outdoor.fields.amenities, ['Outdoor space'])
+  assert.equal(parseCatalogueBrief('Workshop in Dallas for 30 guests with classroom seating').fields.layout, 'UNSPECIFIED')
+})
+
+test('catalogue structured filters are canonical, encoded and verified against matched API fields', async () => {
+  const { catalogueListingNotes } = await import('../src/business/account-enquiry.ts')
+  const brief = { city: 'Hyderabad', guestCount: 120, layout: 'BANQUET' as const,
+    outsideCateringRequired: true, event: 'Corporate Event', space: 'indoor' as const, amenities: ['Parking', 'Wi-Fi'] }
+  const params = catalogueSearchParams(brief)
+  assert.equal(params.get('event'), 'Corporate Event')
+  assert.equal(params.get('space'), 'indoor')
+  assert.deepEqual(params.getAll('amenities'), ['Parking', 'Wi-Fi'])
+  assert.throws(() => catalogueSearchParams({ ...brief, amenities: ['unknown'] }), AccountApiError)
+  assert.throws(() => catalogueSearchParams({ ...brief, event: 'unknown' }), AccountApiError)
+  const row = { venueId: 'abb17f32-8d19-4d15-9a90-2376b5f62cf0', name: 'Example', city: 'Hyderabad', state: 'TG',
+    generalCapacity: 150, facts: null, needsConfirmation: true, matchedEvent: brief.event, matchedSpace: brief.space,
+    matchedAmenities: brief.amenities }
+  const api = createAccountEnquiryApi('https://venue.example', async (url, init) => {
+    const query = new URL(String(url)).searchParams
+    assert.deepEqual(query.getAll('amenities'), ['Parking', 'Wi-Fi'])
+    assert.equal(query.has('description'), false)
+    assert.equal(query.has('q'), false)
+    assert.equal(init?.credentials, 'omit')
+    return Response.json([row])
+  })
+  assert.deepEqual(await api.shortlist(brief), [row])
+  assert.ok(catalogueListingNotes(row).some(note => note.includes('Parking, Wi-Fi')))
+  assert.ok(catalogueListingNotes(row).some(note => note.includes('not independently verified')))
+  const staleApi = createAccountEnquiryApi('https://venue.example', async () => Response.json([{ ...row, matchedAmenities: null }]))
+  await assert.rejects(staleApi.shortlist(brief), AccountApiError)
+})

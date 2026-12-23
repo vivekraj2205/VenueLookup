@@ -1,3 +1,5 @@
+import { catalogueAmenities, catalogueEvents } from './catalogue-brief.ts'
+
 export type EnquiryLayout = 'UNSPECIFIED' | 'STANDING' | 'BANQUET'
 export type AccountDraftInput = {
   venueId: string
@@ -80,21 +82,39 @@ export function httpsSource(value?: string | null): string | null {
   }
 }
 
-export type CatalogueBrief = { city: string } & Pick<AccountDraftInput, 'guestCount' | 'layout' | 'outsideCateringRequired'>
+export type CatalogueBrief = { city: string; event?: string; space?: '' | 'indoor' | 'outdoor'; amenities?: string[] } & Pick<AccountDraftInput, 'guestCount' | 'layout' | 'outsideCateringRequired'>
 export type CatalogueMatch = {
   venueId: string; name: string; city: string; state: string; generalCapacity: number
   facts: VenueFitFacts | null; needsConfirmation: boolean
+  matchedEvent?: string | null; matchedSpace?: string | null; matchedAmenities?: string[]
 }
 
 export function catalogueSearchParams(brief: CatalogueBrief): URLSearchParams {
   const city = brief.city.trim()
   if (!city || city.length > 100 || !Number.isSafeInteger(brief.guestCount) ||
       brief.guestCount < 1 || brief.guestCount > 10000 ||
-      !['UNSPECIFIED', 'BANQUET', 'STANDING'].includes(brief.layout)) throw new AccountApiError(400)
-  return new URLSearchParams({
+      !['UNSPECIFIED', 'BANQUET', 'STANDING'].includes(brief.layout) ||
+      (brief.event && !catalogueEvents.some(event => event === brief.event)) ||
+      (brief.space && !['indoor', 'outdoor'].includes(brief.space)) ||
+      (brief.amenities && (brief.amenities.length > 11 || brief.amenities.some(item => !catalogueAmenities.some(amenity => amenity === item))))) throw new AccountApiError(400)
+  const params = new URLSearchParams({
     city, guestCount: String(brief.guestCount), layout: brief.layout,
     outsideCateringRequired: String(brief.outsideCateringRequired),
   })
+  if (brief.event) params.set('event', brief.event)
+  if (brief.space) params.set('space', brief.space)
+  for (const item of new Set(brief.amenities ?? [])) params.append('amenities', item)
+  return params
+}
+
+export function catalogueListingNotes(row: CatalogueMatch): string[] {
+  return [
+    `Catalogue city: ${row.city}. Listed general maximum: ${row.generalCapacity} (not layout-specific).`,
+    ...(row.matchedEvent ? [`Listed for: ${row.matchedEvent}.`] : []),
+    ...(row.matchedSpace ? [`Listed setting: ${row.matchedSpace}.`] : []),
+    ...(row.matchedAmenities?.length ? [`Listed amenities: ${row.matchedAmenities.join(', ')}.`] : []),
+    'Listing attributes are not independently verified. Total price and availability must be confirmed with the venue.',
+  ]
 }
 
 export class AccountApiError extends Error {
@@ -124,7 +144,14 @@ export function createAccountEnquiryApi(origin: string, request = globalThis.fet
     async shortlist(brief: CatalogueBrief): Promise<CatalogueMatch[]> {
       const response = await call(`/venues/shortlist?${catalogueSearchParams(brief)}`)
       requireOk(response)
-      return (await response.json() as CatalogueMatch[]).filter(row => isUuid(row.venueId))
+      const rows = (await response.json() as CatalogueMatch[]).filter(row => isUuid(row.venueId))
+      // An older backend may silently ignore newly added criteria; never describe such a row as a match.
+      if (rows.some(row => (brief.event && row.matchedEvent !== brief.event) ||
+        (brief.space && row.matchedSpace !== brief.space) ||
+        (brief.amenities?.length && (!Array.isArray(row.matchedAmenities) || !brief.amenities.every(item => row.matchedAmenities!.includes(item)))))) {
+        throw new AccountApiError(502)
+      }
+      return rows
     },
     async login(email: string, password: string): Promise<string> {
       const response = await call('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) })

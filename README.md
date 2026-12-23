@@ -2,7 +2,7 @@
 
 A responsive event-venue discovery prototype built with React, TypeScript, and Vite, with a separate Java/Spring Boot backend foundation.
 
-> **Prototype scope:** The default frontend is a browser-only demo using sample data, local business rules and `localStorage`. An explicitly configured private preview calls the backend for venue shortlist and account enquiry drafts. Demo role selection is not authentication or authorization. The backend provides identity/access, a venue catalog API, and booking-request lifecycle APIs. Payment processing and AI integration are not implemented.
+> **Prototype scope:** The default frontend is a browser-only demo using sample data, local business rules and `localStorage`. An explicitly configured private preview calls the backend for venue shortlist and account enquiry drafts. Demo role selection is not authentication or authorization. The backend provides identity/access, a venue catalog API, and booking-request lifecycle APIs. Payment processing and external AI-model integration are not implemented. The optional backend catalogue preview supports reviewable local text extraction and structured filtering.
 
 ## Run locally
 
@@ -204,12 +204,11 @@ does not create or publish listings, add prices, reserve space, or send enquirie
 
 ### Sourced catalogue search
 
-In the opted-in account preview, search the backend catalogue by city, guest
-count (1–10,000), layout and outside catering before signing in. The backend
+In the opted-in account preview, describe an event (up to 600 characters) and explicitly extract and review the resulting fields, or enter them manually. Extraction is deterministic and local: the free text never leaves the browser, no model is required and no search is sent automatically. Search actual approved backend records by city, guest count (1–10,000), layout, outside catering, optional event type, indoor/outdoor setting and all selected amenities before signing in. Ambiguous or unsupported details must be reviewed; budget is **not** filtered against unverified price estimates. Listing fields are distinguished from sourced fit facts. The backend
 returns up to five approved venues, excludes known mismatches, and ranks
 candidates with unresolved or conditional requirements after sourced matches. Availability is
 never assumed. Selecting a candidate can prefill a new account form after
 sign-in, but never saves automatically or replaces an existing draft.
 
 `GET /api/v1/venues/shortlist?city=Austin&guestCount=30&layout=BANQUET&outsideCateringRequired=true`
-is read-only and returns public catalogue information. The normal demo is unchanged.
+is read-only and returns public catalogue information. Optional parameters are `event=Corporate%20Event`, `space=indoor`, and repeated `amenities=Parking&amenities=Wi-Fi` (canonical listing labels). Only the reviewed structured filters are sent. The API echoes applied event, setting and amenity matches; the client refuses to label results from an older backend as matching filters it ignored. There is no automatic saving, actual availability, confirmed price, external AI cost, or automatic switch to demo results if the API fails. The default public demo stays sample-only.

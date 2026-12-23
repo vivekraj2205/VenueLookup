@@ -3,9 +3,10 @@ import { useEffect, useState, type FormEvent } from 'react'
 import {
   accountApiOrigin, AccountApiError, createAccountEnquiryApi, draftFitNotes, httpsSource, knownFitConflict,
   type AccountDraft, type AccountVenue, type EnquiryLayout, type VenueFitFacts,
-  type CatalogueBrief, type CatalogueMatch,
+  type CatalogueBrief, type CatalogueMatch, catalogueListingNotes,
 } from './business/account-enquiry'
 import { formatLocalDate, getLocalDateString } from './business/local-date'
+import { CATALOGUE_BRIEF_LIMIT, catalogueAmenities, catalogueEvents, emptyCatalogueBrief, parseCatalogueBrief, type CatalogueBriefFields } from './business/catalogue-brief'
 
 const origin = accountApiOrigin(import.meta.env.VITE_ENQUIRY_API_ORIGIN)
 const api = origin ? createAccountEnquiryApi(origin) : null
@@ -70,8 +71,8 @@ export function AccountEnquiryPanel() {
       <h2 id="account-enquiry-title">Private account enquiry</h2>
       <p>Save one private draft to your account and reopen it after signing in on another device. This is separate from the browser demo. No venue is notified.</p>
     </div>
-    <CatalogueShortlist onChoose={!session && !busy ? (brief, venueId) => setSuggestion({ ...brief, venueId }) : undefined} />
-    {suggestion && !session && <p role="status">Selection ready. Sign in to review a private draft. Nothing has been saved.</p>}
+    <CatalogueShortlist onChoose={!session && !busy ? (brief, venueId) => setSuggestion({ ...brief, venueId }) : undefined} onReset={() => setSuggestion(undefined)} />
+    {suggestion && !session && <p role="status">Selection ready. Sign in to review a private draft. The draft carries the venue, guest count, layout and catering requirement only; other search preferences need separate confirmation. Nothing has been saved.</p>}
     {session
       ? <SignedInDraft session={session} signOut={(expired) => {
         if (expired) setError('Your session expired. Sign in again to see whether your draft was saved.')
@@ -221,19 +222,35 @@ function FitSources({ facts }: { facts: VenueFitFacts | null }) {
   </p>
 }
 
-function CatalogueShortlist({ onChoose }: { onChoose?: (brief: CatalogueBrief, venueId: string) => void }) {
+function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: CatalogueBrief, venueId: string) => void; onReset: () => void }) {
   const [result, setResult] = useState<{ brief: CatalogueBrief; rows: CatalogueMatch[] } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [description, setDescription] = useState('')
+  const [fields, setFields] = useState(emptyCatalogueBrief)
+  const [notes, setNotes] = useState<string[]>([])
+  function updateFields(change: Partial<CatalogueBriefFields>) {
+    onReset()
+    setFields(previous => ({ ...previous, ...change }))
+    setResult(null)
+    setError('')
+  }
+  function parseDescription() {
+    onReset()
+    const parsed = parseCatalogueBrief(description)
+    setFields(parsed.fields)
+    setNotes(parsed.notes)
+    setResult(null)
+    setError('')
+  }
   async function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy) return
-    const fields = new FormData(event.currentTarget)
-    const brief = {
-      city: String(fields.get('shortlistCity') ?? ''),
-      guestCount: Number(fields.get('shortlistGuests')),
-      layout: String(fields.get('shortlistLayout')) as EnquiryLayout,
-      outsideCateringRequired: fields.get('shortlistCatering') === 'on',
+    onReset()
+    const brief: CatalogueBrief = {
+      city: fields.city, guestCount: Number(fields.guests), layout: fields.layout,
+      outsideCateringRequired: fields.outsideCateringRequired,
+      event: fields.event, space: fields.space, amenities: fields.amenities,
     }
     setBusy(true)
     setError('')
@@ -242,33 +259,52 @@ function CatalogueShortlist({ onChoose }: { onChoose?: (brief: CatalogueBrief, v
       const rows = await api!.shortlist(brief)
       setResult({ brief, rows })
     } catch (error) {
-      setError(errorMessage(error, 'Could not load the shortlist. Try again.'))
+      setError(errorMessage(error, 'Could not load the shortlist. Try again; no sample results were substituted.'))
     } finally {
       setBusy(false)
     }
   }
   return <div className="catalogue-shortlist">
     <h3>Search the preview catalogue</h3>
-    <p>No sign-in required. Known mismatches are excluded; missing details and availability are not confirmed.</p>
+    <p>No sign-in required. Search actual approved backend records, not sample IDs. Known conflicts are excluded; missing details and availability stay unconfirmed.</p>
+    <label className="catalogue-description">Describe your event (optional)
+      <textarea rows={3} maxLength={CATALOGUE_BRIEF_LIMIT} value={description} disabled={busy}
+        onChange={event => { onReset(); setDescription(event.target.value); setNotes([]); setResult(null) }}
+        placeholder="Corporate event in Austin for 80 guests with banquet tables, outside catering and Wi-Fi" />
+    </label>
+    <button className="button-outline" type="button" onClick={parseDescription} disabled={busy || !description.trim()}>Extract search filters</button>
+    <p>Extraction uses local keyword rules; no AI service receives the description. Avoid personal information. Review or enter the filters below before searching.</p>
+    {notes.length > 0 && <ul aria-label="Details to review">{notes.map(note => <li key={note}>{note}</li>)}</ul>}
     <form onSubmit={search}>
-      <div className="preferences-grid">
-        <label>Catalogue city<input name="shortlistCity" maxLength={100} required /></label>
-        <label>Shortlist guest count<input name="shortlistGuests" type="number" min={1} max={10000} required /></label>
-        <label>Shortlist layout<select name="shortlistLayout" defaultValue="UNSPECIFIED">
-          <option value="UNSPECIFIED">Not specified</option><option value="STANDING">Standing</option><option value="BANQUET">Banquet tables</option>
-        </select></label>
-      </div>
-      <div className="planner-amenities"><label><input type="checkbox" name="shortlistCatering" /> Search for outside catering</label></div>
-      <button className="button-primary" disabled={busy} type="submit">{busy ? 'Searching…' : 'Search catalogue'}</button>
+      <fieldset className="catalogue-filter-fields" disabled={busy}>
+        <legend>Review search filters</legend>
+        <div className="preferences-grid">
+          <label>Catalogue city<input name="shortlistCity" maxLength={100} required value={fields.city} onChange={event => updateFields({ city: event.target.value })} /></label>
+          <label>Shortlist guest count<input name="shortlistGuests" type="number" min={1} max={10000} required value={fields.guests} onChange={event => updateFields({ guests: event.target.value })} /></label>
+          <label>Shortlist layout<select name="shortlistLayout" value={fields.layout} onChange={event => updateFields({ layout: event.target.value as EnquiryLayout })}>
+            <option value="UNSPECIFIED">Not specified</option><option value="STANDING">Standing</option><option value="BANQUET">Banquet tables</option>
+          </select></label>
+          <label>Event type<select name="shortlistEvent" value={fields.event} onChange={event => updateFields({ event: event.target.value })}>
+            <option value="">Any event</option>{catalogueEvents.map(event => <option key={event}>{event}</option>)}
+          </select></label>
+          <label>Setting<select name="shortlistSpace" value={fields.space} onChange={event => updateFields({ space: event.target.value as CatalogueBriefFields['space'] })}>
+            <option value="">Any setting</option><option value="indoor">Indoor</option><option value="outdoor">Outdoor</option>
+          </select></label>
+        </div>
+        <div className="planner-amenities"><label><input type="checkbox" name="shortlistCatering" checked={fields.outsideCateringRequired} onChange={event => updateFields({ outsideCateringRequired: event.target.checked })} /> Search for outside catering</label></div>
+        <div className="planner-amenities" role="group" aria-label="Required listed amenities">{catalogueAmenities.map(item => <label key={item}><input type="checkbox" checked={fields.amenities.includes(item)} onChange={event => updateFields({ amenities: event.target.checked ? [...fields.amenities, item] : fields.amenities.filter(value => value !== item) })} /> {item}</label>)}</div>
+        <p>Only these fields are searched. Budget, exact dates, price, availability and any other features must be confirmed separately.</p>
+        <button className="button-primary" disabled={busy} type="submit">{busy ? 'Searching…' : 'Search catalogue'}</button>
+      </fieldset>
     </form>
     {error && <p role="alert">{error}</p>}
     {result && <div aria-live="polite">
-      <p>{result.rows.length ? `Showing ${result.rows.length} candidate venues for ${result.brief.city.trim()}.` : 'No approved venue matches these requirements.'}</p>
+      <p>{result.rows.length ? `Showing ${result.rows.length} candidate venues for ${result.brief.city.trim()}. Published fit details rank ahead of unresolved or conditional ones.` : 'No approved venue matches the selected search filters.'}</p>
       {result.rows.map(row => <article key={row.venueId} className="catalogue-result">
         <h4>{row.name}</h4>
         <p>{row.city}, {row.state} · General capacity {row.generalCapacity}</p>
         <p><b>{row.needsConfirmation ? 'Requested details need confirmation' : 'No known mismatch for these requirements'}</b></p>
-        <ul>{draftFitNotes(result.brief, row.facts).map(note => <li key={note}>{note}</li>)}</ul>
+        <ul>{[...catalogueListingNotes(row), ...draftFitNotes(result.brief, row.facts)].map(note => <li key={note}>{note}</li>)}</ul>
         <FitSources facts={row.facts} />
         {onChoose && <button className="button-outline" type="button" onClick={() => onChoose(result.brief, row.venueId)}>Use {row.name} for a draft</button>}
       </article>)}
