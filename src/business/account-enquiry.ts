@@ -262,6 +262,12 @@ export function createAccountEnquiryApi(origin: string, request = globalThis.fet
       if (!isUuid(reference)) throw new AccountApiError(400)
       requireOk(await call('/enquiry-review/' + reference + '/owner-sharing', { method: 'DELETE' }, token))
     },
+    async deleteAccount(token: string, password: string, consent: boolean): Promise<void> {
+      if (!consent || !password.trim() || password.length > 256) throw new AccountApiError(400)
+      requireOk(await call('/auth/me/delete', {
+        method: 'POST', body: JSON.stringify({password, confirmPermanentDeletion: true}),
+      }, token))
+    },
     async remove(token: string): Promise<void> {
       requireOk(await call('/enquiry-draft', { method: 'DELETE' }, token))
     },

@@ -392,3 +392,16 @@ test('owner sharing binds explicit consent to the independently verified recipie
   const absent = createAccountEnquiryApi('https://api.example.org',async()=>new Response(null,{status:404}))
   assert.equal(await absent.ownerRecipient('token',reference),null)
 })
+
+test('customer deletion requires reauthentication and explicit permanent consent', async () => {
+  const calls: {url:string;body:string;method?:string;auth:string|null}[] = []
+  const api = createAccountEnquiryApi('https://api.example.org', async (url,init) => {
+    calls.push({url:String(url),body:String(init?.body),method:init?.method,auth:new Headers(init?.headers).get('Authorization')})
+    return new Response(null,{status:204})
+  })
+  await assert.rejects(api.deleteAccount('token','test-password',false),AccountApiError)
+  await assert.rejects(api.deleteAccount('token','',true),AccountApiError)
+  assert.equal(calls.length,0)
+  await api.deleteAccount('token','test-password',true)
+  assert.deepEqual(calls,[{url:'https://api.example.org/api/v1/auth/me/delete',body:JSON.stringify({password:'test-password',confirmPermanentDeletion:true}),method:'POST',auth:'Bearer token'}])
+})

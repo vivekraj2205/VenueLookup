@@ -76,8 +76,9 @@ export function AccountEnquiryPanel() {
     <CatalogueShortlist onChoose={!session && !busy ? (brief, venueId) => setSuggestion({ ...brief, venueId }) : undefined} onReset={() => setSuggestion(undefined)} />
     {suggestion && !session && <p role="status">Selection ready. Sign in to review a private draft. The draft carries the venue, guest count, layout and catering requirement only; other search preferences need separate confirmation. Nothing has been saved.</p>}
     {session
-      ? <SignedInDraft session={session} signOut={(expired) => {
-        if (expired) setError('Your session expired. Sign in again to see whether your draft was saved.')
+      ? <SignedInDraft session={session} signOut={(expired, deleted) => {
+        if (deleted) setError("Your account and enquiry data were deleted.")
+        else if (expired) setError('Your session expired. Sign in again to see whether your draft was saved.')
         setSession(null)
       }} />
       : <form onSubmit={signIn}>
@@ -91,7 +92,7 @@ export function AccountEnquiryPanel() {
   </section>
 }
 
-function SignedInDraft({ session, signOut }: { session: Session; signOut: (expired?: boolean) => void }) {
+function SignedInDraft({ session, signOut }: { session: Session; signOut: (expired?: boolean, deleted?: boolean) => void }) {
   const [draft, setDraft] = useState(session.draft)
   const [review, setReview] = useState(session.review)
   const [reviewConsent, setReviewConsent] = useState(false)
@@ -105,6 +106,8 @@ function SignedInDraft({ session, signOut }: { session: Session; signOut: (expir
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleteAccountOpen, setDeleteAccountOpen] = useState(false)
+  const [deleteConsent, setDeleteConsent] = useState(false)
   const selected = venues.find(venue => venue.id === draft?.venueId)
   const client = api!
   const [venueChoice, setVenueChoice] = useState(draft?.venueId ?? session.suggestion?.venueId ?? '')
@@ -164,6 +167,33 @@ function SignedInDraft({ session, signOut }: { session: Session; signOut: (expir
 
   return <>
     <button type="button" className="button-outline" onClick={() => signOut()} disabled={busy}>Sign out of account</button>
+    <section aria-label="Account privacy">
+      <p>Private drafts and active reviews expire after 90 days (draft inactivity or review creation), or 30 days after the event. Withdrawn retry records expire after 7 days. Cleanup runs hourly in the hosted pilot.</p>
+      {!deleteAccountOpen ? <button type="button" className="button-outline" disabled={busy} onClick={() => setDeleteAccountOpen(true)}>Delete my account permanently</button>
+        : <form onSubmit={event => {
+          event.preventDefault()
+          if (!deleteConsent || busy) return
+          const form = event.currentTarget
+          const password = String(new FormData(form).get('deletionPassword') ?? '')
+          form.reset(); setDeleteConsent(false); setError(''); setBusy(true)
+          void client.deleteAccount(session.token, password, deleteConsent).then(
+            () => signOut(false, true),
+            e => setError(e instanceof AccountApiError && e.status === 409
+              ? 'Deletion blocked by existing records. No account data was removed.'
+              : e instanceof AccountApiError && e.status === 401
+              ? 'Password or session invalid. Check your credentials.'
+              : e instanceof AccountApiError && e.status === 429
+              ? 'Too many attempts. Wait before trying again.'
+              : 'Deletion could not be confirmed. Sign in again to check before retrying.'),
+          ).finally(() => setBusy(false))
+        }}>
+          <p>This permanently erases your customer account, private drafts, reviews and owner access. It cannot erase information already viewed or retained in backups until their expiry. This does not delete any separate browser-demo data.</p>
+          <label>Current account password<input type="password" name="deletionPassword" autoComplete="current-password" maxLength={256} required disabled={busy} /></label>
+          <label><input type="checkbox" checked={deleteConsent} disabled={busy} onChange={e => setDeleteConsent(e.target.checked)} /> I understand that this action is permanent.</label>
+          <button type="submit" className="button-outline" disabled={busy || !deleteConsent}>Confirm permanent account deletion</button>
+          <button type="button" className="button-outline" disabled={busy} onClick={() => {setDeleteAccountOpen(false);setDeleteConsent(false)}}>Keep my account</button>
+        </form>}
+    </section>
     {review && <section aria-label="Internal enquiry review">
       <p role="status"><b>{reviewStatusText(review.status)} · {review.reference}</b></p>
       {review.reviewedAt && <p>Internal review recorded {new Date(review.reviewedAt).toLocaleString()}.</p>}

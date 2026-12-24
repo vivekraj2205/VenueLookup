@@ -286,3 +286,29 @@ catering requirement. No account identifier, contact, private draft, notificatio
 price quote or booking is exposed. Revocation prevents subsequent API reads;
 it cannot erase information already read. Owner/admin endpoints are API-only
 at this stage; consent and revocation are available in the opt-in customer UI.
+
+### Customer privacy lifecycle
+
+The hosted `pilot` profile disables all legacy reservation/booking APIs,
+including public availability and owner/admin booking routes. These prototype
+routes remain available in non-pilot development environments for regression
+testing. Search, private enquiries and consented owner review are separate.
+Customer account closure uses authenticated `POST /api/v1/auth/me/delete` with
+`{"password":"<current password>","confirmPermanentDeletion":true}`. It erases
+the caller's account, drafts, review snapshots, tombstones and owner grants
+in one database transaction. Existing legacy booking/audit references block
+closure with a conflict rather than silently deleting reservation records.
+Owners and admins cannot use this customer endpoint. Unexpired JWTs are
+checked against the current account ID and role on each authenticated request.
+An account that was deleted cannot be reused by an old JWT.
+
+V12 tracks saved-draft inactivity. The pilot runs bounded cleanup every hour,
+starting one hour after startup: drafts idle for over 90 days or events over
+30 days past; active reviews created over 90 days ago or events over 30 days
+past; withdrawn retry tombstones older than 7 days. Each sweep deletes up to
+500 drafts and 500 reviews, skipping locked rows; owner grants cascade.
+These are pilot retention defaults, not a promise of legal compliance.
+Operator review of retention, backlog monitoring, backups and restoration
+procedures is required before real data is onboarded. Backups retain old
+contents until separately expired; data already viewed by recipients cannot
+be recalled. No customer accounts are automatically removed by housekeeping.

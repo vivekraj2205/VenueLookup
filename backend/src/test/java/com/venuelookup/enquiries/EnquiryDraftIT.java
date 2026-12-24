@@ -446,6 +446,100 @@ class EnquiryDraftIT {
         assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM enquiry_owner_shares WHERE review_reference=?",Integer.class,UUID.fromString(ref)));
     }
 
+    @Autowired com.venuelookup.enquiries.service.EnquiryRetentionService retention;
+
+    @Test
+    void accountDeletionRequiresPasswordAndExactConsentAndErasesOnlyCaller() throws Exception {
+        String email=UUID.randomUUID()+"@example.test", otherEmail=UUID.randomUUID()+"@example.test";
+        String customer=register(email), other=register(otherEmail);
+        UUID venue=seedVenue("APPROVED");
+        String path="/api/v1/auth/me/delete";
+        String confirm="{\"password\":\"not-a-real-password-123\",\"confirmPermanentDeletion\":true}";
+        assertEquals(401,call("POST",path,null,confirm).statusCode());
+        assertEquals(400,call("POST",path,customer,confirm.replace("true","false")).statusCode());
+        assertEquals(401,call("POST",path,customer,confirm.replace("not-a-real-password-123","wrong-password")).statusCode());
+        var saved=call("PUT",PATH,customer,draft(venue,60,true,7));
+        assertEquals(200,saved.statusCode(),saved.body());
+        assertEquals(200,call("PUT",PATH,other,draft(venue,60,true,7)).statusCode());
+        UUID customerId=jdbc.queryForObject("SELECT id FROM users WHERE email=?",UUID.class,email);
+        UUID otherId=jdbc.queryForObject("SELECT id FROM users WHERE email=?",UUID.class,otherEmail);
+        var data=json.readTree(saved.body());
+        String ref=createReview(customer,data,venue);
+        UUID verification=seedShare(venue,UUID.fromString(ref));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM enquiry_owner_shares WHERE verification_id=?",Integer.class,verification));
+        // Existing legacy reservations cannot silently disappear during account deletion.
+        UUID booking=UUID.randomUUID();
+        jdbc.update("""
+            INSERT INTO booking_requests(id,venue_id,customer_user_id,event_type,booking_date,start_time,end_time,guest_count,estimated_total,reference)
+            VALUES (?,?,?,'Birthday',CURRENT_DATE+7,'10:00','12:00',20,100,?)
+            """,booking,venue,customerId,"VL-"+booking.toString().substring(0,8));
+        assertEquals(409,call("POST",path,customer,confirm).statusCode());
+        assertEquals(200,call("GET",PATH,customer,null).statusCode());
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM enquiry_owner_shares WHERE verification_id=?",Integer.class,verification));
+        jdbc.update("DELETE FROM booking_requests WHERE id=?",booking);
+        assertEquals(204,call("POST",path,customer,confirm).statusCode());
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM users WHERE id=?",Integer.class,customerId));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM enquiry_drafts WHERE customer_id=?",Integer.class,customerId));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM enquiry_review_requests WHERE customer_id=?",Integer.class,customerId));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM enquiry_owner_shares WHERE verification_id=?",Integer.class,verification));
+        assertEquals(401,call("GET",PATH,customer,null).statusCode());
+        assertEquals(401,call("GET","/api/v1/auth/me",customer,null).statusCode());
+        assertEquals(401,call("POST","/api/v1/auth/login",null,"{\"email\":\""+email+"\",\"password\":\"not-a-real-password-123\"}").statusCode());
+        assertEquals(200,call("GET",PATH,other,null).statusCode());
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM users WHERE id=?",Integer.class,otherId));
+        jdbc.update("UPDATE users SET role='OWNER' WHERE id=?",otherId);
+        assertEquals(401,call("GET",PATH,other,null).statusCode());
+    }
+
+    @Test
+    void retentionRemovesExpiredDraftsReviewsAndGrantsButKeepsRecentAndRetryTombstones() throws Exception {
+        UUID venue=seedVenue("APPROVED");
+        String expired=register(UUID.randomUUID()+"@example.test"), fresh=register(UUID.randomUUID()+"@example.test");
+        String tomb=register(UUID.randomUUID()+"@example.test"), oldTomb=register(UUID.randomUUID()+"@example.test");
+        var expiredDraft=json.readTree(call("PUT",PATH,expired,draft(venue,60,true,7)).body());
+        var freshDraft=json.readTree(call("PUT",PATH,fresh,draft(venue,60,true,7)).body());
+        var tombDraft=json.readTree(call("PUT",PATH,tomb,draft(venue,60,true,7)).body());
+        var oldTombDraft=json.readTree(call("PUT",PATH,oldTomb,draft(venue,60,true,7)).body());
+        UUID expiredRef=UUID.fromString(createReview(expired,expiredDraft,venue));
+        UUID freshRef=UUID.fromString(createReview(fresh,freshDraft,venue));
+        UUID tombRef=UUID.fromString(createReview(tomb,tombDraft,venue));
+        UUID oldTombRef=UUID.fromString(createReview(oldTomb,oldTombDraft,venue));
+        UUID verification=seedShare(venue,expiredRef);
+        jdbc.update("UPDATE enquiry_drafts SET updated_at=now()-interval '91 days' WHERE reference=?",UUID.fromString(expiredDraft.get("reference").asText()));
+        jdbc.update("UPDATE enquiry_review_requests SET created_at=now()-interval '91 days' WHERE reference=?",expiredRef);
+        assertEquals(204,call("DELETE","/api/v1/enquiry-review/"+tombRef,tomb,null).statusCode());
+        assertEquals(204,call("DELETE","/api/v1/enquiry-review/"+oldTombRef,oldTomb,null).statusCode());
+        jdbc.update("UPDATE enquiry_review_requests SET withdrawn_at=now()-interval '8 days' WHERE reference=?",oldTombRef);
+        retention.purge();
+        retention.purge(); // idempotent repeat
+        assertEquals(404,call("GET",PATH,expired,null).statusCode());
+        assertEquals(404,call("GET","/api/v1/enquiry-review",expired,null).statusCode());
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM enquiry_owner_shares WHERE verification_id=?",Integer.class,verification));
+        assertEquals(200,call("GET",PATH,fresh,null).statusCode());
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM enquiry_review_requests WHERE reference=?",Integer.class,freshRef));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM enquiry_review_requests WHERE reference=?",Integer.class,tombRef));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM enquiry_review_requests WHERE reference=?",Integer.class,oldTombRef));
+        assertEquals(200,call("GET","/api/v1/auth/me",expired,null).statusCode());
+    }
+
+    private String createReview(String token,tools.jackson.databind.JsonNode draft,UUID venue) throws Exception {
+        var queued=call("POST","/api/v1/enquiry-review",token,"""
+                {"requestKey":"%s","draftReference":"%s","venueId":"%s","eventDate":"%s",
+                 "guestCount":60,"layout":"BANQUET","outsideCateringRequired":true,"agreedToInternalReview":true}
+                """.formatted(UUID.randomUUID(),draft.get("reference").asText(),venue,LocalDate.now().plusDays(7)));
+        assertEquals(200,queued.statusCode(),queued.body());
+        return json.readTree(queued.body()).get("reference").asText();
+    }
+
+    // Synthetic database fixture only; the actual verification/consent API is covered in the preceding test.
+    private UUID seedShare(UUID venue,UUID ref) {
+        UUID verification=UUID.randomUUID();
+        jdbc.update("UPDATE enquiry_review_requests SET status='CHECKED',reviewed_at=now() WHERE reference=?",ref);
+        jdbc.update("INSERT INTO enquiry_owner_verifications(id,venue_id,owner_profile_id) SELECT ?,id,owner_profile_id FROM venues WHERE id=?",verification,venue);
+        jdbc.update("INSERT INTO enquiry_owner_shares(review_reference,verification_id) VALUES (?,?)",ref,verification);
+        return verification;
+    }
+
 	private String register(String email) throws Exception {
 		return token(call("POST", "/api/v1/auth/register", null, """
 				{"email":"%s","password":"not-a-real-password-123","displayName":"Test Planner","role":"CUSTOMER"}

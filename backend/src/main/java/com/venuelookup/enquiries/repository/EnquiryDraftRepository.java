@@ -54,7 +54,8 @@ public class EnquiryDraftRepository {
 				    event_date = EXCLUDED.event_date,
 				    guest_count = EXCLUDED.guest_count,
 				    layout = EXCLUDED.layout,
-				    outside_catering_required = EXCLUDED.outside_catering_required
+				    outside_catering_required = EXCLUDED.outside_catering_required,
+                    updated_at = now()
 				RETURNING reference, venue_id, event_date, guest_count, layout, outside_catering_required
 				""", DRAFT_ROW, UUID.randomUUID(), draft.eventDate(), draft.guestCount(),
 				draft.layout().name(), draft.outsideCateringRequired(),

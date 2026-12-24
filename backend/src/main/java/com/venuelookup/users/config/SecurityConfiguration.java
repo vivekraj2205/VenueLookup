@@ -52,6 +52,11 @@ public class SecurityConfiguration {
 				.authorizeHttpRequests(authorize -> {
 					if (environment.acceptsProfiles(Profiles.of("pilot"))) {
 						authorize.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").denyAll();
+                        // The hosted pilot is discovery and enquiry only, not reservation processing.
+                        authorize.requestMatchers("/api/v1/bookings", "/api/v1/bookings/**",
+                                "/api/v1/owner/bookings", "/api/v1/owner/bookings/**",
+                                "/api/v1/admin/bookings", "/api/v1/admin/bookings/**",
+                                "/api/v1/venues/{id}/availability").denyAll();
 					}
 					authorize
 						.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
