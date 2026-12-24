@@ -221,3 +221,27 @@ provider choices and remaining release gates. `VITE_PUBLIC_BASE=/` builds
 the frontend for a root-hosted static site, while the default remains the
 sample GitHub Pages subpath. No actual hosted deployment or billing changes
 are performed by this configuration.
+
+### Optional internal enquiry review (not venue delivery)
+
+A signed-in customer can explicitly consent to queue the exact saved draft
+for internal platform review. No email, messaging, reservation, payment,
+or owner notification occurs. The private draft itself is still private.
+`POST /api/v1/enquiry-review` accepts the saved draft reference and its exact
+venue/date/count/layout/catering fields, a UUID `requestKey` for retries, and
+`agreedToInternalReview: true`. The server rechecks current approved venue
+fit and exact draft contents; 409 means reload/review the current state.
+One pending request per customer and ten new requests per rolling 24 hours
+are enforced, with account-scoped retry keys. Replays return the original
+reference; a withdrawn key cannot recreate the request.
+
+`GET /api/v1/enquiry-review` shows the customer's pending snapshot; only
+that customer can withdraw it using `DELETE /api/v1/enquiry-review/{reference}`.
+Withdrawal clears the event snapshot and retains the minimal retry tombstone.
+Editing/deleting the private draft does not change the queued snapshot; the
+customer withdraws it separately. `GET /api/v1/admin/enquiry-reviews?size=25&page=0`
+is a bounded read-only platform review queue, visible only to admins, with
+no customer name, email, phone or account ID. Owner access and actual
+consent-based venue delivery are deliberately not enabled. Retention and
+account deletion workflow, approved owner delivery, and real venue data
+are still launch gates.

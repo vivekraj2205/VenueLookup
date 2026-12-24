@@ -9,6 +9,12 @@ export type AccountDraftInput = {
   outsideCateringRequired: boolean
 }
 export type AccountDraft = AccountDraftInput & { reference: string }
+export type AccountReview = {
+  reference: string; draftReference: string | null; venueId: string | null
+  eventDate: string | null; guestCount: number | null; layout: EnquiryLayout | null
+  outsideCateringRequired: boolean | null; status: 'PENDING_REVIEW' | 'WITHDRAWN'
+  createdAt: string; withdrawnAt: string | null
+}
 export type AccountVenue = { id: string; name: string; city: string; capacity: number }
 
 const isUuid = (id: string) => /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)
@@ -197,6 +203,30 @@ export function createAccountEnquiryApi(origin: string, request = globalThis.fet
       }, token)
       requireOk(response)
       return response.json()
+    },
+    async review(token: string): Promise<AccountReview | null> {
+      const response = await call('/enquiry-review', {}, token)
+      if (response.status === 404) return null
+      requireOk(response)
+      return response.json()
+    },
+    async queueReview(token: string, draft: AccountDraft, key: string, consent: boolean): Promise<AccountReview> {
+      if (!consent || !isUuid(draft.reference) || !isUuid(draft.venueId) || !isUuid(key)) throw new AccountApiError(400)
+      const response = await call('/enquiry-review', {
+        method: 'POST', body: JSON.stringify({
+          requestKey: key, draftReference: draft.reference, venueId: draft.venueId,
+          eventDate: draft.eventDate, guestCount: draft.guestCount, layout: draft.layout,
+          outsideCateringRequired: draft.outsideCateringRequired, agreedToInternalReview: true,
+        }),
+      }, token)
+      requireOk(response)
+      const result = await response.json() as AccountReview
+      if (!isUuid(result.reference) || !['PENDING_REVIEW', 'WITHDRAWN'].includes(result.status)) throw new AccountApiError(502)
+      return result
+    },
+    async withdrawReview(token: string, reference: string): Promise<void> {
+      if (!isUuid(reference)) throw new AccountApiError(400)
+      requireOk(await call('/enquiry-review/' + reference, { method: 'DELETE' }, token))
     },
     async remove(token: string): Promise<void> {
       requireOk(await call('/enquiry-draft', { method: 'DELETE' }, token))

@@ -213,6 +213,89 @@ class EnquiryDraftIT {
 		assertEquals(0, json.readTree(call("GET", query.replace("Hyderabad", "Hyderabad%27%20OR%20%271%27%3D%271"), null, null).body()).size());
 	}
 
+    @Autowired org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
+
+    @Test
+    void reviewHandoffRequiresSeparateConsentAndExactSnapshotAndCanBeWithdrawn() throws Exception {
+        String path = "/api/v1/enquiry-review";
+        String alice = register(UUID.randomUUID()+"@example.test");
+        String bob = register(UUID.randomUUID()+"@example.test");
+        UUID venue = seedVenue("APPROVED");
+        var draft = json.readTree(call("PUT", PATH, alice, draft(venue,60,true,7)).body());
+        String key = UUID.randomUUID().toString();
+        String payload = """
+                {"requestKey":"%s","draftReference":"%s","venueId":"%s","eventDate":"%s",
+                 "guestCount":60,"layout":"BANQUET","outsideCateringRequired":true,"agreedToInternalReview":true}
+                """.formatted(key,draft.get("reference").asText(),venue,LocalDate.now().plusDays(7));
+        assertEquals(401,call("GET",path,null,null).statusCode());
+        assertEquals(400,call("POST",path,alice,payload.replace("agreedToInternalReview\":true","agreedToInternalReview\":false")).statusCode());
+        assertEquals(409,call("POST",path,bob,payload).statusCode());
+        assertEquals(409,call("POST",path,alice,payload.replace("guestCount\":60","guestCount\":61")).statusCode());
+        jdbc.update("UPDATE venues SET capacity=59 WHERE id=?",venue);
+        assertEquals(409,call("POST",path,alice,payload).statusCode());
+        jdbc.update("UPDATE venues SET capacity=80 WHERE id=?",venue);
+
+        // Concurrent duplicate requests must yield one reference and one DB row.
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var one = pool.submit(() -> call("POST",path,alice,payload));
+            var two = pool.submit(() -> call("POST",path,alice,payload));
+            var first = one.get(); var second = two.get();
+            assertEquals(200,first.statusCode(),first.body());
+            assertEquals(200,second.statusCode(),second.body());
+            assertEquals(first.body(),second.body());
+            var review=json.readTree(first.body());
+            assertEquals("PENDING_REVIEW",review.get("status").asText());
+            assertEquals(false,review.has("customerId"));
+            assertEquals(false,review.has("email"));
+            assertEquals(false,review.has("phone"));
+            String reference=review.get("reference").asText();
+            assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM enquiry_review_requests WHERE request_key=?",Integer.class, UUID.fromString(key)));
+            assertEquals(409,call("POST",path,alice,payload.replace(key,UUID.randomUUID().toString())).statusCode());
+            assertEquals(404,call("GET",path,bob,null).statusCode());
+            assertEquals(204,call("DELETE",path+"/"+reference,bob,null).statusCode());
+            assertEquals(first.body(),call("GET",path,alice,null).body());
+            assertEquals(403,call("GET","/api/v1/admin/enquiry-reviews",alice,null).statusCode());
+            String owner = token(call("POST","/api/v1/auth/register",null,
+                    "{\"email\":\""+UUID.randomUUID()+"@example.test\",\"password\":\"not-a-real-password-123\",\"displayName\":\"Owner\",\"role\":\"OWNER\",\"businessName\":\"Test owner\"}"),201);
+            assertEquals(403,call("GET",path,owner,null).statusCode());
+            assertEquals(403,call("GET","/api/v1/admin/enquiry-reviews",owner,null).statusCode());
+            String adminEmail=UUID.randomUUID()+"@example.test";
+            jdbc.update("INSERT INTO users(id,email,display_name,role,password_hash) VALUES (?,?,?,'ADMIN',?)",
+                    UUID.randomUUID(),adminEmail,"Reviewer",passwordEncoder.encode("not-a-real-password-123"));
+            String admin=token(call("POST","/api/v1/auth/login",null,
+                    "{\"email\":\""+adminEmail+"\",\"password\":\"not-a-real-password-123\"}"),200);
+            var queue=call("GET","/api/v1/admin/enquiry-reviews",admin,null);
+            assertEquals(200,queue.statusCode(),queue.body());
+            assertEquals(true,queue.body().contains(reference));
+            assertEquals(false,queue.body().contains("customerId"));
+            assertEquals(400,call("GET","/api/v1/admin/enquiry-reviews?size=51",admin,null).statusCode());
+
+            // Editing a private draft never mutates the queued snapshot.
+            assertEquals(200,call("PUT",PATH,alice,draft(venue,70,true,7)).statusCode());
+            assertEquals(first.body(),call("GET",path,alice,null).body());
+            assertEquals(204,call("DELETE",path+"/"+reference,alice,null).statusCode());
+            assertEquals(404,call("GET",path,alice,null).statusCode());
+            assertEquals(false,call("GET","/api/v1/admin/enquiry-reviews",admin,null).body().contains(reference));
+            assertEquals(204,call("DELETE",path+"/"+reference,alice,null).statusCode());
+            var withdrawn=json.readTree(call("POST",path,alice,payload).body());
+            assertEquals("WITHDRAWN",withdrawn.get("status").asText());
+            assertEquals(true,withdrawn.get("venueId").isNull());
+            assertEquals(true,withdrawn.get("guestCount").isNull());
+            assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM enquiry_review_requests WHERE reference=? AND event_date IS NOT NULL",Integer.class,UUID.fromString(reference)));
+            // A withdrawn key cannot be resurrected; nine additional recent tombstones fill the rolling quota.
+            UUID customer=jdbc.queryForObject("SELECT customer_id FROM enquiry_review_requests WHERE reference=?",UUID.class,UUID.fromString(reference));
+            for(int n=0;n<9;n++) jdbc.update("""
+                    INSERT INTO enquiry_review_requests(reference,customer_id,request_key,status,withdrawn_at)
+                    VALUES (?,?,?,'WITHDRAWN',now())
+                    """,UUID.randomUUID(),customer,UUID.randomUUID());
+            String fresh=payload.replace(key,UUID.randomUUID().toString()).replace("guestCount\":60","guestCount\":70");
+            assertEquals(409,call("POST",path,alice,fresh).statusCode());
+            jdbc.update("UPDATE enquiry_review_requests SET created_at=now()-interval '25 hours' WHERE reference=?",UUID.fromString(reference));
+            assertEquals(200,call("POST",path,alice,fresh).statusCode());
+        } finally { pool.shutdownNow(); }
+    }
+
 	private String register(String email) throws Exception {
 		return token(call("POST", "/api/v1/auth/register", null, """
 				{"email":"%s","password":"not-a-real-password-123","displayName":"Test Planner","role":"CUSTOMER"}

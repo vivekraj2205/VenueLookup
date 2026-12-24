@@ -329,3 +329,28 @@ test('catalogue structured filters are canonical, encoded and verified against m
   const staleApi = createAccountEnquiryApi('https://venue.example', async () => Response.json([{ ...row, matchedAmenities: null }]))
   await assert.rejects(staleApi.shortlist(brief), AccountApiError)
 })
+
+test('internal review handoff uses separate explicit consent, exact snapshot and stable retry key', async () => {
+  const draft = {reference:'11111111-1111-4111-8111-111111111111',venueId:'22222222-2222-4222-8222-222222222222',
+    eventDate:'2027-01-15',guestCount:60,layout:'BANQUET' as const,outsideCateringRequired:true}
+  const key = '33333333-3333-4333-8333-333333333333'
+  const requests: {url: string; method?: string; body?: string; auth?: string|null}[] = []
+  const api = createAccountEnquiryApi('https://api.example.org', async (input, init) => {
+    requests.push({url:String(input),method:init?.method,body:init?.body as string,auth:new Headers(init?.headers).get('Authorization')})
+    if(init?.method==='DELETE')return new Response(null,{status:204})
+    return new Response(JSON.stringify({...draft, status:'PENDING_REVIEW'}),{status:200})
+  })
+  await assert.rejects(api.queueReview('test-token',draft,key,false), AccountApiError)
+  await assert.rejects(api.queueReview('test-token',draft,'invalid',true), AccountApiError)
+  assert.equal(requests.length,0)
+  await api.queueReview('test-token',draft,key,true)
+  await api.queueReview('test-token',draft,key,true)
+  assert.deepEqual(requests[0],requests[1])
+  assert.equal(requests[0].url,'https://api.example.org/api/v1/enquiry-review')
+  assert.equal(requests[0].auth,'Bearer test-token')
+  assert.deepEqual(JSON.parse(requests[0].body!),{requestKey:key,draftReference:draft.reference,
+    venueId:draft.venueId,eventDate:draft.eventDate,guestCount:draft.guestCount,layout:draft.layout,
+    outsideCateringRequired:true,agreedToInternalReview:true})
+  await api.withdrawReview('test-token',draft.reference)
+  assert.equal(requests.at(-1)?.method,'DELETE')
+})

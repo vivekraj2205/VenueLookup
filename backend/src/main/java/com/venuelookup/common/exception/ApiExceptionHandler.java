@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
+import com.venuelookup.enquiries.service.EnquiryReviewConflictException;
 
 import com.venuelookup.enquiries.service.EnquiryVenueIneligibleException;
 import com.venuelookup.users.service.EmailAlreadyRegisteredException;
@@ -209,6 +210,11 @@ public class ApiExceptionHandler {
 	@ExceptionHandler(EnquiryVenueIneligibleException.class)
 	public ResponseEntity<ProblemDetail> handleEnquiryVenueIneligible(EnquiryVenueIneligibleException exception) {
 		return problem(HttpStatus.UNPROCESSABLE_CONTENT, "Venue does not fit enquiry", exception.getMessage());
+	}
+
+	@ExceptionHandler(EnquiryReviewConflictException.class)
+	public ResponseEntity<ProblemDetail> handleEnquiryReviewConflict(EnquiryReviewConflictException exception) {
+		return problem(HttpStatus.CONFLICT, "Enquiry review conflict", exception.getMessage());
 	}
 
 	@ExceptionHandler(Exception.class)

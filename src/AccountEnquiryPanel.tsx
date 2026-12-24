@@ -2,7 +2,7 @@ import './AccountEnquiryPanel.css'
 import { useEffect, useState, type FormEvent } from 'react'
 import {
   accountApiOrigin, AccountApiError, createAccountEnquiryApi, draftFitNotes, httpsSource, knownFitConflict,
-  type AccountDraft, type AccountVenue, type EnquiryLayout, type VenueFitFacts,
+  type AccountDraft, type AccountReview, type AccountVenue, type EnquiryLayout, type VenueFitFacts,
   type CatalogueBrief, type CatalogueMatch, catalogueListingNotes,
 } from './business/account-enquiry'
 import { formatLocalDate, getLocalDateString } from './business/local-date'
@@ -14,6 +14,7 @@ const api = origin ? createAccountEnquiryApi(origin) : null
 type Session = {
   token: string
   draft: AccountDraft | null
+  review: AccountReview | null
   venues: AccountVenue[]
   hasNext: boolean
   suggestion?: CatalogueBrief & { venueId: string }
@@ -24,6 +25,7 @@ function errorMessage(error: unknown, fallback: string) {
   if (error.status === 401) return 'Sign-in failed or expired. Check your credentials and try again.'
   if (error.status === 403) return 'Use a customer account for account drafts.'
   if (error.status === 422) return 'That venue is no longer approved or cannot fit your guest count, layout or catering requirements.'
+  if (error.status === 409) return 'Review not queued. Sign in again to check your current draft and any pending review, or wait if you reached the daily limit.'
   if (error.status === 400) return 'Check the venue, event date, guest count and save permission.'
   if (error.status === 429) return 'Too many attempts. Wait before trying again.'
   return fallback
@@ -48,13 +50,13 @@ export function AccountEnquiryPanel() {
     form.reset()
     try {
       const token = await client.login(String(data.get('email') ?? '').trim(), password)
-      const [draft, venues] = await Promise.all([client.get(token), client.venues()])
-      const preferred = draft?.venueId ?? suggestion?.venueId
+      const [draft, venues, review] = await Promise.all([client.get(token), client.venues(), client.review(token)])
+      const preferred = draft?.venueId ?? review?.venueId ?? suggestion?.venueId
       const preferredVenue = preferred && !venues.content.some(venue => venue.id === preferred)
         ? await client.venue(preferred).catch(() => null)
         : null
       setSession({
-        token, draft, venues: preferredVenue ? [...venues.content, preferredVenue] : venues.content,
+        token, draft, review, venues: preferredVenue ? [...venues.content, preferredVenue] : venues.content,
         hasNext: venues.hasNext, suggestion: draft ? undefined : suggestion,
       })
       setSuggestion(undefined)
@@ -91,6 +93,10 @@ export function AccountEnquiryPanel() {
 
 function SignedInDraft({ session, signOut }: { session: Session; signOut: (expired?: boolean) => void }) {
   const [draft, setDraft] = useState(session.draft)
+  const [review, setReview] = useState(session.review)
+  const [reviewConsent, setReviewConsent] = useState(false)
+  const [confirmWithdraw, setConfirmWithdraw] = useState(false)
+  const [reviewKey, setReviewKey] = useState<{snapshot: string; key: string} | null>(null)
   const [prefill, setPrefill] = useState(session.suggestion)
   const [editing, setEditing] = useState(!session.draft)
   const [venues, setVenues] = useState(session.venues)
@@ -150,6 +156,7 @@ function SignedInDraft({ session, signOut }: { session: Session; signOut: (expir
     void handle(async () => {
       const saved = await client.save(session.token, input, consent)
       setDraft(saved)
+      setReviewConsent(false)
       setPrefill(undefined)
       setEditing(false)
     })
@@ -157,10 +164,36 @@ function SignedInDraft({ session, signOut }: { session: Session; signOut: (expir
 
   return <>
     <button type="button" className="button-outline" onClick={() => signOut()} disabled={busy}>Sign out of account</button>
+    {review && <section aria-label="Internal enquiry review">
+      <p role="status"><b>Pending internal review · {review.reference}</b></p>
+      <p>{venues.find(venue => venue.id === review.venueId)?.name ?? 'Selected catalogue venue'} · {review.eventDate ? formatLocalDate(review.eventDate) : 'Date not available'} · {review.guestCount} guests · {review.layout?.toLowerCase()} {review.outsideCateringRequired ? '· Outside catering requested' : ''}</p>
+      <p>This is a snapshot for the platform review team. Editing or deleting your private draft does not change it. No venue has been contacted; availability and price remain unconfirmed.</p>
+      {confirmWithdraw ? <>
+        <button type="button" className="button-outline" disabled={busy} onClick={() => void handle(async () => {
+          await client.withdrawReview(session.token, review.reference)
+          setReview(null); setConfirmWithdraw(false); setReviewConsent(false); setReviewKey(null)
+        })}>Confirm withdrawal and erase review details</button>
+        <button type="button" className="button-outline" disabled={busy} onClick={() => setConfirmWithdraw(false)}>Keep review request</button>
+      </> : <button type="button" className="button-outline" disabled={busy} onClick={() => setConfirmWithdraw(true)}>Withdraw review request</button>}
+    </section>}
     {!editing && draft ? <>
       <p role="status"><b>Account draft saved · {draft.reference}</b> · {selected?.name ?? 'Venue details not loaded'} · {formatLocalDate(draft.eventDate)} · {draft.guestCount} guests</p>
       <ul aria-label="Venue fit and unconfirmed details">{draftFitNotes(draft, fit).map(note => <li key={note}>{note}</li>)}</ul>
       <FitSources facts={fit} />
+      {!review && <section aria-label="Request internal review">
+        <p>Optional: queue these saved event details for the platform team to review. No name, email or phone is shared with a venue, and this does not send an enquiry or reserve a date.</p>
+        <label><input type="checkbox" checked={reviewConsent} disabled={busy} onChange={event => setReviewConsent(event.target.checked)} /> I agree to share this saved venue, event date, guest count, layout and catering requirement with platform reviewers.</label>
+        <button type="button" className="button-primary" disabled={busy || !reviewConsent || Boolean(knownFitConflict(draft, fit))} onClick={() => {
+          const snapshot = JSON.stringify(draft)
+          const key = reviewKey?.snapshot === snapshot ? reviewKey.key : crypto.randomUUID()
+          setReviewKey({snapshot, key})
+          void handle(async () => {
+            const queued = await client.queueReview(session.token, draft, key, reviewConsent)
+            setReview(queued.status === 'PENDING_REVIEW' ? queued : null)
+            setReviewConsent(false)
+          })
+        }}>Queue internal review</button>
+      </section>}
       <button type="button" className="button-outline" disabled={busy} onClick={() => { setConfirmDelete(false); setVenueChoice(draft.venueId); setEditing(true) }}>Edit account draft</button>
       {confirmDelete
         ? <button type="button" className="button-outline" disabled={busy} onClick={() => void handle(async () => {
