@@ -369,6 +369,83 @@ class EnquiryDraftIT {
         assertEquals(204,call("DELETE",path+"/"+ref2,customer,null).statusCode());
     }
 
+    @Test
+    void ownerSharingRequiresVerifiedAssociationSeparateConsentFreshFitAndRevocation() throws Exception {
+        String customer=register(UUID.randomUUID()+"@example.test"), other=register(UUID.randomUUID()+"@example.test");
+        String email=UUID.randomUUID()+"@example.test";
+        jdbc.update("INSERT INTO users(id,email,display_name,role,password_hash) VALUES (?,?,?,'ADMIN',?)",
+                UUID.randomUUID(),email,"Reviewer",passwordEncoder.encode("not-a-real-password-123"));
+        String admin=token(call("POST","/api/v1/auth/login",null,
+                "{\"email\":\""+email+"\",\"password\":\"not-a-real-password-123\"}"),200);
+        UUID venue=seedVenue("APPROVED"), wrongVenue=seedVenue("APPROVED");
+        UUID profile=jdbc.queryForObject("SELECT owner_profile_id FROM venues WHERE id=?",UUID.class,venue);
+        UUID wrongProfile=jdbc.queryForObject("SELECT owner_profile_id FROM venues WHERE id=?",UUID.class,wrongVenue);
+        String ownerEmail=jdbc.queryForObject("SELECT u.email FROM users u JOIN venue_owner_profiles p ON p.user_id=u.id WHERE p.id=?",String.class,profile);
+        String otherEmail=jdbc.queryForObject("SELECT u.email FROM users u JOIN venue_owner_profiles p ON p.user_id=u.id WHERE p.id=?",String.class,wrongProfile);
+        jdbc.update("UPDATE users SET password_hash=? WHERE email IN (?,?)",passwordEncoder.encode("not-a-real-password-123"),ownerEmail,otherEmail);
+        String owner=token(call("POST","/api/v1/auth/login",null,"{\"email\":\""+ownerEmail+"\",\"password\":\"not-a-real-password-123\"}"),200);
+        String unrelated=token(call("POST","/api/v1/auth/login",null,"{\"email\":\""+otherEmail+"\",\"password\":\"not-a-real-password-123\"}"),200);
+        jdbc.update("""
+                INSERT INTO venue_fit_facts(venue_id,banquet_capacity,capacity_source_url,outside_catering_policy,catering_source_url,reviewed_on)
+                VALUES (?,65,'https://example.test/seating','ALLOWED','https://example.test/catering',CURRENT_DATE)
+                """,venue);
+        var saved=json.readTree(call("PUT",PATH,customer,draft(venue,60,true,7)).body());
+        String path="/api/v1/enquiry-review";
+        String payload="""
+                {"requestKey":"%s","draftReference":"%s","venueId":"%s","eventDate":"%s",
+                 "guestCount":60,"layout":"BANQUET","outsideCateringRequired":true,"agreedToInternalReview":true}
+                """.formatted(UUID.randomUUID(),saved.get("reference").asText(),venue,LocalDate.now().plusDays(7));
+        var queued=call("POST",path,customer,payload);
+        assertEquals(200,queued.statusCode(),queued.body());
+        String ref=json.readTree(queued.body()).get("reference").asText(), share=path+"/"+ref+"/owner-sharing";
+        String verify="/api/v1/admin/venues/"+venue+"/enquiry-owner-verification", list="/api/v1/owner/enquiry-reviews";
+        String verification="{\"expectedOwnerProfileId\":\""+profile+"\",\"independentlyVerified\":true}";
+        assertEquals(401,call("GET",list,null,null).statusCode());
+        assertEquals(403,call("GET",list,customer,null).statusCode());
+        assertEquals(403,call("PUT",verify,owner,verification).statusCode());
+        assertEquals(400,call("PUT",verify,admin,verification.replace("true","false")).statusCode());
+        assertEquals(409,call("PUT",verify,admin,verification.replace(profile.toString(),wrongProfile.toString())).statusCode());
+        assertEquals(204,call("PUT",verify,admin,verification).statusCode());
+        assertEquals(404,call("GET",share,customer,null).statusCode());
+        assertEquals(200,call("POST","/api/v1/admin/enquiry-reviews/"+ref+"/decision",admin,"{\"outcome\":\"CHECKED\"}").statusCode());
+        assertEquals(404,call("GET",share,other,null).statusCode());
+        var recipient=call("GET",share,customer,null);
+        assertEquals(200,recipient.statusCode(),recipient.body());
+        String id=json.readTree(recipient.body()).get("verificationId").asText();
+        String consent="{\"verificationId\":\""+id+"\",\"agreedToOwnerReview\":true}";
+        assertEquals("[]",call("GET",list,owner,null).body());
+        assertEquals(400,call("PUT",share,customer,consent.replace("true","false")).statusCode());
+        assertEquals(409,call("PUT",share,other,consent).statusCode());
+        var granted=call("PUT",share,customer,consent);
+        assertEquals(200,granted.statusCode(),granted.body());
+        assertEquals(granted.body(),call("PUT",share,customer,consent).body());
+        var events=json.readTree(call("GET",list,owner,null).body());
+        assertEquals(1,events.size()); assertEquals(ref,events.get(0).get("reference").asText());
+        assertEquals(6,events.get(0).size()); assertEquals(false,events.get(0).has("draftReference"));
+        assertEquals("[]",call("GET",list,unrelated,null).body());
+        assertEquals(400,call("GET",list+"?size=51",owner,null).statusCode());
+        jdbc.update("UPDATE venue_fit_facts SET reviewed_on=CURRENT_DATE-91 WHERE venue_id=?",venue);
+        assertEquals("[]",call("GET",list,owner,null).body());
+        assertEquals(409,call("PUT",share,customer,consent).statusCode());
+        jdbc.update("UPDATE venue_fit_facts SET reviewed_on=CURRENT_DATE WHERE venue_id=?",venue);
+        assertEquals(204,call("DELETE",share,other,null).statusCode());
+        assertEquals(1,json.readTree(call("GET",list,owner,null).body()).size());
+        assertEquals(204,call("DELETE",share,customer,null).statusCode());
+        assertEquals("[]",call("GET",list,owner,null).body());
+        assertEquals(200,call("PUT",share,customer,consent).statusCode());
+        assertEquals(204,call("DELETE",verify,admin,null).statusCode());
+        assertEquals("[]",call("GET",list,owner,null).body());
+        assertEquals(204,call("PUT",verify,admin,verification).statusCode());
+        assertEquals(409,call("PUT",share,customer,consent).statusCode());
+        assertEquals("[]",call("GET",list,owner,null).body());
+        String newId=json.readTree(call("GET",share,customer,null).body()).get("verificationId").asText();
+        assertNotEquals(id,newId);
+        assertEquals(200,call("PUT",share,customer,consent.replace(id,newId)).statusCode());
+        assertEquals(204,call("DELETE",path+"/"+ref,customer,null).statusCode());
+        assertEquals("[]",call("GET",list,owner,null).body());
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM enquiry_owner_shares WHERE review_reference=?",Integer.class,UUID.fromString(ref)));
+    }
+
 	private String register(String email) throws Exception {
 		return token(call("POST", "/api/v1/auth/register", null, """
 				{"email":"%s","password":"not-a-real-password-123","displayName":"Test Planner","role":"CUSTOMER"}

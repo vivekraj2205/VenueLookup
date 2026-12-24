@@ -23,6 +23,7 @@ export function reviewStatusText(status: AccountReview['status']): string {
     case 'WITHDRAWN': return 'Review withdrawn'
   }
 }
+export type OwnerRecipient = { verificationId: string; venueName: string; businessName: string; sharedAt: string | null }
 export type AccountVenue = { id: string; name: string; city: string; capacity: number }
 
 const isUuid = (id: string) => /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)
@@ -237,6 +238,29 @@ export function createAccountEnquiryApi(origin: string, request = globalThis.fet
     async withdrawReview(token: string, reference: string): Promise<void> {
       if (!isUuid(reference)) throw new AccountApiError(400)
       requireOk(await call('/enquiry-review/' + reference, { method: 'DELETE' }, token))
+    },
+    async ownerRecipient(token: string, reference: string): Promise<OwnerRecipient | null> {
+      if (!isUuid(reference)) throw new AccountApiError(400)
+      const response = await call('/enquiry-review/' + reference + '/owner-sharing', {}, token)
+      if (response.status === 404) return null
+      requireOk(response)
+      const recipient = await response.json() as OwnerRecipient
+      if (!isUuid(recipient.verificationId) || !recipient.venueName || !recipient.businessName) throw new AccountApiError(502)
+      return recipient
+    },
+    async shareWithOwner(token: string, reference: string, verificationId: string, consent: boolean): Promise<OwnerRecipient> {
+      if (!consent || !isUuid(reference) || !isUuid(verificationId)) throw new AccountApiError(400)
+      const response = await call('/enquiry-review/' + reference + '/owner-sharing', {
+        method: 'PUT', body: JSON.stringify({ verificationId, agreedToOwnerReview: true }),
+      }, token)
+      requireOk(response)
+      const result = await response.json() as OwnerRecipient
+      if (result.verificationId !== verificationId || !result.sharedAt) throw new AccountApiError(502)
+      return result
+    },
+    async revokeOwnerShare(token: string, reference: string): Promise<void> {
+      if (!isUuid(reference)) throw new AccountApiError(400)
+      requireOk(await call('/enquiry-review/' + reference + '/owner-sharing', { method: 'DELETE' }, token))
     },
     async remove(token: string): Promise<void> {
       requireOk(await call('/enquiry-draft', { method: 'DELETE' }, token))

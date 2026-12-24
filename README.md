@@ -262,3 +262,27 @@ confirm exact room/venue identity, ownership authorization and current facts
 before import. Reception is not assumed to mean standing; outside catering,
 prices and availability remain unknown. No venue images or marketing text
 are copied.
+
+### Optional verified venue-owner review (private preview)
+
+V11 separates owner verification and customer permission from the internal review.
+A listing's approved status alone does **not** qualify its owner for enquiry access.
+An administrator must independently verify the exact current owner association
+(outside the application, using authorized evidence), then explicitly attest it
+with `PUT /api/v1/admin/venues/{venueId}/enquiry-owner-verification`
+and body `{"expectedOwnerProfileId":"<UUID>","independentlyVerified":true}`.
+Deleting the verification revokes all associated grants; verifying again requires
+new customer consent. No real venue owners have been verified or contacted by this change.
+
+For a CHECKED review with current source-backed fit, the customer uses
+`GET /api/v1/enquiry-review/{reference}/owner-sharing` to see the venue/business
+name and verification ID, then explicitly opts in by PUT on that path with
+`{"verificationId":"<UUID>","agreedToOwnerReview":true}`. DELETE revokes access,
+and withdrawing the internal review also removes the share. Stale facts,
+changed owner association, unapproved listing, or past event suppress access.
+The authenticated owner-only bounded `GET /api/v1/owner/enquiry-reviews` returns
+only review reference, venue ID, event date, guest count, layout and outside
+catering requirement. No account identifier, contact, private draft, notification,
+price quote or booking is exposed. Revocation prevents subsequent API reads;
+it cannot erase information already read. Owner/admin endpoints are API-only
+at this stage; consent and revocation are available in the opt-in customer UI.

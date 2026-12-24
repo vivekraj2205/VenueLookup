@@ -71,6 +71,10 @@ public class EnquiryReviewRepository {
     }
 
     public void withdraw(UUID customer, UUID reference) {
+        jdbc.update("""
+                DELETE FROM enquiry_owner_shares s USING enquiry_review_requests r
+                WHERE s.review_reference=r.reference AND r.reference=? AND r.customer_id=?
+                """, reference, customer);
         // Erase the event snapshot, keeping only account-scoped identity and a retry tombstone.
         jdbc.update("""
                 UPDATE enquiry_review_requests SET status='WITHDRAWN', withdrawn_at=now(),
@@ -82,6 +86,11 @@ public class EnquiryReviewRepository {
 
     public boolean lockReviewer(UUID reviewer) {
         return !jdbc.queryForList("SELECT id FROM users WHERE id=? AND role='ADMIN' FOR SHARE", UUID.class, reviewer).isEmpty();
+    }
+
+    public boolean lockCustomerReview(UUID customer, UUID reference) {
+        return !jdbc.queryForList("SELECT reference FROM enquiry_review_requests WHERE customer_id=? AND reference=? FOR UPDATE",
+                UUID.class, customer, reference).isEmpty();
     }
 
     public Optional<EnquiryReviewResponse> lockReview(UUID reference) {

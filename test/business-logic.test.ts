@@ -368,3 +368,27 @@ test('internal review reports dispositions without treating them as venue approv
   const withdrawn = createAccountEnquiryApi('https://api.example.org', async () => new Response(null,{status:404}))
   assert.equal(await withdrawn.review('token'),null)
 })
+
+test('owner sharing binds explicit consent to the independently verified recipient and permits revocation', async () => {
+  const reference = '11111111-1111-4111-8111-111111111111'
+  const verificationId = '22222222-2222-4222-8222-222222222222'
+  const recipient = {verificationId,venueName:'Example hall',businessName:'Example venue owner',sharedAt:null}
+  const requests: {method?: string; body?: string; url: string; token?: string|null}[] = []
+  const api = createAccountEnquiryApi('https://api.example.org', async (url, init) => {
+    requests.push({method:init?.method, body:init?.body as string, url:String(url), token:new Headers(init?.headers).get('Authorization')})
+    if(init?.method==='DELETE') return new Response(null,{status:204})
+    return Response.json({...recipient,sharedAt:init?.method==='PUT'?'2026-12-24T00:00:00Z':null})
+  })
+  await assert.rejects(api.shareWithOwner('token',reference,verificationId,false),AccountApiError)
+  await assert.rejects(api.shareWithOwner('token',reference,'bad-id',true),AccountApiError)
+  assert.equal(requests.length,0)
+  assert.deepEqual(await api.ownerRecipient('token',reference),recipient)
+  await api.shareWithOwner('token',reference,verificationId,true)
+  assert.deepEqual(JSON.parse(requests[1].body!),{verificationId,agreedToOwnerReview:true})
+  assert.equal(requests[1].token,'Bearer token')
+  assert.equal(requests[1].url,'https://api.example.org/api/v1/enquiry-review/'+reference+'/owner-sharing')
+  await api.revokeOwnerShare('token',reference)
+  assert.equal(requests[2].method,'DELETE')
+  const absent = createAccountEnquiryApi('https://api.example.org',async()=>new Response(null,{status:404}))
+  assert.equal(await absent.ownerRecipient('token',reference),null)
+})

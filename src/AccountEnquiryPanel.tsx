@@ -2,7 +2,7 @@ import './AccountEnquiryPanel.css'
 import { useEffect, useState, type FormEvent } from 'react'
 import {
   accountApiOrigin, AccountApiError, createAccountEnquiryApi, draftFitNotes, httpsSource, knownFitConflict,
-  type AccountDraft, type AccountReview, type AccountVenue, type EnquiryLayout, type VenueFitFacts,
+  type AccountDraft, type AccountReview, type OwnerRecipient, type AccountVenue, type EnquiryLayout, type VenueFitFacts,
   type CatalogueBrief, type CatalogueMatch, catalogueListingNotes, reviewStatusText,
 } from './business/account-enquiry'
 import { formatLocalDate, getLocalDateString } from './business/local-date'
@@ -170,7 +170,8 @@ function SignedInDraft({ session, signOut }: { session: Session; signOut: (expir
       <p>{venues.find(venue => venue.id === review.venueId)?.name ?? 'Selected catalogue venue'} · {review.eventDate ? formatLocalDate(review.eventDate) : 'Date not available'} · {review.guestCount} guests · {review.layout?.toLowerCase()} {review.outsideCateringRequired ? '· Outside catering requested' : ''}</p>
       {review.status === 'CHECKED' && <p>At the time of the internal review, the published facts supported the requested layout and catering requirement. Facts may change; this is not venue approval.</p>}
       {review.status === 'NEEDS_CONFIRMATION' && <p>The platform could not confirm the requirements from current published facts. Check the latest venue details before proceeding.</p>}
-      <p>This is a snapshot for the platform review team. Editing or deleting your private draft does not change it. No venue has been contacted; availability and price remain unconfirmed.</p>
+      <p>This is a snapshot for the platform review team. Editing or deleting your private draft does not change it. No notification is sent; availability and price remain unconfirmed.</p>
+      {review.status === 'CHECKED' && <OwnerShare key={review.reference} token={session.token} reference={review.reference} disabled={busy} signOut={signOut} />}
       <button type="button" className="button-outline" disabled={busy} onClick={() => void handle(async () => { setReview(await client.review(session.token)); setConfirmWithdraw(false) })}>Refresh review status</button>
       {confirmWithdraw ? <>
         <button type="button" className="button-outline" disabled={busy} onClick={() => void handle(async () => {
@@ -347,4 +348,45 @@ function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: Catalogu
       </article>)}
     </div>}
   </div>
+}
+
+function OwnerShare({ token, reference, disabled, signOut }: { token: string; reference: string; disabled: boolean; signOut: (expired?: boolean) => void }) {
+  const [recipient, setRecipient] = useState<OwnerRecipient | null>(null)
+  const [checked, setChecked] = useState(false)
+  const [consent, setConsent] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function run(action: () => Promise<void>) {
+    if (busy || disabled) return
+    setBusy(true); setError(''); setConsent(false)
+    try { await action() } catch (e) {
+      setRecipient(null); setChecked(false)
+      if (e instanceof AccountApiError && e.status === 401) signOut(true)
+      else setError('Owner sharing could not be confirmed. Refresh before retrying.')
+    } finally { setBusy(false) }
+  }
+  const client = api!
+  const blocked = disabled || busy
+  return <section aria-label="Optional verified owner sharing">
+    <h3>Optional venue-owner review</h3>
+    <p>Separate permission is needed to let the independently verified venue-owner account view this event's venue, date, guest count, layout and catering requirement. Your name, contact details and private draft are not shared. No notification or reservation is made.</p>
+    <button type="button" className="button-outline" disabled={blocked} onClick={() => void run(async () => {
+      setRecipient(await client.ownerRecipient(token, reference)); setChecked(true)
+    })}>Check verified recipient</button>
+    {checked && !recipient && <p role="status">No currently eligible verified recipient. You can still revoke any earlier owner access below.</p>}
+    {recipient && <>
+      <p role="status"><b>{recipient.venueName} · {recipient.businessName}</b>{recipient.sharedAt ? ' · Owner access enabled' : ' · Not shared'}</p>
+      {!recipient.sharedAt && <>
+        <label><input type="checkbox" disabled={blocked} checked={consent} onChange={e => setConsent(e.target.checked)} /> I allow this verified venue-owner account to view only these event details.</label>
+        <button type="button" className="button-primary" disabled={blocked || !consent} onClick={() => void run(async () => {
+          setRecipient(await client.shareWithOwner(token, reference, recipient.verificationId, consent))
+        })}>Allow owner review</button>
+      </>}
+    </>}
+    <button type="button" className="button-outline" disabled={blocked} onClick={() => void run(async () => {
+      await client.revokeOwnerShare(token, reference); setRecipient(null); setChecked(false)
+      setError('Owner access revoked. Check the recipient again if you want to share.')
+    })}>Revoke owner access</button>
+    {error && <p role="status">{error}</p>}
+  </section>
 }
