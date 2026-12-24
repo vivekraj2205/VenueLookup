@@ -296,6 +296,79 @@ class EnquiryDraftIT {
         } finally { pool.shutdownNow(); }
     }
 
+    @Test
+    void reviewerDecisionsRequireRoleFreshFactsAndAreWithdrawable() throws Exception {
+        String path="/api/v1/enquiry-review", adminPath="/api/v1/admin/enquiry-reviews";
+        String customer=register(UUID.randomUUID()+"@example.test");
+        String other=register(UUID.randomUUID()+"@example.test");
+        String email=UUID.randomUUID()+"@example.test";
+        UUID reviewer=UUID.randomUUID();
+        jdbc.update("INSERT INTO users(id,email,display_name,role,password_hash) VALUES (?,?,?,'ADMIN',?)",
+                reviewer,email,"Reviewer",passwordEncoder.encode("not-a-real-password-123"));
+        String admin=token(call("POST","/api/v1/auth/login",null,
+                "{\"email\":\""+email+"\",\"password\":\"not-a-real-password-123\"}"),200);
+        UUID venue=seedVenue("APPROVED");
+        var saved=json.readTree(call("PUT",PATH,customer,draft(venue,60,true,7)).body());
+        String key=UUID.randomUUID().toString();
+        String payload="""
+                {"requestKey":"%s","draftReference":"%s","venueId":"%s","eventDate":"%s",
+                 "guestCount":60,"layout":"BANQUET","outsideCateringRequired":true,"agreedToInternalReview":true}
+                """.formatted(key,saved.get("reference").asText(),venue,LocalDate.now().plusDays(7));
+        var queued=call("POST",path,customer,payload);
+        assertEquals(200,queued.statusCode(),queued.body());
+        String reference=json.readTree(queued.body()).get("reference").asText();
+        String decision=adminPath+"/"+reference+"/decision";
+        String checked="{\"outcome\":\"CHECKED\"}", needs="{\"outcome\":\"NEEDS_CONFIRMATION\"}";
+        assertEquals(401,call("POST",decision,null,checked).statusCode());
+        assertEquals(403,call("POST",decision,customer,checked).statusCode());
+        assertEquals(400,call("POST",decision,admin,"{}").statusCode());
+        assertEquals(400,call("POST",decision,admin,"{\"outcome\":\"APPROVED\"}").statusCode());
+        assertEquals(409,call("POST",decision,admin,checked).statusCode());
+        jdbc.update("""
+                INSERT INTO venue_fit_facts(venue_id,banquet_capacity,capacity_source_url,outside_catering_policy,
+                    catering_source_url,reviewed_on,catering_conditions)
+                VALUES (?,65,'https://example.test/seating','ALLOWED','https://example.test/catering',CURRENT_DATE-91,NULL)
+                """,venue);
+        assertEquals(409,call("POST",decision,admin,checked).statusCode());
+        jdbc.update("UPDATE venue_fit_facts SET reviewed_on=CURRENT_DATE, catering_conditions='Insurance required' WHERE venue_id=?",venue);
+        assertEquals(409,call("POST",decision,admin,checked).statusCode());
+        jdbc.update("UPDATE venue_fit_facts SET catering_conditions=NULL, banquet_capacity=59 WHERE venue_id=?",venue);
+        assertEquals(409,call("POST",decision,admin,checked).statusCode());
+        jdbc.update("UPDATE venue_fit_facts SET banquet_capacity=65 WHERE venue_id=?",venue);
+        jdbc.update("UPDATE venues SET status='PENDING' WHERE id=?",venue);
+        assertEquals(409,call("POST",decision,admin,checked).statusCode());
+        jdbc.update("UPDATE venues SET status='APPROVED' WHERE id=?",venue);
+        var result=call("POST",decision,admin,checked);
+        assertEquals(200,result.statusCode(),result.body());
+        var body=json.readTree(result.body());
+        assertEquals("CHECKED",body.get("status").asText());
+        assertEquals(false,body.get("reviewedAt").isNull());
+        assertEquals(false,body.has("reviewedBy"));
+        assertEquals(false,body.has("customerId"));
+        assertEquals(result.body(),call("POST",decision,admin,checked).body());
+        assertEquals(409,call("POST",decision,admin,needs).statusCode());
+        assertEquals(result.body(),call("GET",path,customer,null).body());
+        assertEquals(result.body(),call("POST",path,customer,payload).body());
+        assertEquals(409,call("POST",path,customer,payload.replace(key,UUID.randomUUID().toString())).statusCode());
+        assertEquals(404,call("GET",path,other,null).statusCode());
+        assertEquals(false,call("GET",adminPath,admin,null).body().contains(reference));
+        assertEquals(204,call("DELETE",path+"/"+reference,other,null).statusCode());
+        assertEquals(result.body(),call("GET",path,customer,null).body());
+        assertEquals(204,call("DELETE",path+"/"+reference,customer,null).statusCode());
+        assertEquals(409,call("POST",decision,admin,checked).statusCode());
+        var erased=json.readTree(call("POST",path,customer,payload).body());
+        assertEquals("WITHDRAWN",erased.get("status").asText());
+        assertEquals(true,erased.get("reviewedAt").isNull());
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM enquiry_review_requests WHERE reference=? AND reviewed_by IS NOT NULL",Integer.class,UUID.fromString(reference)));
+        var second=json.readTree(call("POST",path,customer,payload.replace(key,UUID.randomUUID().toString())).body());
+        String ref2=second.get("reference").asText();
+        var needsResult=call("POST",adminPath+"/"+ref2+"/decision",admin,needs);
+        assertEquals(200,needsResult.statusCode(),needsResult.body());
+        assertEquals("NEEDS_CONFIRMATION",json.readTree(needsResult.body()).get("status").asText());
+        assertEquals(needsResult.body(),call("GET",path,customer,null).body());
+        assertEquals(204,call("DELETE",path+"/"+ref2,customer,null).statusCode());
+    }
+
 	private String register(String email) throws Exception {
 		return token(call("POST", "/api/v1/auth/register", null, """
 				{"email":"%s","password":"not-a-real-password-123","displayName":"Test Planner","role":"CUSTOMER"}

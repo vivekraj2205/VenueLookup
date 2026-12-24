@@ -8,9 +8,9 @@ import java.util.UUID;
 public record EnquiryReviewResponse(
         UUID reference, UUID draftReference, UUID venueId, LocalDate eventDate,
         Integer guestCount, EnquiryLayout layout, Boolean outsideCateringRequired,
-        String status, OffsetDateTime createdAt, OffsetDateTime withdrawnAt) {
+        String status, OffsetDateTime createdAt, OffsetDateTime withdrawnAt, OffsetDateTime reviewedAt) {
     public boolean matches(EnquiryReviewRequest request) {
-        return "PENDING_REVIEW".equals(status) && draftReference.equals(request.draftReference())
+        return !"WITHDRAWN".equals(status) && draftReference.equals(request.draftReference())
                 && venueId.equals(request.venueId()) && eventDate.equals(request.eventDate())
                 && guestCount.equals(request.guestCount()) && layout == request.layout()
                 && outsideCateringRequired.equals(request.outsideCateringRequired());

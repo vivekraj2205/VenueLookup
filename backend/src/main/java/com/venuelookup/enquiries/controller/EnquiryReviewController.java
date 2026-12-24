@@ -12,6 +12,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 import com.venuelookup.enquiries.dto.EnquiryReviewRequest;
+import com.venuelookup.enquiries.dto.EnquiryReviewDecision;
 import com.venuelookup.enquiries.dto.EnquiryReviewResponse;
 import com.venuelookup.enquiries.service.EnquiryReviewService;
 
@@ -22,8 +23,8 @@ public class EnquiryReviewController {
 
     @GetMapping("/api/v1/enquiry-review")
     @PreAuthorize("hasRole('CUSTOMER')")
-    public ResponseEntity<EnquiryReviewResponse> pending(@AuthenticationPrincipal Jwt jwt) {
-        return ResponseEntity.of(service.pending(UUID.fromString(jwt.getSubject())));
+    public ResponseEntity<EnquiryReviewResponse> active(@AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.of(service.active(UUID.fromString(jwt.getSubject())));
     }
 
     @PostMapping("/api/v1/enquiry-review")
@@ -37,6 +38,13 @@ public class EnquiryReviewController {
     @PreAuthorize("hasRole('CUSTOMER')")
     public void withdraw(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID reference) {
         service.withdraw(UUID.fromString(jwt.getSubject()), reference);
+    }
+
+    @PostMapping("/api/v1/admin/enquiry-reviews/{reference}/decision")
+    @PreAuthorize("hasRole('ADMIN')")
+    public EnquiryReviewResponse decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID reference,
+            @Valid @RequestBody EnquiryReviewDecision decision) {
+        return service.decide(UUID.fromString(jwt.getSubject()), reference, decision.outcome());
     }
 
     @GetMapping("/api/v1/admin/enquiry-reviews")

@@ -1,4 +1,4 @@
-import { AccountApiError, accountApiOrigin, catalogueSearchParams, createAccountEnquiryApi, draftFitNotes, httpsSource, knownFitConflict } from '../src/business/account-enquiry.ts'
+import { AccountApiError, accountApiOrigin, catalogueSearchParams, createAccountEnquiryApi, draftFitNotes, httpsSource, knownFitConflict, reviewStatusText } from '../src/business/account-enquiry.ts'
 import { assessEnquiryFit } from '../src/business/enquiry-fit.ts'
 import { createEnquiryDraft, readEnquiryDraft } from '../src/business/enquiry-draft.ts'
 import { assessVenueFacts, detectPilotRequirements } from '../src/business/venue-facts.ts'
@@ -353,4 +353,18 @@ test('internal review handoff uses separate explicit consent, exact snapshot and
     outsideCateringRequired:true,agreedToInternalReview:true})
   await api.withdrawReview('test-token',draft.reference)
   assert.equal(requests.at(-1)?.method,'DELETE')
+})
+
+
+test('internal review reports dispositions without treating them as venue approval', async () => {
+  const reference = '11111111-1111-4111-8111-111111111111'
+  for (const status of ['PENDING_REVIEW','CHECKED','NEEDS_CONFIRMATION'] as const) {
+    const api = createAccountEnquiryApi('https://api.example.org', async () => Response.json({reference,status}))
+    assert.equal((await api.review('token'))?.status,status)
+    assert.ok(reviewStatusText(status).length > 0)
+  }
+  const stale = createAccountEnquiryApi('https://api.example.org', async () => Response.json({reference,status:'APPROVED'}))
+  await assert.rejects(stale.review('token'), AccountApiError)
+  const withdrawn = createAccountEnquiryApi('https://api.example.org', async () => new Response(null,{status:404}))
+  assert.equal(await withdrawn.review('token'),null)
 })

@@ -231,17 +231,34 @@ or owner notification occurs. The private draft itself is still private.
 venue/date/count/layout/catering fields, a UUID `requestKey` for retries, and
 `agreedToInternalReview: true`. The server rechecks current approved venue
 fit and exact draft contents; 409 means reload/review the current state.
-One pending request per customer and ten new requests per rolling 24 hours
+One active (pending or internally reviewed) request per customer and ten new requests per rolling 24 hours
 are enforced, with account-scoped retry keys. Replays return the original
 reference; a withdrawn key cannot recreate the request.
 
-`GET /api/v1/enquiry-review` shows the customer's pending snapshot; only
+`GET /api/v1/enquiry-review` shows the customer's active snapshot and review status; only
 that customer can withdraw it using `DELETE /api/v1/enquiry-review/{reference}`.
 Withdrawal clears the event snapshot and retains the minimal retry tombstone.
 Editing/deleting the private draft does not change the queued snapshot; the
 customer withdraws it separately. `GET /api/v1/admin/enquiry-reviews?size=25&page=0`
-is a bounded read-only platform review queue, visible only to admins, with
-no customer name, email, phone or account ID. Owner access and actual
+lists only pending requests in a bounded admin-only queue, with
+no customer name, email, phone or account ID.
+The admin-only `POST /api/v1/admin/enquiry-reviews/{reference}/decision` accepts
+`{"outcome":"CHECKED"}` or `{"outcome":"NEEDS_CONFIRMATION"}`. CHECKED requires an
+approved venue, a non-past date, fresh source-backed layout capacity (reviewed
+within 90 days), and unconditionally allowed catering when requested;
+unknown, stale, conditional or conflicting facts require further confirmation.
+This is a point-in-time internal disposition, never an availability guarantee.
+The customer can refresh or withdraw either outcome; withdrawal erases details
+and decision metadata. Identical decision retries are safe; different outcomes
+cannot overwrite a final disposition. Owner access and actual
 consent-based venue delivery are deliberately not enabled. Retention and
 account deletion workflow, approved owner delivery, and real venue data
 are still launch gates.
+
+`backend/catalogue/hyderabad-held-fit-facts.json` records three preliminary
+room-specific banquet capacities from official property sources, reviewed
+2026-12-24. These are research-only candidates, **not approved listings**:
+confirm exact room/venue identity, ownership authorization and current facts
+before import. Reception is not assumed to mean standing; outside catering,
+prices and availability remain unknown. No venue images or marketing text
+are copied.

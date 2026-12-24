@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import {
   accountApiOrigin, AccountApiError, createAccountEnquiryApi, draftFitNotes, httpsSource, knownFitConflict,
   type AccountDraft, type AccountReview, type AccountVenue, type EnquiryLayout, type VenueFitFacts,
-  type CatalogueBrief, type CatalogueMatch, catalogueListingNotes,
+  type CatalogueBrief, type CatalogueMatch, catalogueListingNotes, reviewStatusText,
 } from './business/account-enquiry'
 import { formatLocalDate, getLocalDateString } from './business/local-date'
 import { CATALOGUE_BRIEF_LIMIT, catalogueAmenities, catalogueEvents, emptyCatalogueBrief, parseCatalogueBrief, type CatalogueBriefFields } from './business/catalogue-brief'
@@ -165,9 +165,13 @@ function SignedInDraft({ session, signOut }: { session: Session; signOut: (expir
   return <>
     <button type="button" className="button-outline" onClick={() => signOut()} disabled={busy}>Sign out of account</button>
     {review && <section aria-label="Internal enquiry review">
-      <p role="status"><b>Pending internal review · {review.reference}</b></p>
+      <p role="status"><b>{reviewStatusText(review.status)} · {review.reference}</b></p>
+      {review.reviewedAt && <p>Internal review recorded {new Date(review.reviewedAt).toLocaleString()}.</p>}
       <p>{venues.find(venue => venue.id === review.venueId)?.name ?? 'Selected catalogue venue'} · {review.eventDate ? formatLocalDate(review.eventDate) : 'Date not available'} · {review.guestCount} guests · {review.layout?.toLowerCase()} {review.outsideCateringRequired ? '· Outside catering requested' : ''}</p>
+      {review.status === 'CHECKED' && <p>At the time of the internal review, the published facts supported the requested layout and catering requirement. Facts may change; this is not venue approval.</p>}
+      {review.status === 'NEEDS_CONFIRMATION' && <p>The platform could not confirm the requirements from current published facts. Check the latest venue details before proceeding.</p>}
       <p>This is a snapshot for the platform review team. Editing or deleting your private draft does not change it. No venue has been contacted; availability and price remain unconfirmed.</p>
+      <button type="button" className="button-outline" disabled={busy} onClick={() => void handle(async () => { setReview(await client.review(session.token)); setConfirmWithdraw(false) })}>Refresh review status</button>
       {confirmWithdraw ? <>
         <button type="button" className="button-outline" disabled={busy} onClick={() => void handle(async () => {
           await client.withdrawReview(session.token, review.reference)
@@ -189,7 +193,7 @@ function SignedInDraft({ session, signOut }: { session: Session; signOut: (expir
           setReviewKey({snapshot, key})
           void handle(async () => {
             const queued = await client.queueReview(session.token, draft, key, reviewConsent)
-            setReview(queued.status === 'PENDING_REVIEW' ? queued : null)
+            setReview(queued.status === 'WITHDRAWN' ? null : queued)
             setReviewConsent(false)
           })
         }}>Queue internal review</button>

@@ -12,8 +12,16 @@ export type AccountDraft = AccountDraftInput & { reference: string }
 export type AccountReview = {
   reference: string; draftReference: string | null; venueId: string | null
   eventDate: string | null; guestCount: number | null; layout: EnquiryLayout | null
-  outsideCateringRequired: boolean | null; status: 'PENDING_REVIEW' | 'WITHDRAWN'
-  createdAt: string; withdrawnAt: string | null
+  outsideCateringRequired: boolean | null; status: 'PENDING_REVIEW' | 'CHECKED' | 'NEEDS_CONFIRMATION' | 'WITHDRAWN'
+  createdAt: string; withdrawnAt: string | null; reviewedAt: string | null
+}
+export function reviewStatusText(status: AccountReview['status']): string {
+  switch (status) {
+    case 'PENDING_REVIEW': return 'Pending internal review'
+    case 'CHECKED': return 'Published fit checked by the platform'
+    case 'NEEDS_CONFIRMATION': return 'More venue details need confirmation'
+    case 'WITHDRAWN': return 'Review withdrawn'
+  }
 }
 export type AccountVenue = { id: string; name: string; city: string; capacity: number }
 
@@ -208,7 +216,9 @@ export function createAccountEnquiryApi(origin: string, request = globalThis.fet
       const response = await call('/enquiry-review', {}, token)
       if (response.status === 404) return null
       requireOk(response)
-      return response.json()
+      const result = await response.json() as AccountReview
+      if (!isUuid(result.reference) || !['PENDING_REVIEW', 'CHECKED', 'NEEDS_CONFIRMATION'].includes(result.status)) throw new AccountApiError(502)
+      return result
     },
     async queueReview(token: string, draft: AccountDraft, key: string, consent: boolean): Promise<AccountReview> {
       if (!consent || !isUuid(draft.reference) || !isUuid(draft.venueId) || !isUuid(key)) throw new AccountApiError(400)
@@ -221,7 +231,7 @@ export function createAccountEnquiryApi(origin: string, request = globalThis.fet
       }, token)
       requireOk(response)
       const result = await response.json() as AccountReview
-      if (!isUuid(result.reference) || !['PENDING_REVIEW', 'WITHDRAWN'].includes(result.status)) throw new AccountApiError(502)
+      if (!isUuid(result.reference) || !['PENDING_REVIEW', 'CHECKED', 'NEEDS_CONFIRMATION', 'WITHDRAWN'].includes(result.status)) throw new AccountApiError(502)
       return result
     },
     async withdrawReview(token: string, reference: string): Promise<void> {

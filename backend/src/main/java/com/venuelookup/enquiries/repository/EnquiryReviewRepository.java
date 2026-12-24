@@ -9,13 +9,14 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 import com.venuelookup.enquiries.dto.EnquiryLayout;
+import com.venuelookup.enquiries.dto.EnquiryReviewDecision.Outcome;
 import com.venuelookup.enquiries.dto.EnquiryReviewRequest;
 import com.venuelookup.enquiries.dto.EnquiryReviewResponse;
 
 @Repository
 public class EnquiryReviewRepository {
     private static final String COLUMNS = "reference, draft_reference, venue_id, event_date, guest_count, "
-            + "layout, outside_catering_required, status, created_at, withdrawn_at";
+            + "layout, outside_catering_required, status, created_at, withdrawn_at, reviewed_at";
     private static final RowMapper<EnquiryReviewResponse> ROW = (rs, row) -> {
         String layout = rs.getString("layout");
         return new EnquiryReviewResponse(rs.getObject("reference", UUID.class),
@@ -23,7 +24,7 @@ public class EnquiryReviewRepository {
                 rs.getObject("event_date", LocalDate.class), rs.getObject("guest_count", Integer.class),
                 layout == null ? null : EnquiryLayout.valueOf(layout), rs.getObject("outside_catering_required", Boolean.class),
                 rs.getString("status"), rs.getObject("created_at", OffsetDateTime.class),
-                rs.getObject("withdrawn_at", OffsetDateTime.class));
+                rs.getObject("withdrawn_at", OffsetDateTime.class), rs.getObject("reviewed_at", OffsetDateTime.class));
     };
     private final JdbcTemplate jdbc;
     public EnquiryReviewRepository(JdbcTemplate jdbc) { this.jdbc = jdbc; }
@@ -64,8 +65,8 @@ public class EnquiryReviewRepository {
                 ROW, customer, requestKey).stream().findFirst();
     }
 
-    public Optional<EnquiryReviewResponse> pending(UUID customer) {
-        return jdbc.query("SELECT " + COLUMNS + " FROM enquiry_review_requests WHERE customer_id=? AND status='PENDING_REVIEW'",
+    public Optional<EnquiryReviewResponse> active(UUID customer) {
+        return jdbc.query("SELECT " + COLUMNS + " FROM enquiry_review_requests WHERE customer_id=? AND status<>'WITHDRAWN'",
                 ROW, customer).stream().findFirst();
     }
 
@@ -74,9 +75,41 @@ public class EnquiryReviewRepository {
         jdbc.update("""
                 UPDATE enquiry_review_requests SET status='WITHDRAWN', withdrawn_at=now(),
                     draft_reference=NULL, venue_id=NULL, event_date=NULL, guest_count=NULL,
-                    layout=NULL, outside_catering_required=NULL
-                WHERE customer_id=? AND reference=? AND status='PENDING_REVIEW'
+                    layout=NULL, outside_catering_required=NULL, reviewed_at=NULL, reviewed_by=NULL
+                WHERE customer_id=? AND reference=? AND status<>'WITHDRAWN'
                 """, customer, reference);
+    }
+
+    public boolean lockReviewer(UUID reviewer) {
+        return !jdbc.queryForList("SELECT id FROM users WHERE id=? AND role='ADMIN' FOR SHARE", UUID.class, reviewer).isEmpty();
+    }
+
+    public Optional<EnquiryReviewResponse> lockReview(UUID reference) {
+        return jdbc.query("SELECT " + COLUMNS + " FROM enquiry_review_requests WHERE reference=? FOR UPDATE",
+                ROW, reference).stream().findFirst();
+    }
+
+    /** The locks keep the checked facts and listing stable until the disposition commits. */
+    public boolean lockAndVerifyCurrentFacts(EnquiryReviewResponse review) {
+        return !jdbc.queryForList("""
+                SELECT v.id FROM venues v JOIN venue_fit_facts f ON f.venue_id=v.id
+                WHERE v.id=? AND v.status='APPROVED' AND v.capacity>=?
+                  AND CAST(? AS DATE)>=CURRENT_DATE
+                  AND f.reviewed_on BETWEEN CURRENT_DATE-90 AND CURRENT_DATE
+                  AND (CASE CAST(? AS VARCHAR) WHEN 'BANQUET' THEN f.banquet_capacity
+                       WHEN 'STANDING' THEN f.standing_capacity ELSE NULL END)>=?
+                  AND (NOT CAST(? AS BOOLEAN) OR
+                       (f.outside_catering_policy='ALLOWED' AND f.catering_conditions IS NULL))
+                FOR SHARE OF v,f
+                """, UUID.class, review.venueId(), review.guestCount(), review.eventDate(),
+                review.layout().name(), review.guestCount(), review.outsideCateringRequired()).isEmpty();
+    }
+
+    public Optional<EnquiryReviewResponse> decide(UUID reviewer, UUID reference, Outcome outcome) {
+        return jdbc.query("""
+                UPDATE enquiry_review_requests SET status=?, reviewed_at=now(), reviewed_by=?
+                WHERE reference=? AND status='PENDING_REVIEW' RETURNING
+                """ + COLUMNS, ROW, outcome.name(), reviewer, reference).stream().findFirst();
     }
 
     public List<EnquiryReviewResponse> queue(int size, int page) {
