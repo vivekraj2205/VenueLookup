@@ -42,6 +42,9 @@ public class SecurityConfiguration {
 			AuthenticationEntryPoint problemAuthenticationEntryPoint,
 			AccessDeniedHandler problemAccessDeniedHandler,
 			Environment environment) throws Exception {
+		if (environment.acceptsProfiles(Profiles.of("pilot"))) {
+			http.addFilterAfter(new PilotAuthThrottle(java.time.Clock.systemUTC()), org.springframework.web.filter.CorsFilter.class);
+		}
 		return http
 				.csrf(AbstractHttpConfigurer::disable)
 				.cors(cors -> cors.configurationSource(corsConfigurationSource))

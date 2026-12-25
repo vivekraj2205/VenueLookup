@@ -76,9 +76,11 @@ loopback-only in this configuration. Do not run the application as root.
 
 Use the [review operator guide](review-operator.md) from an authorized, private
 API client; do not place admin or owner tokens in the frontend build. Customer
-signup in this build is restricted pilot use, not verified identity. Email
-verification and password recovery are not implemented. Keep access limited;
-consider registration throttling and verified account recovery before launch.
+and owner signup require an independently issued, expiring invitation tied to
+the recipient email and role. Invitations are consumed transactionally and are
+not automatic email verification. Auth POST admission is rate- and concurrency-
+limited per process; retain upstream limits. Keep access limited until a verified
+account recovery procedure is implemented and rehearsed.
 Retention runs in bounded batches after one minute and hourly thereafter during
 uptime. Monitor execution and backlog; sleeping or stopped services cannot
 promise a deletion deadline. Establish backup expiration and recovery controls.

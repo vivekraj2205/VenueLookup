@@ -421,11 +421,12 @@ test('customer signup sends only necessary fields and requires explicit consent'
     return Response.json({user:{role:'CUSTOMER'},accessToken:'test-token'},{status:201})
   })
   for(const [password,consent] of [['a-strong-test-password',false],['short',true],['é'.repeat(37),true]] as const) {
-    await assert.rejects(api.register('person@example.test',password,'Test Planner',consent),AccountApiError)
+    await assert.rejects(api.register('person@example.test',password,'Test Planner',consent,'a'.repeat(64)),AccountApiError)
   }
+  await assert.rejects(api.register('person@example.test','a-strong-test-password','Test Planner',true,'invalid'),AccountApiError)
   assert.equal(calls.length,0)
-  assert.equal(await api.register(' person@example.test ','a-strong-test-password',' Test Planner ',true),'test-token')
-  assert.deepEqual(calls,[{url:'https://api.example.org/api/v1/auth/register',body:JSON.stringify({email:'person@example.test',password:'a-strong-test-password',displayName:'Test Planner',role:'CUSTOMER'}),auth:null,credentials:'omit'}])
+  assert.equal(await api.register(' person@example.test ','a-strong-test-password',' Test Planner ',true,'a'.repeat(64)),'test-token')
+  assert.deepEqual(calls,[{url:'https://api.example.org/api/v1/auth/register',body:JSON.stringify({email:'person@example.test',password:'a-strong-test-password',displayName:'Test Planner',role:'CUSTOMER',invitationCode:'a'.repeat(64)}),auth:null,credentials:'omit'}])
   const wrongRole=createAccountEnquiryApi('https://api.example.org',async()=>Response.json({user:{role:'OWNER'},accessToken:'test-token'}))
-  await assert.rejects(wrongRole.register('person@example.test','a-strong-test-password','Test Planner',true),AccountApiError)
+  await assert.rejects(wrongRole.register('person@example.test','a-strong-test-password','Test Planner',true,'a'.repeat(64)),AccountApiError)
 })

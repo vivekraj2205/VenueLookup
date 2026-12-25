@@ -54,7 +54,7 @@ export function AccountEnquiryPanel() {
     try {
       const email = String(data.get('email') ?? '').trim()
       const token = hosted && registering
-        ? await client.register(email, password, String(data.get('displayName') ?? ''), data.get('registrationConsent') === 'on')
+        ? await client.register(email, password, String(data.get('displayName') ?? ''), data.get('registrationConsent') === 'on', String(data.get('invitationCode') ?? '').trim())
         : await client.login(email, password)
       created = hosted && registering
       if (created) setRegistering(false)
@@ -71,7 +71,9 @@ export function AccountEnquiryPanel() {
     } catch (error) {
       if (created) setError('Account created, but its data could not be loaded. Sign in again.')
       else if (hosted && registering) setError(error instanceof AccountApiError && error.status === 400
-        ? 'Check your name, email and password (12 characters minimum, 72 UTF-8 bytes maximum).'
+        ? 'Check your invitation code, name, email and password (12 characters minimum, 72 UTF-8 bytes maximum).'
+        : error instanceof AccountApiError && error.status === 403 ? 'The invitation is invalid, expired, already used, or for another account.'
+        : error instanceof AccountApiError && error.status === 429 ? 'Too many attempts. Wait before trying again.'
         : 'Account creation could not be confirmed. If you already have an account, sign in; otherwise check the connection and retry.')
       else setError(errorMessage(error, 'Could not open your account draft. Check the API connection and try again.'))
     } finally {
@@ -100,10 +102,10 @@ export function AccountEnquiryPanel() {
           <label>Account email<input type="email" name="email" autoComplete="username" maxLength={320} required disabled={busy} /></label>
           <label>Account password<input type="password" name="password" autoComplete={registering ? 'new-password' : 'current-password'} minLength={registering ? 12 : undefined} maxLength={registering ? 72 : 256} required disabled={busy} /></label>
         </div>
-        {hosted && registering && <><p>Use an email address you control. This pilot does not yet verify addresses or offer password reset. Your email and display name are used for your account, not shown to venue owners.</p>
+        {hosted && registering && <><label>One-time invitation code<input type="password" name="invitationCode" autoComplete="off" pattern="[a-f0-9]{64}" minLength={64} maxLength={64} required disabled={busy} /></label><p>Registration is invitation-only. Use the email attached to your invitation. This pilot does not independently verify addresses or offer password reset. Your email and display name are used for your account, not shown to venue owners.</p>
           <label className="registration-consent"><input type="checkbox" name="registrationConsent" required disabled={busy} /> Create my private customer account.</label></>}
         <button type="submit" className="button-primary" disabled={busy}>{busy ? 'Working…' : registering ? 'Create account' : 'Sign in to account'}</button>
-        {hosted && <button type="button" className="button-outline" disabled={busy} onClick={() => {setRegistering(!registering);setError('')}}>{registering ? 'Back to sign in' : 'Create a customer account'}</button>}
+        {hosted && <button type="button" className="button-outline" disabled={busy} onClick={() => {setRegistering(!registering);setError('')}}>{registering ? 'Back to sign in' : 'Use a customer invitation'}</button>}
       </form>}
     {error && <p role="alert">{error}</p>}
   </section>

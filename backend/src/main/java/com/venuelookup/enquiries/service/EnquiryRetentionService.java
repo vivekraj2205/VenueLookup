@@ -14,6 +14,11 @@ public class EnquiryRetentionService {
     @Transactional
     @Scheduled(initialDelay=60000, fixedDelay=3600000)
     public void purge() {
+        jdbc.update("""
+            DELETE FROM pilot_registration_invites WHERE token_digest IN (
+                SELECT token_digest FROM pilot_registration_invites WHERE expires_at <= now()
+                ORDER BY expires_at LIMIT 500 FOR UPDATE SKIP LOCKED)
+            """);
         // No account deletion here. Withdrawn tombstones outlive the 24h request limit.
         // Row locking + cascade revokes owner sharing as part of deletion.
         jdbc.update("""

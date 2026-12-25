@@ -153,11 +153,11 @@ export function createAccountEnquiryApi(origin: string, request = globalThis.fet
   }
 
   return {
-    async register(email: string, password: string, displayName: string, consent: boolean): Promise<string> {
-      if (!consent || !email.trim() || email.length > 320 || !displayName.trim() || displayName.length > 120 ||
+    async register(email: string, password: string, displayName: string, consent: boolean, invitationCode: string): Promise<string> {
+      if (!consent || !/^[a-f0-9]{64}$/.test(invitationCode) || !email.trim() || email.length > 320 || !displayName.trim() || displayName.length > 120 ||
           password.length < 12 || new TextEncoder().encode(password).length > 72) throw new AccountApiError(400)
       return customerToken(await call('/auth/register', { method: 'POST', body: JSON.stringify({
-        email: email.trim(), password, displayName: displayName.trim(), role: 'CUSTOMER',
+        email: email.trim(), password, displayName: displayName.trim(), role: 'CUSTOMER', invitationCode,
       }) }))
     },
     async shortlist(brief: CatalogueBrief): Promise<CatalogueMatch[]> {

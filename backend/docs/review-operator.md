@@ -65,3 +65,50 @@ site and production data must never be mixed. No bookings or payment endpoints
 are available in the pilot Spring profile. Real owner onboarding, independently
 checked facts and operational access still require authorization; this runbook
 is not a public launch approval.
+
+## Restricted pilot onboarding (no automatic email or account recovery)
+
+The `pilot` profile requires a single-use, 256-bit invitation code for both
+CUSTOMER and OWNER registration. ADMIN never self-registers. No code is issued
+by the public API. Bind each invite to the exact normalized email and role;
+verify the recipient independently before giving them the code in an approved
+private channel. This is not automated email verification. Owner invitations do
+not confer venue verification or approval. No actual invitation is sent by this
+application.
+
+An authorized database operator can generate a code on a trusted local machine:
+`openssl rand -hex 32`. Keep the code private and compute the SHA-256 digest of
+the exact 64 lower-case hexadecimal characters (no trailing newline): use a
+secure local prompt, not a command-line argument or shell history. Store **only**
+the digest. In a verified TLS psql session:
+
+```sql
+\prompt 'SHA-256 digest: ' digest
+\prompt 'Verified recipient email: ' email
+\prompt 'CUSTOMER or OWNER: ' role
+INSERT INTO pilot_registration_invites (token_digest,email,role,expires_at)
+VALUES (:'digest',lower(btrim(:'email')),:'role',now()+interval '24 hours');
+```
+
+Deliver the original code once to that recipient; never paste it into a URL,
+repository, log, shared chat, or analytics. The frontend accepts it in a
+password-style field and sends it only inside the HTTPS registration body.
+Use the same email and role at signup. The database deletes the digest in the
+account transaction, so concurrent replay cannot create another account and
+rollback preserves an unused invite. To revoke, delete the row by digest.
+Expired invitations are rejected immediately and purged by bounded hourly
+housekeeping (monitor if the service sleeps).
+
+Authentication POSTs are capped at 12 requests per transport peer and 60
+globally per minute per process, with at most four in-flight authentication requests, before body parsing/BCrypt, in addition to the
+existing login-failure throttle. A shared reverse proxy may appear as one
+peer; forwarded client headers are deliberately not trusted. Counters reset
+on process restarts. Keep a small invite-only cohort; configure an upstream
+request-size and rate limit on the chosen host before wider access.
+
+Never reset an account via an unverified email request. There is no self-service
+password reset. If an invited planner loses access, pause sharing and have an
+authorized operator independently verify identity, revoke access and agree a
+documented account/data recovery or deletion process; do not bypass account
+ownership or collect passwords on their behalf. This limitation blocks broad
+public release.

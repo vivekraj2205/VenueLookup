@@ -23,6 +23,7 @@ import com.venuelookup.enquiries.service.EnquiryVenueIneligibleException;
 import com.venuelookup.users.service.EmailAlreadyRegisteredException;
 import com.venuelookup.users.service.InvalidCredentialsException;
 import com.venuelookup.users.service.InvalidRegistrationException;
+import com.venuelookup.users.service.InvalidInvitationException;
 import com.venuelookup.users.service.LoginThrottledException;
 import com.venuelookup.users.service.OwnerProfileNotFoundException;
 import com.venuelookup.users.service.UserNotFoundException;
@@ -76,6 +77,11 @@ public class ApiExceptionHandler {
 		return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
 				.header(HttpHeaders.RETRY_AFTER, Long.toString(exception.getRetryAfterSeconds()))
 				.body(problem);
+	}
+
+	@ExceptionHandler(InvalidInvitationException.class)
+	public ResponseEntity<ProblemDetail> handleInvalidInvitation(InvalidInvitationException exception) {
+		return problem(HttpStatus.FORBIDDEN, "Invitation required", exception.getMessage());
 	}
 
 	@ExceptionHandler(InvalidRegistrationException.class)

@@ -28,6 +28,7 @@ public class AuthService {
 	private final PasswordEncoder passwordEncoder;
 	private final JwtTokenService jwtTokenService;
 	private final LoginThrottle loginThrottle;
+	private final PilotRegistrationInvites registrationInvites;
 	private String dummyPasswordHash;
 
 	public AuthService(
@@ -35,12 +36,13 @@ public class AuthService {
 			VenueOwnerProfileRepository ownerProfileRepository,
 			PasswordEncoder passwordEncoder,
 			JwtTokenService jwtTokenService,
-			LoginThrottle loginThrottle) {
+			LoginThrottle loginThrottle, PilotRegistrationInvites registrationInvites) {
 		this.userRepository = userRepository;
 		this.ownerProfileRepository = ownerProfileRepository;
 		this.passwordEncoder = passwordEncoder;
 		this.jwtTokenService = jwtTokenService;
 		this.loginThrottle = loginThrottle;
+		this.registrationInvites = registrationInvites;
 	}
 
 	@PostConstruct
@@ -61,6 +63,7 @@ public class AuthService {
 		}
 
 		String email = normalizeEmail(request.email());
+		registrationInvites.consume(request.invitationCode(), email, request.role());
 		if (userRepository.existsByEmailIgnoreCase(email)) {
 			throw new EmailAlreadyRegisteredException();
 		}
