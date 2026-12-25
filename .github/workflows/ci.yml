@@ -38,6 +38,18 @@ jobs:
           npm run build
           grep -q 'src="/assets/' dist/index.html
 
+      - name: Build isolated search-only pilot
+        env:
+          VITE_PUBLIC_BASE: /
+          VITE_ENQUIRY_API_ORIGIN: https://api.example.org
+          VITE_PILOT_MODE: '1'
+        run: |
+          npm run build
+          grep -q 'src="/assets/' dist/index.html
+          grep -q 'connect-src https://api.example.org;' dist/_headers
+          ! grep -r -E 'alex@demo.com|jordan@demo.com|venue-lookup-bookings|images.unsplash.com' dist/assets
+          if VITE_ENQUIRY_API_ORIGIN=http://api.example.org npm run build; then exit 1; fi
+
   backend:
     runs-on: ubuntu-latest
     steps:

@@ -33,6 +33,16 @@ The workflow runs on pushes to `main` and can also be started manually from the 
 
 To confirm or change the Pages publishing source in GitHub, open **Settings → Pages → Build and deployment → Source** and select **GitHub Actions**. The project data is demo-only, but Pages makes this site publicly accessible.
 
+## Restricted hosted search-only pilot
+
+This is a separate build, not a runtime role switch or the GitHub Pages demo:
+
+```sh
+VITE_PILOT_MODE=1 VITE_PUBLIC_BASE=/ VITE_ENQUIRY_API_ORIGIN=https://api.example.org npm run build
+```
+
+Set the actual approved HTTPS API origin. Missing or insecure configuration is rejected. The build contains no demo booking, payment or sample venue flow. Planners can search approved records anonymously; customer registration, private draft, internal review, optional verified-owner sharing and deletion use the actual API. There is no model call, payment, reservation or live notification. The pilot is not a public launch: account email verification/reset, verified catalogue onboarding and hosting/recovery gates remain. See [hosted pilot](backend/docs/hosted-pilot.md) and [review operator guide](backend/docs/review-operator.md).
+
 ## Demo walkthrough
 
 1. Use **Explore** or the homepage search to filter seeded venues by city, occasion, guest capacity, budget, and amenities. Sort by recommendation, price, or rating.

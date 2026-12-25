@@ -11,8 +11,12 @@ deterministic reviewed search.
   static build, HTTPS, no Java server. Use the free tier only after confirming
   current commercial-use and quota terms. Set build command `npm run build`,
   output `dist`, Node 24, `VITE_PUBLIC_BASE=/` and
-  `VITE_ENQUIRY_API_ORIGIN=https://<actual-api-host>`. Do not put secrets
+  `VITE_PILOT_MODE=1` and `VITE_ENQUIRY_API_ORIGIN=https://<actual-api-host>`. Do not put secrets
   in VITE_ variables. Keep the preview access-restricted until launch review.
+  The build emits Cloudflare Pages `_headers` with a fixed API `connect-src`,
+  no third-party scripts or fonts, no framing and no referrer. For other static
+  hosts configure equivalent response headers; verify actual HTTP headers and
+  browser operation before use. Do not assume the metadata is honored elsewhere.
 - [Oracle Always Free compute](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier.htm):
   candidate for one Java 21 VM (ARM64 or AMD64) and a persistent image
   directory. Capacity, home region, registration and idle reclamation can
@@ -67,6 +71,17 @@ Use a public-CA database certificate trusted by Java's JVM trust store.
 See [Neon secure connections](https://neon.com/docs/connect/connect-securely).
 Example credentials and hosts above are placeholders. Port 8080 is
 loopback-only in this configuration. Do not run the application as root.
+
+## Operator and retention workflow
+
+Use the [review operator guide](review-operator.md) from an authorized, private
+API client; do not place admin or owner tokens in the frontend build. Customer
+signup in this build is restricted pilot use, not verified identity. Email
+verification and password recovery are not implemented. Keep access limited;
+consider registration throttling and verified account recovery before launch.
+Retention runs in bounded batches after one minute and hourly thereafter during
+uptime. Monitor execution and backlog; sleeping or stopped services cannot
+promise a deletion deadline. Establish backup expiration and recovery controls.
 
 ## Release gates
 

@@ -12,7 +12,7 @@ public class EnquiryRetentionService {
     public EnquiryRetentionService(JdbcTemplate jdbc) { this.jdbc=jdbc; }
 
     @Transactional
-    @Scheduled(initialDelay=3600000, fixedDelay=3600000)
+    @Scheduled(initialDelay=60000, fixedDelay=3600000)
     public void purge() {
         // No account deletion here. Withdrawn tombstones outlive the 24h request limit.
         // Row locking + cascade revokes owner sharing as part of deletion.

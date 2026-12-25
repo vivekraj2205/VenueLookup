@@ -28,18 +28,7 @@ export type AccountVenue = { id: string; name: string; city: string; capacity: n
 
 const isUuid = (id: string) => /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)
 
-export function accountApiOrigin(configured?: string): string | null {
-  if (!configured) return null
-  try {
-    const url = new URL(configured)
-    const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
-    if ((url.protocol !== 'https:' && !(local && url.protocol === 'http:')) ||
-        url.username || url.password || url.pathname !== '/' || url.search || url.hash) return null
-    return url.origin
-  } catch {
-    return null
-  }
-}
+export { accountApiOrigin, hostedPilotOrigin } from './api-origin.ts'
 
 export type VenueFitFacts = {
   banquetCapacity: number | null
@@ -155,7 +144,22 @@ export function createAccountEnquiryApi(origin: string, request = globalThis.fet
     if (!response.ok) throw new AccountApiError(response.status)
   }
 
+  async function customerToken(response: Response): Promise<string> {
+    requireOk(response)
+    const auth = await response.json()
+    if (auth.user?.role !== 'CUSTOMER') throw new AccountApiError(403)
+    if (typeof auth.accessToken !== 'string' || !auth.accessToken) throw new AccountApiError(502)
+    return auth.accessToken
+  }
+
   return {
+    async register(email: string, password: string, displayName: string, consent: boolean): Promise<string> {
+      if (!consent || !email.trim() || email.length > 320 || !displayName.trim() || displayName.length > 120 ||
+          password.length < 12 || new TextEncoder().encode(password).length > 72) throw new AccountApiError(400)
+      return customerToken(await call('/auth/register', { method: 'POST', body: JSON.stringify({
+        email: email.trim(), password, displayName: displayName.trim(), role: 'CUSTOMER',
+      }) }))
+    },
     async shortlist(brief: CatalogueBrief): Promise<CatalogueMatch[]> {
       const response = await call(`/venues/shortlist?${catalogueSearchParams(brief)}`)
       requireOk(response)
@@ -170,11 +174,7 @@ export function createAccountEnquiryApi(origin: string, request = globalThis.fet
     },
     async login(email: string, password: string): Promise<string> {
       const response = await call('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) })
-      requireOk(response)
-      const auth = await response.json()
-      if (auth.user?.role !== 'CUSTOMER') throw new AccountApiError(403)
-      if (typeof auth.accessToken !== 'string' || !auth.accessToken) throw new AccountApiError(502)
-      return auth.accessToken
+      return customerToken(response)
     },
     async venues(page = 0): Promise<{ content: AccountVenue[]; hasNext: boolean }> {
       const response = await call(`/venues?size=25&page=${page}`)

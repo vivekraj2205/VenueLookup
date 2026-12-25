@@ -1,14 +1,15 @@
 import './AccountEnquiryPanel.css'
 import { useEffect, useState, type FormEvent } from 'react'
 import {
-  accountApiOrigin, AccountApiError, createAccountEnquiryApi, draftFitNotes, httpsSource, knownFitConflict,
+  accountApiOrigin, hostedPilotOrigin, AccountApiError, createAccountEnquiryApi, draftFitNotes, httpsSource, knownFitConflict,
   type AccountDraft, type AccountReview, type OwnerRecipient, type AccountVenue, type EnquiryLayout, type VenueFitFacts,
   type CatalogueBrief, type CatalogueMatch, catalogueListingNotes, reviewStatusText,
 } from './business/account-enquiry'
 import { formatLocalDate, getLocalDateString } from './business/local-date'
 import { CATALOGUE_BRIEF_LIMIT, catalogueAmenities, catalogueEvents, emptyCatalogueBrief, parseCatalogueBrief, type CatalogueBriefFields } from './business/catalogue-brief'
 
-const origin = accountApiOrigin(import.meta.env.VITE_ENQUIRY_API_ORIGIN)
+const hosted = import.meta.env.VITE_PILOT_MODE === '1'
+const origin = hosted ? hostedPilotOrigin(import.meta.env.VITE_ENQUIRY_API_ORIGIN) : accountApiOrigin(import.meta.env.VITE_ENQUIRY_API_ORIGIN)
 const api = origin ? createAccountEnquiryApi(origin) : null
 
 type Session = {
@@ -36,6 +37,7 @@ export function AccountEnquiryPanel() {
   const [suggestion, setSuggestion] = useState<Session['suggestion']>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [registering, setRegistering] = useState(false)
   if (!api) return null
   const client = api
 
@@ -48,8 +50,14 @@ export function AccountEnquiryPanel() {
     const data = new FormData(form)
     const password = String(data.get('password') ?? '')
     form.reset()
+    let created = false
     try {
-      const token = await client.login(String(data.get('email') ?? '').trim(), password)
+      const email = String(data.get('email') ?? '').trim()
+      const token = hosted && registering
+        ? await client.register(email, password, String(data.get('displayName') ?? ''), data.get('registrationConsent') === 'on')
+        : await client.login(email, password)
+      created = hosted && registering
+      if (created) setRegistering(false)
       const [draft, venues, review] = await Promise.all([client.get(token), client.venues(), client.review(token)])
       const preferred = draft?.venueId ?? review?.venueId ?? suggestion?.venueId
       const preferredVenue = preferred && !venues.content.some(venue => venue.id === preferred)
@@ -61,7 +69,11 @@ export function AccountEnquiryPanel() {
       })
       setSuggestion(undefined)
     } catch (error) {
-      setError(errorMessage(error, 'Could not open your account draft. Check the API connection and try again.'))
+      if (created) setError('Account created, but its data could not be loaded. Sign in again.')
+      else if (hosted && registering) setError(error instanceof AccountApiError && error.status === 400
+        ? 'Check your name, email and password (12 characters minimum, 72 UTF-8 bytes maximum).'
+        : 'Account creation could not be confirmed. If you already have an account, sign in; otherwise check the connection and retry.')
+      else setError(errorMessage(error, 'Could not open your account draft. Check the API connection and try again.'))
     } finally {
       setBusy(false)
     }
@@ -69,9 +81,9 @@ export function AccountEnquiryPanel() {
 
   return <section className="preferences-panel account-enquiry-panel" aria-labelledby="account-enquiry-title">
     <div>
-      <div className="eyebrow">OPT-IN ACCOUNT PREVIEW</div>
-      <h2 id="account-enquiry-title">Private account enquiry</h2>
-      <p>Save one private draft to your account and reopen it after signing in on another device. This is separate from the browser demo. No venue is notified.</p>
+      <div className="eyebrow">{hosted ? 'DISCOVER · SHORTLIST · REVIEW' : 'OPT-IN ACCOUNT PREVIEW'}</div>
+      <h2 id="account-enquiry-title">{hosted ? 'Find venues for your event' : 'Private account enquiry'}</h2>
+      <p>Save one private draft to your account and reopen it after signing in on another device. {!hosted && 'This is separate from the browser demo. '}No venue is notified.</p>
     </div>
     <CatalogueShortlist onChoose={!session && !busy ? (brief, venueId) => setSuggestion({ ...brief, venueId }) : undefined} onReset={() => setSuggestion(undefined)} />
     {suggestion && !session && <p role="status">Selection ready. Sign in to review a private draft. The draft carries the venue, guest count, layout and catering requirement only; other search preferences need separate confirmation. Nothing has been saved.</p>}
@@ -81,12 +93,17 @@ export function AccountEnquiryPanel() {
         else if (expired) setError('Your session expired. Sign in again to see whether your draft was saved.')
         setSession(null)
       }} />
-      : <form onSubmit={signIn}>
+      : <form key={registering ? 'register' : 'login'} onSubmit={signIn}>
+        {hosted && <h3>{registering ? 'Create a customer account' : 'Sign in to save a private enquiry'}</h3>}
         <div className="preferences-grid">
-          <label>Account email<input type="email" name="email" autoComplete="username" required /></label>
-          <label>Account password<input type="password" name="password" autoComplete="current-password" required /></label>
+          {hosted && registering && <label>Display name<input name="displayName" autoComplete="name" maxLength={120} required disabled={busy} /></label>}
+          <label>Account email<input type="email" name="email" autoComplete="username" maxLength={320} required disabled={busy} /></label>
+          <label>Account password<input type="password" name="password" autoComplete={registering ? 'new-password' : 'current-password'} minLength={registering ? 12 : undefined} maxLength={registering ? 72 : 256} required disabled={busy} /></label>
         </div>
-        <button type="submit" className="button-primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in to account'}</button>
+        {hosted && registering && <><p>Use an email address you control. This pilot does not yet verify addresses or offer password reset. Your email and display name are used for your account, not shown to venue owners.</p>
+          <label className="registration-consent"><input type="checkbox" name="registrationConsent" required disabled={busy} /> Create my private customer account.</label></>}
+        <button type="submit" className="button-primary" disabled={busy}>{busy ? 'Working…' : registering ? 'Create account' : 'Sign in to account'}</button>
+        {hosted && <button type="button" className="button-outline" disabled={busy} onClick={() => {setRegistering(!registering);setError('')}}>{registering ? 'Back to sign in' : 'Create a customer account'}</button>}
       </form>}
     {error && <p role="alert">{error}</p>}
   </section>
@@ -187,7 +204,7 @@ function SignedInDraft({ session, signOut }: { session: Session; signOut: (expir
               : 'Deletion could not be confirmed. Sign in again to check before retrying.'),
           ).finally(() => setBusy(false))
         }}>
-          <p>This permanently erases your customer account, private drafts, reviews and owner access. It cannot erase information already viewed or retained in backups until their expiry. This does not delete any separate browser-demo data.</p>
+          <p>This permanently erases your customer account, private drafts, reviews and owner access. It cannot erase information already viewed or retained in backups until their expiry. {!hosted && ' This does not delete any separate browser-demo data.'}</p>
           <label>Current account password<input type="password" name="deletionPassword" autoComplete="current-password" maxLength={256} required disabled={busy} /></label>
           <label><input type="checkbox" checked={deleteConsent} disabled={busy} onChange={e => setDeleteConsent(e.target.checked)} /> I understand that this action is permanent.</label>
           <button type="submit" className="button-outline" disabled={busy || !deleteConsent}>Confirm permanent account deletion</button>
@@ -333,12 +350,12 @@ function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: Catalogu
     }
   }
   return <div className="catalogue-shortlist">
-    <h3>Search the preview catalogue</h3>
-    <p>No sign-in required. Search actual approved backend records, not sample IDs. Known conflicts are excluded; missing details and availability stay unconfirmed.</p>
+    <h3>{hosted ? 'Search the venue catalogue' : 'Search the preview catalogue'}</h3>
+    <p>No sign-in required. {hosted ? 'Search approved catalogue records.' : 'Search actual approved backend records, not sample IDs.'} Known conflicts are excluded; missing details and availability stay unconfirmed.</p>
     <label className="catalogue-description">Describe your event (optional)
       <textarea rows={3} maxLength={CATALOGUE_BRIEF_LIMIT} value={description} disabled={busy}
         onChange={event => { onReset(); setDescription(event.target.value); setNotes([]); setResult(null) }}
-        placeholder="Corporate event in Austin for 80 guests with banquet tables, outside catering and Wi-Fi" />
+        placeholder="Corporate event in Hyderabad for 80 guests with banquet tables, outside catering and Wi-Fi" />
     </label>
     <button className="button-outline" type="button" onClick={parseDescription} disabled={busy || !description.trim()}>Extract search filters</button>
     <p>Extraction uses local keyword rules; no AI service receives the description. Avoid personal information. Review or enter the filters below before searching.</p>

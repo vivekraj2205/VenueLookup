@@ -405,3 +405,27 @@ test('customer deletion requires reauthentication and explicit permanent consent
   await api.deleteAccount('token','test-password',true)
   assert.deepEqual(calls,[{url:'https://api.example.org/api/v1/auth/me/delete',body:JSON.stringify({password:'test-password',confirmPermanentDeletion:true}),method:'POST',auth:'Bearer token'}])
 })
+
+test('hosted pilot accepts only a credential-free HTTPS API origin', async () => {
+  const { hostedPilotOrigin } = await import('../src/business/account-enquiry.ts')
+  assert.equal(hostedPilotOrigin('https://api.example.org/'), 'https://api.example.org')
+  for(const invalid of [undefined,'http://127.0.0.1:8080','https://user:secret@api.example.org','https://api.example.org/api','https://api.example.org/?key=secret','https://api.example.org/#bad']) {
+    assert.equal(hostedPilotOrigin(invalid),null)
+  }
+})
+
+test('customer signup sends only necessary fields and requires explicit consent', async () => {
+  const calls: {url:string;body:string;auth:string|null;credentials?:RequestCredentials}[]=[]
+  const api=createAccountEnquiryApi('https://api.example.org',async(url,init)=>{
+    calls.push({url:String(url),body:String(init?.body),auth:new Headers(init?.headers).get('Authorization'),credentials:init?.credentials})
+    return Response.json({user:{role:'CUSTOMER'},accessToken:'test-token'},{status:201})
+  })
+  for(const [password,consent] of [['a-strong-test-password',false],['short',true],['é'.repeat(37),true]] as const) {
+    await assert.rejects(api.register('person@example.test',password,'Test Planner',consent),AccountApiError)
+  }
+  assert.equal(calls.length,0)
+  assert.equal(await api.register(' person@example.test ','a-strong-test-password',' Test Planner ',true),'test-token')
+  assert.deepEqual(calls,[{url:'https://api.example.org/api/v1/auth/register',body:JSON.stringify({email:'person@example.test',password:'a-strong-test-password',displayName:'Test Planner',role:'CUSTOMER'}),auth:null,credentials:'omit'}])
+  const wrongRole=createAccountEnquiryApi('https://api.example.org',async()=>Response.json({user:{role:'OWNER'},accessToken:'test-token'}))
+  await assert.rejects(wrongRole.register('person@example.test','a-strong-test-password','Test Planner',true),AccountApiError)
+})
