@@ -25,6 +25,39 @@ request bodies or private event data in logs, screenshots, Git or public tools.
   `DELETE` on this same path revokes shared access. A new verification requires
   new customer consent. Listing approval alone is not owner verification.
 
+### Publish reviewed facts only against an independently matched room
+
+This replaces the old manual SQL importer. The JSON research files are evidence
+notes, not deployable catalogue records. Do not use them as bulk imports.
+
+- Sign in as admin, complete the independent owner association verification
+  above, and inspect `GET /api/v1/admin/venues/{venueId}/fit-facts`. This returns
+  the exact approved listing (room name, address, city/state, maximum capacity,
+  current owner profile and verified recipient, listing timestamp), the current
+  facts and their revision (null if absent). Nothing is changed.
+- Check the original official source again, exact room and layout (not reception
+  inferred as standing), scope of catering conditions, and review date.
+  Confirm the authorized association separately. Unknown facts stay null.
+- Use `PUT` on the same endpoint, copy the exact `listing` object into
+  `expectedListing`, copy `revision` into `expectedRevision`, and provide
+  `"independentlyReviewed":true,"withdraw":false,"facts":{...}` with nullable
+  `banquetCapacity,standingCapacity,capacitySourceUrl,outsideCateringPolicy,
+  cateringSourceUrl,cateringConditions,reviewedOn` fields. Each known fact needs
+  a credential-free HTTPS source and review date within 90 days. Capacity may
+  not exceed the reviewed general maximum. No outbound model or network call
+  takes place. The service locks the current listing and verified association.
+- If a source is contradicted or must be withdrawn, use the same inspected
+  mapping/revision with `"independentlyReviewed":true,"withdraw":true,"facts":null`.
+  A stale listing or revision returns 409; inspect again rather than blindly retry.
+  Changing/withdrawing facts revokes existing owner shares (new customer consent
+  is required for future access); previous CHECKED statuses are historical.
+  A change to room identity/address/location/owner/capacity invalidates attached
+  evidence and its verified recipient, even if the listing is approved again.
+- Public reads, shortlist and draft/review admission ignore expired or future
+  evidence. Unknown facts still require confirmation. Internal CHECKED and owner
+  access require fresh evidence as before. Neither a published source nor an
+  operator attestation confirms inventory, availability, price or reservation.
+
 ## 2. Process the private internal review queue
 
 1. Sign in as an authorized admin with `POST /api/v1/auth/login`; use its

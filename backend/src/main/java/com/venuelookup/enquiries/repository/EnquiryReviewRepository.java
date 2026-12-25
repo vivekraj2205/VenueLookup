@@ -49,7 +49,7 @@ public class EnquiryReviewRepository {
                   AND d.reference=? AND d.venue_id=? AND d.event_date=? AND d.guest_count=?
                   AND d.layout=? AND d.outside_catering_required=?
                   AND d.event_date >= CURRENT_DATE AND v.status='APPROVED' AND v.capacity>=d.guest_count
-                  AND NOT EXISTS (SELECT 1 FROM venue_fit_facts f WHERE f.venue_id=v.id AND (
+                  AND NOT EXISTS (SELECT 1 FROM venue_fit_facts f WHERE f.venue_id=v.id AND f.reviewed_on BETWEEN CURRENT_DATE-90 AND CURRENT_DATE AND (
                     (CASE d.layout WHEN 'BANQUET' THEN f.banquet_capacity WHEN 'STANDING' THEN f.standing_capacity END)<d.guest_count
                     OR (d.outside_catering_required AND f.outside_catering_policy='NOT_ALLOWED')))
                   AND (SELECT count(*) FROM enquiry_review_requests q

@@ -24,6 +24,7 @@ public class VenueFitFactsService {
 				       f.outside_catering_policy, f.catering_source_url, f.catering_conditions, f.reviewed_on
 				FROM venue_fit_facts f JOIN venues v ON v.id = f.venue_id
 				WHERE v.id = ? AND v.status = 'APPROVED'
+                  AND f.reviewed_on BETWEEN CURRENT_DATE-90 AND CURRENT_DATE
 				""", (rs, row) -> new VenueFitFacts(
 				rs.getObject("banquet_capacity", Integer.class), rs.getObject("standing_capacity", Integer.class),
 				rs.getString("capacity_source_url"), rs.getString("outside_catering_policy"),

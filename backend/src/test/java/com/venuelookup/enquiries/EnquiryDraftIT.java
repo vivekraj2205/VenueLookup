@@ -522,6 +522,101 @@ class EnquiryDraftIT {
         assertEquals(200,call("GET","/api/v1/auth/me",expired,null).statusCode());
     }
 
+    @Test
+    void reviewedFactsRequireExactVerifiedMappingAndRevisionAndExpireWithoutFalseExclusion() throws Exception {
+        String adminEmail=UUID.randomUUID()+"@example.test";
+        UUID adminId=UUID.randomUUID();
+        jdbc.update("INSERT INTO users(id,email,display_name,role,password_hash) VALUES (?,?,?,'ADMIN',?)",
+                adminId,adminEmail,"Reviewer",passwordEncoder.encode("not-a-real-password-123"));
+        String admin=token(call("POST","/api/v1/auth/login",null,
+                "{\"email\":\""+adminEmail+"\",\"password\":\"not-a-real-password-123\"}"),200);
+        String customer=register(UUID.randomUUID()+"@example.test");
+        UUID venue=seedVenue("APPROVED"), pending=seedVenue("PENDING");
+        String city="ReviewedRoom"+UUID.randomUUID().toString().substring(0,8);
+        jdbc.update("UPDATE venues SET city=? WHERE id=?",city,venue);
+        UUID owner=jdbc.queryForObject("SELECT owner_profile_id FROM venues WHERE id=?",UUID.class,venue);
+        LocalDate today=jdbc.queryForObject("SELECT CURRENT_DATE",LocalDate.class);
+        String base="/api/v1/admin/venues/"+venue+"/fit-facts";
+        String publicFacts="/api/v1/venues/"+venue+"/fit-facts";
+        String verify="/api/v1/admin/venues/"+venue+"/enquiry-owner-verification";
+        String verification="{\"expectedOwnerProfileId\":\""+owner+"\",\"independentlyVerified\":true}";
+        assertEquals(401,call("GET",base,null,null).statusCode());
+        assertEquals(403,call("GET",base,customer,null).statusCode());
+        assertEquals(409,call("GET","/api/v1/admin/venues/"+pending+"/fit-facts",admin,null).statusCode());
+        var before=json.readTree(call("GET",base,admin,null).body());
+        String facts="""
+            {"banquetCapacity":65,"standingCapacity":null,"capacitySourceUrl":"https://example.test/room",
+             "outsideCateringPolicy":"ALLOWED","cateringSourceUrl":"https://example.test/policy",
+             "cateringConditions":null,"reviewedOn":"%s"}
+            """.formatted(today);
+        assertEquals(409,call("PUT",base,admin,reviewedUpdate(before,facts,false)).statusCode());
+        assertEquals(204,call("PUT",verify,admin,verification).statusCode());
+        var current=json.readTree(call("GET",base,admin,null).body());
+        String payload=reviewedUpdate(current,facts,false);
+        assertEquals(403,call("PUT",base,customer,payload).statusCode());
+        assertEquals(409,call("PUT",base,admin,payload.replace(owner.toString(),UUID.randomUUID().toString())).statusCode());
+        var invalidSource=call("PUT",base,admin,payload.replace("https://example.test/room","https://secret@example.test/room"));
+        assertEquals(400,invalidSource.statusCode(),invalidSource.body());
+        assertEquals(400,call("PUT",base,admin,payload.replace("\"reviewedOn\":\""+today+"\"","\"reviewedOn\":\""+today.minusDays(91)+"\"")).statusCode());
+        assertEquals(400,call("PUT",base,admin,payload.replace("\"banquetCapacity\":65","\"banquetCapacity\":99")).statusCode());
+        var published=call("PUT",base,admin,payload);
+        assertEquals(200,published.statusCode(),published.body());
+        var updated=json.readTree(published.body());
+        assertEquals(65,json.readTree(call("GET",publicFacts,null,null).body()).get("banquetCapacity").asInt());
+        assertEquals(adminId,jdbc.queryForObject("SELECT recorded_by FROM venue_fit_facts WHERE venue_id=?",UUID.class,venue));
+        assertEquals(409,call("PUT",base,admin,payload).statusCode());
+        String search="/api/v1/venues/shortlist?city="+city+"&layout=BANQUET&outsideCateringRequired=true&guestCount=70";
+        assertEquals(0,json.readTree(call("GET",search,null,null).body()).size());
+        assertEquals(422,call("PUT",PATH,customer,draft(venue,70,true,7)).statusCode());
+        // Expired evidence is hidden and cannot cause a false exclusion.
+        jdbc.update("UPDATE venue_fit_facts SET reviewed_on=CURRENT_DATE-91 WHERE venue_id=?",venue);
+        assertEquals(404,call("GET",publicFacts,null,null).statusCode());
+        var expired=json.readTree(call("GET",search,null,null).body());
+        assertEquals(1,expired.size());
+        assertEquals(true,expired.get(0).get("needsConfirmation").asBoolean());
+        assertEquals(true,expired.get(0).get("facts").isNull());
+        assertEquals(200,call("PUT",PATH,customer,draft(venue,70,true,7)).statusCode());
+        // Fresh facts can be restored following a fresh inspection, with a new revision.
+        var stale=json.readTree(call("GET",base,admin,null).body());
+        var refreshed=call("PUT",base,admin,reviewedUpdate(stale,facts,false));
+        assertEquals(200,refreshed.statusCode(),refreshed.body());
+        var fresh=json.readTree(refreshed.body());
+        assertNotEquals(updated.get("revision"),fresh.get("revision"));
+        var saved=json.readTree(call("PUT",PATH,customer,draft(venue,60,true,7)).body());
+        String ref=createReview(customer,saved,venue);
+        assertEquals(200,call("POST","/api/v1/admin/enquiry-reviews/"+ref+"/decision",admin,"{\"outcome\":\"CHECKED\"}").statusCode());
+        String recipient=fresh.get("listing").get("verifiedRecipientId").asText();
+        String share="/api/v1/enquiry-review/"+ref+"/owner-sharing";
+        assertEquals(200,call("PUT",share,customer,"{\"verificationId\":\""+recipient+"\",\"agreedToOwnerReview\":true}").statusCode());
+        // Two concurrent updates from the same inspected revision cannot both succeed.
+        var x=java.util.concurrent.CompletableFuture.supplyAsync(()->{
+            try{return call("PUT",base,admin,reviewedUpdate(fresh,facts.replace("65","66"),false)).statusCode();}
+            catch(Exception e){throw new RuntimeException(e);}
+        });
+        var y=java.util.concurrent.CompletableFuture.supplyAsync(()->{
+            try{return call("PUT",base,admin,reviewedUpdate(fresh,facts.replace("65","67"),false)).statusCode();}
+            catch(Exception e){throw new RuntimeException(e);}
+        });
+        assertEquals(java.util.Set.of(200,409),java.util.Set.of(x.get(),y.get()));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM enquiry_owner_shares WHERE verification_id=?",Integer.class,UUID.fromString(recipient)));
+        var latest=json.readTree(call("GET",base,admin,null).body());
+        assertEquals(200,call("PUT",base,admin,reviewedUpdate(latest,"null",true)).statusCode());
+        assertEquals(404,call("GET",publicFacts,null,null).statusCode());
+        var withdrawn=json.readTree(call("GET",base,admin,null).body());
+        assertEquals(200,call("PUT",base,admin,reviewedUpdate(withdrawn,facts,false)).statusCode());
+        // Renaming a room or moving it cannot revive the old room evidence or consent.
+        jdbc.update("UPDATE venues SET street_address='Changed room address' WHERE id=?",venue);
+        assertEquals(404,call("GET",publicFacts,null,null).statusCode());
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM enquiry_owner_verifications WHERE venue_id=?",Integer.class,venue));
+        assertEquals(409,call("PUT",base,admin,reviewedUpdate(withdrawn,facts,false)).statusCode());
+    }
+
+    private String reviewedUpdate(tools.jackson.databind.JsonNode snapshot,String facts,boolean withdraw) {
+        return """
+            {"expectedListing":%s,"expectedRevision":%s,"independentlyReviewed":true,"withdraw":%s,"facts":%s}
+            """.formatted(snapshot.get("listing"),snapshot.get("revision"),withdraw,facts);
+    }
+
     private String createReview(String token,tools.jackson.databind.JsonNode draft,UUID venue) throws Exception {
         var queued=call("POST","/api/v1/enquiry-review",token,"""
                 {"requestKey":"%s","draftReference":"%s","venueId":"%s","eventDate":"%s",

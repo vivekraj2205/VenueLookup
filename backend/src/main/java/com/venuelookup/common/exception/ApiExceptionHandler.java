@@ -34,6 +34,7 @@ import com.venuelookup.bookings.service.BookingNotFoundException;
 import com.venuelookup.venues.service.InvalidVenueSearchException;
 import com.venuelookup.venues.service.VenueModerationConflictException;
 import com.venuelookup.venues.service.VenueInputException;
+import com.venuelookup.venues.service.ReviewedFitConflictException;
 import com.venuelookup.venues.service.VenueNotFoundException;
 import com.venuelookup.venues.storage.ImageProcessingException;
 
@@ -118,6 +119,11 @@ public class ApiExceptionHandler {
 	@ExceptionHandler(VenueModerationConflictException.class)
 	public ResponseEntity<ProblemDetail> handleModerationConflict() {
 		return problem(HttpStatus.CONFLICT, "Venue moderation conflict", "The venue cannot transition from its current status");
+	}
+
+	@ExceptionHandler(ReviewedFitConflictException.class)
+	public ResponseEntity<ProblemDetail> handleReviewedFitConflict(ReviewedFitConflictException ex) {
+		return problem(HttpStatus.CONFLICT, "Reviewed facts conflict", ex.getMessage());
 	}
 
 	@ExceptionHandler(VenueInputException.class)

@@ -52,6 +52,7 @@ public class CatalogueShortlistService {
 				                         WHEN 'STANDING' THEN f.standing_capacity END AS layout_capacity,
 				           b.guests, b.layout, b.catering
 				    FROM venues v CROSS JOIN brief b LEFT JOIN venue_fit_facts f ON f.venue_id = v.id
+                        AND f.reviewed_on BETWEEN CURRENT_DATE-90 AND CURRENT_DATE
 				    WHERE v.status = 'APPROVED' AND LOWER(v.city) = LOWER(b.city) AND v.capacity >= b.guests%s
 				)
 				SELECT *, (layout <> 'UNSPECIFIED' AND layout_capacity IS NULL)

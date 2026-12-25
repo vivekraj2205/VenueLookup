@@ -192,25 +192,13 @@ Unknowns do not block saving a private draft; they are never shown as a fit.
 The preview also loads current facts when reopening existing drafts.
 Availability is never inferred from catalogue facts.
 
-The reviewed Austin data in `backend/catalogue/austin-reviewed-fit-facts.json`
-covers the Central Library Special Event Center only. Memorial Arch is held
-in `backend/catalogue/austin-held-fit-facts.json` pending reconciliation of
-conflicting capacity evidence; do not publish or route the held room. Facts
-are never imported automatically. For an isolated preview catalogue, an
-operator can explicitly load the library facts after independently matching
-the exact, already-approved room UUID. Outside catering is conditional;
-the shortlist and reopened private draft show the published requirements. Run from the repo root with an authorized,
-non-production `DATABASE_URL`:
-
-```sh
-psql "$DATABASE_URL" \
-  -v special_event_center_id="<existing approved room UUID>" \
-  -v facts_json="$(cat backend/catalogue/austin-reviewed-fit-facts.json)" \
-  -f backend/catalogue/import-reviewed-austin-fit-facts.sql
-```
-
-Use the official source again before relying on an older review. The import
-does not create or publish listings, add prices, reserve space, or send enquiries.
+The Austin library review and Hyderabad research are not automatic imports;
+held/conflicting evidence must stay out of operational records. An authorized
+admin uses the [review operator guide](backend/docs/review-operator.md) to inspect
+an exact approved room and independently verified owner, attest source facts and
+submit a revision-checked update. Stale/future facts are treated as unknown by
+search and enquiry eligibility, not as reasons to exclude or confirm a room.
+No listing, price, reservation, or notification is created by this workflow.
 
 ### Sourced catalogue search
 
