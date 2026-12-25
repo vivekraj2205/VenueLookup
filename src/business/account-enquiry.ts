@@ -160,6 +160,11 @@ export function createAccountEnquiryApi(origin: string, request = globalThis.fet
         email: email.trim(), password, displayName: displayName.trim(), role: 'CUSTOMER', invitationCode,
       }) }))
     },
+    async recover(code: string, newPassword: string): Promise<void> {
+      if (!/^[a-f0-9]{64}$/.test(code) || newPassword.length < 12 ||
+          new TextEncoder().encode(newPassword).length > 72) throw new AccountApiError(400)
+      requireOk(await call('/auth/recover', { method: 'POST', body: JSON.stringify({ code, newPassword }) }))
+    },
     async shortlist(brief: CatalogueBrief): Promise<CatalogueMatch[]> {
       const response = await call(`/venues/shortlist?${catalogueSearchParams(brief)}`)
       requireOk(response)

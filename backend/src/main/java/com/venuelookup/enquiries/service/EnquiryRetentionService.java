@@ -19,6 +19,11 @@ public class EnquiryRetentionService {
                 SELECT token_digest FROM pilot_registration_invites WHERE expires_at <= now()
                 ORDER BY expires_at LIMIT 500 FOR UPDATE SKIP LOCKED)
             """);
+        jdbc.update("""
+            DELETE FROM pilot_customer_recovery WHERE customer_id IN (
+                SELECT customer_id FROM pilot_customer_recovery WHERE expires_at <= now()
+                ORDER BY expires_at LIMIT 500 FOR UPDATE SKIP LOCKED)
+            """);
         // No account deletion here. Withdrawn tombstones outlive the 24h request limit.
         // Row locking + cascade revokes owner sharing as part of deletion.
         jdbc.update("""

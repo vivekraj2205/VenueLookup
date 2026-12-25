@@ -38,6 +38,8 @@ export function AccountEnquiryPanel() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [registering, setRegistering] = useState(false)
+  const [recovering, setRecovering] = useState(false)
+  const [notice, setNotice] = useState('')
   if (!api) return null
   const client = api
 
@@ -81,6 +83,27 @@ export function AccountEnquiryPanel() {
     }
   }
 
+  async function recover(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy) return
+    const form = event.currentTarget
+    const data = new FormData(form)
+    setBusy(true); setError(''); setNotice('')
+    form.reset()
+    try {
+      const password = String(data.get('newPassword') ?? '')
+      if (password !== data.get('confirmation')) throw new AccountApiError(400)
+      await client.recover(String(data.get('recoveryCode') ?? '').trim(), password)
+      setRecovering(false)
+      setNotice('Password changed. Sign in with your new password. Prior sessions are no longer valid.')
+    } catch (e) {
+      setError(e instanceof AccountApiError && e.status === 403 ? 'Recovery code is invalid, expired, or already used.'
+        : e instanceof AccountApiError && e.status === 400 ? 'Check your code and matching passwords (12 characters minimum, 72 UTF-8 bytes maximum).'
+        : e instanceof AccountApiError && e.status === 429 ? 'Too many attempts. Wait before trying again.'
+        : 'Recovery could not be confirmed. Try signing in with the new password or contact your verified operator.')
+    } finally { setBusy(false) }
+  }
+
   return <section className="preferences-panel account-enquiry-panel" aria-labelledby="account-enquiry-title">
     <div>
       <div className="eyebrow">{hosted ? 'DISCOVER · SHORTLIST · REVIEW' : 'OPT-IN ACCOUNT PREVIEW'}</div>
@@ -95,18 +118,28 @@ export function AccountEnquiryPanel() {
         else if (expired) setError('Your session expired. Sign in again to see whether your draft was saved.')
         setSession(null)
       }} />
-      : <form key={registering ? 'register' : 'login'} onSubmit={signIn}>
+      : hosted && recovering ? <form onSubmit={recover}>
+        <h3>Use an operator-issued recovery code</h3>
+        <p>Only an independently verified pilot operator can provide a short-lived code. No reset email is sent. Your existing account and saved drafts remain unchanged.</p>
+        <label>One-time recovery code<input name="recoveryCode" type="password" autoComplete="off" pattern="[a-f0-9]{64}" required minLength={64} maxLength={64} disabled={busy} /></label>
+        <label>New password<input name="newPassword" type="password" autoComplete="new-password" required minLength={12} maxLength={72} disabled={busy} /></label>
+        <label>Confirm new password<input name="confirmation" type="password" autoComplete="new-password" required minLength={12} maxLength={72} disabled={busy} /></label>
+        <button className="button-primary" type="submit" disabled={busy}>Change password</button>
+        <button className="button-outline" type="button" disabled={busy} onClick={() => { setRecovering(false); setError('') }}>Back to sign in</button>
+      </form> : <form key={registering ? 'register' : 'login'} onSubmit={signIn}>
         {hosted && <h3>{registering ? 'Create a customer account' : 'Sign in to save a private enquiry'}</h3>}
         <div className="preferences-grid">
           {hosted && registering && <label>Display name<input name="displayName" autoComplete="name" maxLength={120} required disabled={busy} /></label>}
           <label>Account email<input type="email" name="email" autoComplete="username" maxLength={320} required disabled={busy} /></label>
           <label>Account password<input type="password" name="password" autoComplete={registering ? 'new-password' : 'current-password'} minLength={registering ? 12 : undefined} maxLength={registering ? 72 : 256} required disabled={busy} /></label>
         </div>
-        {hosted && registering && <><label>One-time invitation code<input type="password" name="invitationCode" autoComplete="off" pattern="[a-f0-9]{64}" minLength={64} maxLength={64} required disabled={busy} /></label><p>Registration is invitation-only. Use the email attached to your invitation. This pilot does not independently verify addresses or offer password reset. Your email and display name are used for your account, not shown to venue owners.</p>
+        {hosted && registering && <><label>One-time invitation code<input type="password" name="invitationCode" autoComplete="off" pattern="[a-f0-9]{64}" minLength={64} maxLength={64} required disabled={busy} /></label><p>Registration is invitation-only. Use the email attached to your invitation. This pilot does not automatically verify addresses; customer recovery requires an independently verified operator. Your email and display name are used for your account, not shown to venue owners.</p>
           <label className="registration-consent"><input type="checkbox" name="registrationConsent" required disabled={busy} /> Create my private customer account.</label></>}
         <button type="submit" className="button-primary" disabled={busy}>{busy ? 'Working…' : registering ? 'Create account' : 'Sign in to account'}</button>
         {hosted && <button type="button" className="button-outline" disabled={busy} onClick={() => {setRegistering(!registering);setError('')}}>{registering ? 'Back to sign in' : 'Use a customer invitation'}</button>}
+        {hosted && !registering && <button className="button-outline" type="button" disabled={busy} onClick={() => {setRecovering(true);setError('');setNotice('')}}>Use a recovery code</button>}
       </form>}
+    {notice && !session && <p role="status">{notice}</p>}
     {error && <p role="alert">{error}</p>}
   </section>
 }

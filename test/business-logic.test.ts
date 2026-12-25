@@ -430,3 +430,17 @@ test('customer signup sends only necessary fields and requires explicit consent'
   const wrongRole=createAccountEnquiryApi('https://api.example.org',async()=>Response.json({user:{role:'OWNER'},accessToken:'test-token'}))
   await assert.rejects(wrongRole.register('person@example.test','a-strong-test-password','Test Planner',true,'a'.repeat(64)),AccountApiError)
 })
+
+test('operator recovery sends code and password only in HTTPS request body', async () => {
+  const calls: {url:string;body:string;auth:string|null;credentials?:RequestCredentials}[]=[]
+  const api=createAccountEnquiryApi('https://api.example.org',async(url,init)=>{
+    calls.push({url:String(url),body:String(init?.body),auth:new Headers(init?.headers).get('Authorization'),credentials:init?.credentials})
+    return new Response(null,{status:204})
+  })
+  await assert.rejects(api.recover('bad','replacement-password'),AccountApiError)
+  await assert.rejects(api.recover('a'.repeat(64),'short'),AccountApiError)
+  await assert.rejects(api.recover('a'.repeat(64),'é'.repeat(40)),AccountApiError)
+  assert.equal(calls.length,0)
+  await api.recover('a'.repeat(64),'replacement-password')
+  assert.deepEqual(calls,[{url:'https://api.example.org/api/v1/auth/recover',body:JSON.stringify({code:'a'.repeat(64),newPassword:'replacement-password'}),auth:null,credentials:'omit'}])
+})

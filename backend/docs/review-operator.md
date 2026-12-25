@@ -92,14 +92,14 @@ revocation remove future access, but cannot erase data already viewed.
 
 Use an invite-only restricted environment with HTTPS, edge limits, reviewed
 privacy/retention and controlled operator access. The implemented registration
-has no email verification or password reset. Verify backup expiry and restoration
+has no automatic email verification or self-service password reset. Verify backup expiry and restoration
 and retention backlog monitoring (service must be running). The public sample
 site and production data must never be mixed. No bookings or payment endpoints
 are available in the pilot Spring profile. Real owner onboarding, independently
 checked facts and operational access still require authorization; this runbook
 is not a public launch approval.
 
-## Restricted pilot onboarding (no automatic email or account recovery)
+## Restricted pilot onboarding (no automatic email)
 
 The `pilot` profile requires a single-use, 256-bit invitation code for both
 CUSTOMER and OWNER registration. ADMIN never self-registers. No code is issued
@@ -139,9 +139,44 @@ peer; forwarded client headers are deliberately not trusted. Counters reset
 on process restarts. Keep a small invite-only cohort; configure an upstream
 request-size and rate limit on the chosen host before wider access.
 
-Never reset an account via an unverified email request. There is no self-service
-password reset. If an invited planner loses access, pause sharing and have an
-authorized operator independently verify identity, revoke access and agree a
-documented account/data recovery or deletion process; do not bypass account
-ownership or collect passwords on their behalf. This limitation blocks broad
-public release.
+Never reset an account via an unverified email request. There is no self-service password reset. Use verified operator-assisted recovery below. Do not bypass account ownership or collect passwords on their behalf. This limitation blocks broad public release.
+
+## Verified customer password recovery
+
+Only a privileged database operator, after independently confirming the original
+recipient's identity through an approved channel, may issue a reset code. Never
+issue it merely because someone knows an email address. If verification fails,
+do not reset. No recovery request email, public issuance endpoint, or owner/admin
+self-service exists. Record the authorization and identity verification in the
+restricted operator audit record without recording the raw code/password.
+Generate a new 256-bit code and digest privately as for invitations. Issue a
+single expiring code to the exact customer ID and credential generation; this
+replaces any previous code. In a verified TLS psql session, review the exact
+account mapping before committing:
+
+```sql
+\prompt 'Independently verified customer UUID: ' customer
+\prompt 'SHA-256 digest: ' digest
+BEGIN;
+SELECT id,email,role,credential_version FROM users
+WHERE id=:'customer'::uuid AND role='CUSTOMER' AND password_hash IS NOT NULL FOR UPDATE;
+-- If the mapping is not exact, ROLLBACK instead of continuing.
+INSERT INTO pilot_customer_recovery(customer_id,credential_version,token_digest,issued_at,expires_at)
+SELECT id,credential_version,:'digest',now(),now()+interval '15 minutes'
+FROM users WHERE id=:'customer'::uuid AND role='CUSTOMER' AND password_hash IS NOT NULL
+ON CONFLICT(customer_id) DO UPDATE SET credential_version=excluded.credential_version,
+token_digest=excluded.token_digest,issued_at=excluded.issued_at,expires_at=excluded.expires_at;
+COMMIT;
+```
+
+Deliver the code privately only to the verified customer; they use the recovery
+form or POST /api/v1/auth/recover with JSON code and newPassword over HTTPS.
+No password/token in URL, logs, or operator record. One successful transaction
+consumes the digest and rotates the password and credential generation. All
+older JWTs fail subsequent authentication; requests already admitted may
+complete. Existing private drafts/reviews remain. Revoke unused codes by
+customer_id; expired codes are purged. If compromise is suspected, independently
+verify identity and revoke the existing credential generation and owner shares
+through the restricted incident process before issuing a code. Admin/owner
+recovery is a separate offline, independently verified operator process.
+V15 intentionally invalidates all JWTs issued before the migration.

@@ -41,7 +41,7 @@ This is a separate build, not a runtime role switch or the GitHub Pages demo:
 VITE_PILOT_MODE=1 VITE_PUBLIC_BASE=/ VITE_ENQUIRY_API_ORIGIN=https://api.example.org npm run build
 ```
 
-Set the actual approved HTTPS API origin. Missing or insecure configuration is rejected. The build contains no demo booking, payment or sample venue flow. Planners can search approved records anonymously; single-use email/role-bound invitation registration, private draft, internal review, optional verified-owner sharing and deletion use the actual API. There is no model call, payment, reservation or live notification. The pilot is not a public launch: independent recipient verification and account recovery, verified catalogue onboarding and hosting/recovery gates remain. See [hosted pilot](backend/docs/hosted-pilot.md) and [review operator guide](backend/docs/review-operator.md).
+Set the actual approved HTTPS API origin. Missing or insecure configuration is rejected. The build contains no demo booking, payment or sample venue flow. Planners can search approved records anonymously; single-use email/role-bound invitation registration, private draft, internal review, optional verified-owner sharing and deletion use the actual API. There is no model call, payment, reservation or live notification. The pilot is not a public launch: independent recipient verification, operator-assisted customer recovery, verified catalogue onboarding and hosting/backup gates require operational validation. See [hosted pilot](backend/docs/hosted-pilot.md) and [review operator guide](backend/docs/review-operator.md).
 
 ## Demo walkthrough
 

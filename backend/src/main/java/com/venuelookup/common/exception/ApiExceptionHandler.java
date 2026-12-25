@@ -85,6 +85,11 @@ public class ApiExceptionHandler {
 		return problem(HttpStatus.FORBIDDEN, "Invitation required", exception.getMessage());
 	}
 
+	@ExceptionHandler(com.venuelookup.users.service.InvalidRecoveryException.class)
+	public ResponseEntity<ProblemDetail> handleInvalidRecovery() {
+		return problem(HttpStatus.FORBIDDEN, "Recovery denied", "A valid current customer recovery code is required.");
+	}
+
 	@ExceptionHandler(InvalidRegistrationException.class)
 	public ResponseEntity<ProblemDetail> handleInvalidRegistration(InvalidRegistrationException exception) {
 		return validationProblem(List.of(new FieldViolation(exception.getField(), "invalid_value", exception.getMessage())));

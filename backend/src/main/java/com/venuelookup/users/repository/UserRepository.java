@@ -14,5 +14,5 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
 	boolean existsByEmailIgnoreCase(String email);
 
-    boolean existsByIdAndRole(UUID id, UserRole role);
+    boolean existsByIdAndRoleAndCredentialVersion(UUID id, UserRole role, UUID credentialVersion);
 }

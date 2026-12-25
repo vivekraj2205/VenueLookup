@@ -56,7 +56,8 @@ public class JwtConfiguration {
                     try {
                         var roles = token.getClaimAsStringList("roles");
                         if (roles != null && roles.size() == 1 &&
-                                users.existsByIdAndRole(UUID.fromString(token.getSubject()), UserRole.valueOf(roles.getFirst()))) {
+                                users.existsByIdAndRoleAndCredentialVersion(UUID.fromString(token.getSubject()), UserRole.valueOf(roles.getFirst()),
+                                        UUID.fromString(token.getClaimAsString("credential_version")))) {
                             return OAuth2TokenValidatorResult.success();
                         }
                     } catch (IllegalArgumentException | NullPointerException invalid) {
