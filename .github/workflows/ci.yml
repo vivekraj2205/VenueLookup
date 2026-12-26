@@ -62,6 +62,8 @@ jobs:
           java-version: '21'
           cache: maven
           cache-dependency-path: backend/pom.xml
+      - name: Verify backup archive safety
+        run: python3 -m unittest discover -s backend/ops -p "test_*.py"
       - name: Verify backend
         working-directory: backend
         run: bash ./mvnw -B verify

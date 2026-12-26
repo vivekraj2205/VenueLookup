@@ -79,8 +79,8 @@ API client; do not place admin or owner tokens in the frontend build. Customer
 and owner signup require an independently issued, expiring invitation tied to
 the recipient email and role. Invitations are consumed transactionally and are
 not automatic email verification. Auth POST admission is rate- and concurrency-
-limited per process; retain upstream limits. Keep access limited until a verified
-account recovery procedure is implemented and rehearsed.
+limited per process; retain upstream limits. Use the operator-mediated customer recovery procedure in the review guide;
+keep access limited until identity verification and recovery operations are rehearsed.
 Retention runs in bounded batches after one minute and hourly thereafter during
 uptime. Monitor execution and backlog; sleeping or stopped services cannot
 promise a deletion deadline. Establish backup expiration and recovery controls.
@@ -93,8 +93,8 @@ promise a deletion deadline. Establish backup expiration and recovery controls.
 - Test the exact approved origin, verify disallowed CORS origins do not receive
   access headers, and verify authenticated endpoints cannot expose others'
   drafts. Inspect developer docs and health exposure. Rate-limit at the edge.
-- Backup PostgreSQL and images together; test restoration to isolated
-  resources, rehearse rollback before migrating. Monitor DB/storage quotas,
+- Use the [encrypted backup and quarantine recovery guide](backup-restore.md)
+  for PostgreSQL and images; rehearse rollback before migrating. Monitor DB/storage quotas,
   API errors and memory; stop or degrade gracefully at limits instead of
   enabling paid overages.
 - A real public site still requires source-backed venue coverage, owner
