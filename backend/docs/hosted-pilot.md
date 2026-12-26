@@ -85,6 +85,70 @@ Approved listings are public; only the owning account or administrator may
 read unpublished images with a valid bearer token; orphaned storage is denied.
 Previously downloaded or cached bytes cannot be recalled.
 
+### Standalone direct TLS edge
+
+Use [pilot-nginx.conf](../ops/pilot-nginx.conf) on an approved, persistent
+VM with the security-patched nginx release. As of Dec 26, 2026, upstream
+stable 1.30.9+ or mainline 1.31.11+ (or a documented vendor backport)
+addresses [CVE-2026-141128 and related fixes](https://nginx.org/en/security_advisories.html).
+[Debian's tracker](https://security-tracker.debian.org/tracker/CVE-2026-141128)
+still flags Trixie's 1.26.3-3+deb13u12 for the TLS issue; do not deploy it
+publicly merely because it passes a local configuration test. Check the
+actual host's distribution security advisories again before launch. CI
+uses the runner package only for disposable loopback testing. Replace the four placeholders with the actual API DNS name (no scheme
+or port), bind address/port (normally `0.0.0.0:443`, plus an independently
+configured IPv6 listener if needed), and absolute PEM certificate/key
+paths. Do not use the local self-signed test certificate on a public host.
+Provision certificate issuance and renewal separately, verify the hostname
+and chain, and test renewal/reload. Give the proxy a private 0700 runtime
+prefix with writable temp/log/PID paths and certificate read access, separate
+from the database, API secrets and image directory. Keep any capability to
+bind a privileged port limited to the service; don't make the app root.
+Run `nginx -e stderr -p /var/lib/venuelookup-proxy/ -c /etc/venuelookup/pilot-nginx.conf -t`
+before starting/reloading the dedicated service; don't overwrite an existing
+system web server. Firewall off port 8080 from the network. On the VM, the
+Java server must bind only to 127.0.0.1; this config is not usable as-is
+behind an untrusted CDN or another load balancer.
+
+The proxy uses TLS 1.2/1.3, rejects mismatched Host and non-API routes
+(except status-only health), filters encoded bodies, transfer framing,
+oversized queries, unexpected multipart, and buffers bounded bodies before
+forwarding. It removes standard forwarding/real-IP headers and uses the
+actual transport IP for rate and connection limits. It enforces 120/min
+per IP and 150/min at the edge (burst 10), 10/min for authentication
+routes (burst 2), up to 8/12 connections after headers, fixed worker and
+header/body/idle/upstream timeouts; Java retains its independent limits.
+These are small-pilot defaults, not distributed abuse protection or
+large-load guarantees. Rate responses emitted by nginx carry Retry-After
+and no-store; edge errors do not automatically receive application CORS
+headers, so the browser may show a generic network failure. Do not
+increase limits or expose the upstream to work around this. Access
+logging is disabled; protect/rotate the error log and never put tokens,
+credentials or personal details in a URL. Configure an independently
+managed firewall and monitoring; connection limits apply after headers,
+and timeout limits are inactivity limits, not complete-request deadlines.
+
+Rehearse locally against a newly created synthetic TLS PostgreSQL instance
+and the packaged application:
+
+```sh
+cd backend && ./mvnw -B verify && cd ..
+PG_BIN=/usr/lib/postgresql/17/bin NGINX_BIN=/usr/sbin/nginx bash backend/ops/rehearse-proxy.sh
+```
+
+The rehearsal uses loopback-only ports 8080, 15441 and 18443, temporary
+certificates and test credentials, verifies actual TLS, CORS, security
+boundaries and bounded bursts, then stops its own processes and removes
+the temporary files. Never run it against a live database or endpoint.
+Local Dec 26 rehearsal with upstream nginx 1.30.9, PostgreSQL 17.12 and the
+unchanged packaged Spring Boot backend passed; all 16 migrations ran, and
+a 24-request local burst accepted 10 requests, throttled 14 with 429 and
+recovered. With the documented JVM bounds, one measured app startup was
+29 seconds (~377 MiB RSS), rising to ~380 MiB after that small burst.
+That is not a capacity or latency benchmark and excludes nginx, PostgreSQL
+and OS memory. Provider network, quotas, certificate renewal, deployment
+memory and persistent storage still need independent live verification.
+
 Use a public-CA database certificate trusted by Java's JVM trust store.
 See [release decision and hosting gates](release-readiness.md) before provisioning.
 See [Neon secure connections](https://neon.com/docs/connect/connect-securely).

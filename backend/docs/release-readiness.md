@@ -44,7 +44,7 @@ Do not substitute trials or paid upgrades for a sustainable zero-cost host.
 | Gate | Status |
 | --- | --- |
 | Search, evidence, consent, authentication, role boundaries | Implemented; tested with synthetic PostgreSQL records and browser/API checks in the development environment. |
-| Image visibility, input and request limits | Application controls implemented; verify chosen provider/proxy HTTP handling, quotas, load and memory limits before opening access. |
+| Image visibility, input and request limits | Application controls and standalone direct TLS proxy template implemented; passed synthetic local packaged-app rehearsal with patched nginx 1.30.9; chosen-provider network, quotas, load and memory remain unverified. |
 | Data deletion and encrypted backup | Implemented; synthetic restore rehearsal. Establish independent erasure/revocation ledger, durable backup location, retention and operational procedures. |
 | Real infrastructure | Not provisioned. Need owner-approved account/host access, HTTPS routing, secret injection, private DB, persistent volume and actual provider compatibility/price checks. |
 | Real venue supply | Held research candidates are not approved inventory. Need independently mapped, current source facts and operator/owner consent; no invented results or scraped copyrighted images. |

@@ -67,3 +67,10 @@ jobs:
       - name: Verify backend
         working-directory: backend
         run: bash ./mvnw -B verify
+      - name: Rehearse direct TLS edge with disposable PostgreSQL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nginx postgresql
+          PG_BIN="$(dirname "$(find /usr/lib/postgresql -name initdb -type f | sort -V | tail -1)")"
+          test -x "$PG_BIN/initdb"
+          PG_BIN="$PG_BIN" NGINX_BIN="$(command -v nginx)" bash backend/ops/rehearse-proxy.sh
