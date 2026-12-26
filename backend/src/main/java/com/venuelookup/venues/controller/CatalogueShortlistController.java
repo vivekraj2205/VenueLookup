@@ -29,7 +29,10 @@ public class CatalogueShortlistController {
 			@RequestParam @NotBlank @Size(max = 100) String city,
 			@RequestParam @Min(1) @Max(10000) int guestCount,
 			@RequestParam(defaultValue = "UNSPECIFIED") Layout layout,
-			@RequestParam(defaultValue = "false") boolean outsideCateringRequired) {
-		return service.search(city, guestCount, layout, outsideCateringRequired);
+			@RequestParam(defaultValue = "false") boolean outsideCateringRequired,
+			@RequestParam(required = false) @Size(max = 40) String event,
+			@RequestParam(required = false) @Size(max = 10) String space,
+			@RequestParam(required = false) @Size(max = 11) List<@NotBlank @Size(max = 40) String> amenities) {
+		return service.search(city, guestCount, layout, outsideCateringRequired, event, space, amenities);
 	}
 }

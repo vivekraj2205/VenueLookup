@@ -1,0 +1,182 @@
+# Restricted pilot review operator guide
+
+There is no admin/owner role picker in the hosted customer UI. This guide is
+for authorized operators using a private HTTPS API client. No live venue
+notification, contact details or reservation is produced by this workflow.
+Treat all example UUIDs as placeholders, never run these on real records by
+copy/pasting unexamined commands. Do not save or share credentials, tokens,
+request bodies or private event data in logs, screenshots, Git or public tools.
+
+## 1. Verify listing and owner independently
+
+- Use the actual owner account to create a listing via `POST /api/v1/owner/venues`
+  with the approved data and only authorized images. Review using `GET
+  /api/v1/admin/venues?status=PENDING&page=0&size=20`; approve with `POST
+  /api/v1/admin/venues/{venueId}/approve` only after checking listing identity.
+  Otherwise use `POST .../{venueId}/reject` with a reason.
+- Inspect `GET /api/v1/venues/{venueId}/fit-facts`; verify the exact room,
+  layout, date, provenance and outside-catering conditions. Research-only
+  held catalogue records are not approved listings. Do not invent prices,
+  capacities or availability, or import held evidence into operational records.
+- Use independently authorized identity/association evidence before attesting
+  exact owner profile ID. As admin `PUT
+  /api/v1/admin/venues/{venueId}/enquiry-owner-verification` with
+  `{"expectedOwnerProfileId":"<verified UUID>","independentlyVerified":true}`.
+  `DELETE` on this same path revokes shared access. A new verification requires
+  new customer consent. Listing approval alone is not owner verification.
+
+### Publish reviewed facts only against an independently matched room
+
+This replaces the old manual SQL importer. The JSON research files are evidence
+notes, not deployable catalogue records. Do not use them as bulk imports.
+
+- Sign in as admin, complete the independent owner association verification
+  above, and inspect `GET /api/v1/admin/venues/{venueId}/fit-facts`. This returns
+  the exact approved listing (room name, address, city/state, maximum capacity,
+  current owner profile and verified recipient, listing timestamp), the current
+  facts and their revision (null if absent). Nothing is changed.
+- Check the original official source again, exact room and layout (not reception
+  inferred as standing), scope of catering conditions, and review date.
+  Confirm the authorized association separately. Unknown facts stay null.
+- Use `PUT` on the same endpoint, copy the exact `listing` object into
+  `expectedListing`, copy `revision` into `expectedRevision`, and provide
+  `"independentlyReviewed":true,"withdraw":false,"facts":{...}` with nullable
+  `banquetCapacity,standingCapacity,capacitySourceUrl,outsideCateringPolicy,
+  cateringSourceUrl,cateringConditions,reviewedOn` fields. Each known fact needs
+  a credential-free HTTPS source and review date within 90 days. Capacity may
+  not exceed the reviewed general maximum. No outbound model or network call
+  takes place. The service locks the current listing and verified association.
+- If a source is contradicted or must be withdrawn, use the same inspected
+  mapping/revision with `"independentlyReviewed":true,"withdraw":true,"facts":null`.
+  A stale listing or revision returns 409; inspect again rather than blindly retry.
+  Changing/withdrawing facts revokes existing owner shares (new customer consent
+  is required for future access); previous CHECKED statuses are historical.
+  A change to room identity/address/location/owner/capacity invalidates attached
+  evidence and its verified recipient, even if the listing is approved again.
+- Public reads, shortlist and draft/review admission ignore expired or future
+  evidence. Unknown facts still require confirmation. Internal CHECKED and owner
+  access require fresh evidence as before. Neither a published source nor an
+  operator attestation confirms inventory, availability, price or reservation.
+
+## 2. Process the private internal review queue
+
+1. Sign in as an authorized admin with `POST /api/v1/auth/login`; use its
+   short-lived bearer token privately in the Authorization header. Retrieve
+   `GET /api/v1/admin/enquiry-reviews?page=0&size=25`. Each page contains at
+   most 50 rows. Do not copy the review snapshot out of the system.
+2. For each reference, check the approved listing and current published
+   layout-specific evidence; a conditional catering policy is not an
+   unconditional match. A stale source, unclear requirement or unverified
+   availability is not proof. Record `POST
+   /api/v1/admin/enquiry-reviews/{reference}/decision` with
+   `{"outcome":"CHECKED"}` only when the published facts support the
+   requested layout and catering criteria; otherwise use
+   `{"outcome":"NEEDS_CONFIRMATION"}`. Backend rejects invalid CHECKED
+   decisions. Neither disposition asserts availability or venue approval.
+3. A repeat of the same decision is idempotent; a changed decision conflicts.
+   Withdrawn/deleted reviews should not be processed. The customer can refresh
+   in the hosted UI; do not send a separate notification without permission.
+
+## 3. Verified-owner viewing
+
+After CHECKED, the customer must explicitly opt in to the exact independently
+verified recipient via the customer UI; never grant on their behalf. An
+approved owner uses their own token with `GET
+/api/v1/owner/enquiry-reviews?page=0&size=25`. Returned fields are reference,
+venue ID, date, guest count, layout and outside-catering requirement only.
+Customer identifiers, contact data and draft references are not returned.
+Rights are checked on every fetch. Withdrawal, deletion or verification
+revocation remove future access, but cannot erase data already viewed.
+
+## 4. Safety gates before external access
+
+Use an invite-only restricted environment with HTTPS, edge limits, reviewed
+privacy/retention and controlled operator access. The implemented registration
+has no automatic email verification or self-service password reset. Verify backup expiry and restoration
+and retention backlog monitoring (service must be running). The public sample
+site and production data must never be mixed. No bookings or payment endpoints
+are available in the pilot Spring profile. Real owner onboarding, independently
+checked facts and operational access still require authorization; this runbook
+is not a public launch approval.
+
+## Restricted pilot onboarding (no automatic email)
+
+The `pilot` profile requires a single-use, 256-bit invitation code for both
+CUSTOMER and OWNER registration. ADMIN never self-registers. No code is issued
+by the public API. Bind each invite to the exact normalized email and role;
+verify the recipient independently before giving them the code in an approved
+private channel. This is not automated email verification. Owner invitations do
+not confer venue verification or approval. No actual invitation is sent by this
+application.
+
+An authorized database operator can generate a code on a trusted local machine:
+`openssl rand -hex 32`. Keep the code private and compute the SHA-256 digest of
+the exact 64 lower-case hexadecimal characters (no trailing newline): use a
+secure local prompt, not a command-line argument or shell history. Store **only**
+the digest. In a verified TLS psql session:
+
+```sql
+\prompt 'SHA-256 digest: ' digest
+\prompt 'Verified recipient email: ' email
+\prompt 'CUSTOMER or OWNER: ' role
+INSERT INTO pilot_registration_invites (token_digest,email,role,expires_at)
+VALUES (:'digest',lower(btrim(:'email')),:'role',now()+interval '24 hours');
+```
+
+Deliver the original code once to that recipient; never paste it into a URL,
+repository, log, shared chat, or analytics. The frontend accepts it in a
+password-style field and sends it only inside the HTTPS registration body.
+Use the same email and role at signup. The database deletes the digest in the
+account transaction, so concurrent replay cannot create another account and
+rollback preserves an unused invite. To revoke, delete the row by digest.
+Expired invitations are rejected immediately and purged by bounded hourly
+housekeeping (monitor if the service sleeps).
+
+Authentication POSTs are capped at 12 requests per transport peer and 60
+globally per minute per process, with at most four in-flight authentication requests, before body parsing/BCrypt, in addition to the
+existing login-failure throttle. A shared reverse proxy may appear as one
+peer; forwarded client headers are deliberately not trusted. Counters reset
+on process restarts. Keep a small invite-only cohort; configure an upstream
+request-size and rate limit on the chosen host before wider access.
+
+Never reset an account via an unverified email request. There is no self-service password reset. Use verified operator-assisted recovery below. Do not bypass account ownership or collect passwords on their behalf. This limitation blocks broad public release.
+
+## Verified customer password recovery
+
+Only a privileged database operator, after independently confirming the original
+recipient's identity through an approved channel, may issue a reset code. Never
+issue it merely because someone knows an email address. If verification fails,
+do not reset. No recovery request email, public issuance endpoint, or owner/admin
+self-service exists. Record the authorization and identity verification in the
+restricted operator audit record without recording the raw code/password.
+Generate a new 256-bit code and digest privately as for invitations. Issue a
+single expiring code to the exact customer ID and credential generation; this
+replaces any previous code. In a verified TLS psql session, review the exact
+account mapping before committing:
+
+```sql
+\prompt 'Independently verified customer UUID: ' customer
+\prompt 'SHA-256 digest: ' digest
+BEGIN;
+SELECT id,email,role,credential_version FROM users
+WHERE id=:'customer'::uuid AND role='CUSTOMER' AND password_hash IS NOT NULL FOR UPDATE;
+-- If the mapping is not exact, ROLLBACK instead of continuing.
+INSERT INTO pilot_customer_recovery(customer_id,credential_version,token_digest,issued_at,expires_at)
+SELECT id,credential_version,:'digest',now(),now()+interval '15 minutes'
+FROM users WHERE id=:'customer'::uuid AND role='CUSTOMER' AND password_hash IS NOT NULL
+ON CONFLICT(customer_id) DO UPDATE SET credential_version=excluded.credential_version,
+token_digest=excluded.token_digest,issued_at=excluded.issued_at,expires_at=excluded.expires_at;
+COMMIT;
+```
+
+Deliver the code privately only to the verified customer; they use the recovery
+form or POST /api/v1/auth/recover with JSON code and newPassword over HTTPS.
+No password/token in URL, logs, or operator record. One successful transaction
+consumes the digest and rotates the password and credential generation. All
+older JWTs fail subsequent authentication; requests already admitted may
+complete. Existing private drafts/reviews remain. Revoke unused codes by
+customer_id; expired codes are purged. If compromise is suspected, independently
+verify identity and revoke the existing credential generation and owner shares
+through the restricted incident process before issuing a code. Admin/owner
+recovery is a separate offline, independently verified operator process.
+V15 intentionally invalidates all JWTs issued before the migration.

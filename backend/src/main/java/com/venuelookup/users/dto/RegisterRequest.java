@@ -13,5 +13,6 @@ public record RegisterRequest(
 		@NotBlank @Size(max = 120) String displayName,
 		@NotNull UserRole role,
 		@Size(max = 160) String businessName,
-		@Size(max = 32) String phoneNumber) {
+		@Size(max = 32) String phoneNumber,
+		@Size(max = 64) String invitationCode) {
 }

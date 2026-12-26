@@ -17,11 +17,13 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
+import com.venuelookup.enquiries.service.EnquiryReviewConflictException;
 
 import com.venuelookup.enquiries.service.EnquiryVenueIneligibleException;
 import com.venuelookup.users.service.EmailAlreadyRegisteredException;
 import com.venuelookup.users.service.InvalidCredentialsException;
 import com.venuelookup.users.service.InvalidRegistrationException;
+import com.venuelookup.users.service.InvalidInvitationException;
 import com.venuelookup.users.service.LoginThrottledException;
 import com.venuelookup.users.service.OwnerProfileNotFoundException;
 import com.venuelookup.users.service.UserNotFoundException;
@@ -32,6 +34,7 @@ import com.venuelookup.bookings.service.BookingNotFoundException;
 import com.venuelookup.venues.service.InvalidVenueSearchException;
 import com.venuelookup.venues.service.VenueModerationConflictException;
 import com.venuelookup.venues.service.VenueInputException;
+import com.venuelookup.venues.service.ReviewedFitConflictException;
 import com.venuelookup.venues.service.VenueNotFoundException;
 import com.venuelookup.venues.storage.ImageProcessingException;
 
@@ -77,6 +80,16 @@ public class ApiExceptionHandler {
 				.body(problem);
 	}
 
+	@ExceptionHandler(InvalidInvitationException.class)
+	public ResponseEntity<ProblemDetail> handleInvalidInvitation(InvalidInvitationException exception) {
+		return problem(HttpStatus.FORBIDDEN, "Invitation required", exception.getMessage());
+	}
+
+	@ExceptionHandler(com.venuelookup.users.service.InvalidRecoveryException.class)
+	public ResponseEntity<ProblemDetail> handleInvalidRecovery() {
+		return problem(HttpStatus.FORBIDDEN, "Recovery denied", "A valid current customer recovery code is required.");
+	}
+
 	@ExceptionHandler(InvalidRegistrationException.class)
 	public ResponseEntity<ProblemDetail> handleInvalidRegistration(InvalidRegistrationException exception) {
 		return validationProblem(List.of(new FieldViolation(exception.getField(), "invalid_value", exception.getMessage())));
@@ -111,6 +124,11 @@ public class ApiExceptionHandler {
 	@ExceptionHandler(VenueModerationConflictException.class)
 	public ResponseEntity<ProblemDetail> handleModerationConflict() {
 		return problem(HttpStatus.CONFLICT, "Venue moderation conflict", "The venue cannot transition from its current status");
+	}
+
+	@ExceptionHandler(ReviewedFitConflictException.class)
+	public ResponseEntity<ProblemDetail> handleReviewedFitConflict(ReviewedFitConflictException ex) {
+		return problem(HttpStatus.CONFLICT, "Reviewed facts conflict", ex.getMessage());
 	}
 
 	@ExceptionHandler(VenueInputException.class)
@@ -209,6 +227,11 @@ public class ApiExceptionHandler {
 	@ExceptionHandler(EnquiryVenueIneligibleException.class)
 	public ResponseEntity<ProblemDetail> handleEnquiryVenueIneligible(EnquiryVenueIneligibleException exception) {
 		return problem(HttpStatus.UNPROCESSABLE_CONTENT, "Venue does not fit enquiry", exception.getMessage());
+	}
+
+	@ExceptionHandler(EnquiryReviewConflictException.class)
+	public ResponseEntity<ProblemDetail> handleEnquiryReviewConflict(EnquiryReviewConflictException exception) {
+		return problem(HttpStatus.CONFLICT, "Enquiry review conflict", exception.getMessage());
 	}
 
 	@ExceptionHandler(Exception.class)

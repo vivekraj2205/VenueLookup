@@ -1,18 +1,21 @@
 import './AccountEnquiryPanel.css'
 import { useEffect, useState, type FormEvent } from 'react'
 import {
-  accountApiOrigin, AccountApiError, createAccountEnquiryApi, draftFitNotes, httpsSource, knownFitConflict,
-  type AccountDraft, type AccountVenue, type EnquiryLayout, type VenueFitFacts,
-  type CatalogueBrief, type CatalogueMatch,
+  accountApiOrigin, hostedPilotOrigin, AccountApiError, createAccountEnquiryApi, draftFitNotes, httpsSource, knownFitConflict,
+  type AccountDraft, type AccountReview, type OwnerRecipient, type AccountVenue, type EnquiryLayout, type VenueFitFacts,
+  type CatalogueBrief, type CatalogueMatch, catalogueListingNotes, reviewStatusText,
 } from './business/account-enquiry'
 import { formatLocalDate, getLocalDateString } from './business/local-date'
+import { CATALOGUE_BRIEF_LIMIT, catalogueAmenities, catalogueEvents, emptyCatalogueBrief, parseCatalogueBrief, type CatalogueBriefFields } from './business/catalogue-brief'
 
-const origin = accountApiOrigin(import.meta.env.VITE_ENQUIRY_API_ORIGIN)
+const hosted = import.meta.env.VITE_PILOT_MODE === '1'
+const origin = hosted ? hostedPilotOrigin(import.meta.env.VITE_ENQUIRY_API_ORIGIN) : accountApiOrigin(import.meta.env.VITE_ENQUIRY_API_ORIGIN)
 const api = origin ? createAccountEnquiryApi(origin) : null
 
 type Session = {
   token: string
   draft: AccountDraft | null
+  review: AccountReview | null
   venues: AccountVenue[]
   hasNext: boolean
   suggestion?: CatalogueBrief & { venueId: string }
@@ -23,6 +26,7 @@ function errorMessage(error: unknown, fallback: string) {
   if (error.status === 401) return 'Sign-in failed or expired. Check your credentials and try again.'
   if (error.status === 403) return 'Use a customer account for account drafts.'
   if (error.status === 422) return 'That venue is no longer approved or cannot fit your guest count, layout or catering requirements.'
+  if (error.status === 409) return 'Review not queued. Sign in again to check your current draft and any pending review, or wait if you reached the daily limit.'
   if (error.status === 400) return 'Check the venue, event date, guest count and save permission.'
   if (error.status === 429) return 'Too many attempts. Wait before trying again.'
   return fallback
@@ -33,6 +37,9 @@ export function AccountEnquiryPanel() {
   const [suggestion, setSuggestion] = useState<Session['suggestion']>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [registering, setRegistering] = useState(false)
+  const [recovering, setRecovering] = useState(false)
+  const [notice, setNotice] = useState('')
   if (!api) return null
   const client = api
 
@@ -45,51 +52,104 @@ export function AccountEnquiryPanel() {
     const data = new FormData(form)
     const password = String(data.get('password') ?? '')
     form.reset()
+    let created = false
     try {
-      const token = await client.login(String(data.get('email') ?? '').trim(), password)
-      const [draft, venues] = await Promise.all([client.get(token), client.venues()])
-      const preferred = draft?.venueId ?? suggestion?.venueId
+      const email = String(data.get('email') ?? '').trim()
+      const token = hosted && registering
+        ? await client.register(email, password, String(data.get('displayName') ?? ''), data.get('registrationConsent') === 'on', String(data.get('invitationCode') ?? '').trim())
+        : await client.login(email, password)
+      created = hosted && registering
+      if (created) setRegistering(false)
+      const [draft, venues, review] = await Promise.all([client.get(token), client.venues(), client.review(token)])
+      const preferred = draft?.venueId ?? review?.venueId ?? suggestion?.venueId
       const preferredVenue = preferred && !venues.content.some(venue => venue.id === preferred)
         ? await client.venue(preferred).catch(() => null)
         : null
       setSession({
-        token, draft, venues: preferredVenue ? [...venues.content, preferredVenue] : venues.content,
+        token, draft, review, venues: preferredVenue ? [...venues.content, preferredVenue] : venues.content,
         hasNext: venues.hasNext, suggestion: draft ? undefined : suggestion,
       })
       setSuggestion(undefined)
     } catch (error) {
-      setError(errorMessage(error, 'Could not open your account draft. Check the API connection and try again.'))
+      if (created) setError('Account created, but its data could not be loaded. Sign in again.')
+      else if (hosted && registering) setError(error instanceof AccountApiError && error.status === 400
+        ? 'Check your invitation code, name, email and password (12 characters minimum, 72 UTF-8 bytes maximum).'
+        : error instanceof AccountApiError && error.status === 403 ? 'The invitation is invalid, expired, already used, or for another account.'
+        : error instanceof AccountApiError && error.status === 429 ? 'Too many attempts. Wait before trying again.'
+        : 'Account creation could not be confirmed. If you already have an account, sign in; otherwise check the connection and retry.')
+      else setError(errorMessage(error, 'Could not open your account draft. Check the API connection and try again.'))
     } finally {
       setBusy(false)
     }
   }
 
+  async function recover(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy) return
+    const form = event.currentTarget
+    const data = new FormData(form)
+    setBusy(true); setError(''); setNotice('')
+    form.reset()
+    try {
+      const password = String(data.get('newPassword') ?? '')
+      if (password !== data.get('confirmation')) throw new AccountApiError(400)
+      await client.recover(String(data.get('recoveryCode') ?? '').trim(), password)
+      setRecovering(false)
+      setNotice('Password changed. Sign in with your new password. Prior sessions are no longer valid.')
+    } catch (e) {
+      setError(e instanceof AccountApiError && e.status === 403 ? 'Recovery code is invalid, expired, or already used.'
+        : e instanceof AccountApiError && e.status === 400 ? 'Check your code and matching passwords (12 characters minimum, 72 UTF-8 bytes maximum).'
+        : e instanceof AccountApiError && e.status === 429 ? 'Too many attempts. Wait before trying again.'
+        : 'Recovery could not be confirmed. Try signing in with the new password or contact your verified operator.')
+    } finally { setBusy(false) }
+  }
+
   return <section className="preferences-panel account-enquiry-panel" aria-labelledby="account-enquiry-title">
     <div>
-      <div className="eyebrow">OPT-IN ACCOUNT PREVIEW</div>
-      <h2 id="account-enquiry-title">Private account enquiry</h2>
-      <p>Save one private draft to your account and reopen it after signing in on another device. This is separate from the browser demo. No venue is notified.</p>
+      <div className="eyebrow">{hosted ? 'DISCOVER · SHORTLIST · REVIEW' : 'OPT-IN ACCOUNT PREVIEW'}</div>
+      <h2 id="account-enquiry-title">{hosted ? 'Find venues for your event' : 'Private account enquiry'}</h2>
+      <p>Save one private draft to your account and reopen it after signing in on another device. {!hosted && 'This is separate from the browser demo. '}No venue is notified.</p>
     </div>
-    <CatalogueShortlist onChoose={!session && !busy ? (brief, venueId) => setSuggestion({ ...brief, venueId }) : undefined} />
-    {suggestion && !session && <p role="status">Selection ready. Sign in to review a private draft. Nothing has been saved.</p>}
+    <CatalogueShortlist onChoose={!session && !busy ? (brief, venueId) => setSuggestion({ ...brief, venueId }) : undefined} onReset={() => setSuggestion(undefined)} />
+    {suggestion && !session && <p role="status">Selection ready. Sign in to review a private draft. The draft carries the venue, guest count, layout and catering requirement only; other search preferences need separate confirmation. Nothing has been saved.</p>}
     {session
-      ? <SignedInDraft session={session} signOut={(expired) => {
-        if (expired) setError('Your session expired. Sign in again to see whether your draft was saved.')
+      ? <SignedInDraft session={session} signOut={(expired, deleted) => {
+        if (deleted) setError("Your account and enquiry data were deleted.")
+        else if (expired) setError('Your session expired. Sign in again to see whether your draft was saved.')
         setSession(null)
       }} />
-      : <form onSubmit={signIn}>
+      : hosted && recovering ? <form onSubmit={recover}>
+        <h3>Use an operator-issued recovery code</h3>
+        <p>Only an independently verified pilot operator can provide a short-lived code. No reset email is sent. Your existing account and saved drafts remain unchanged.</p>
+        <label>One-time recovery code<input name="recoveryCode" type="password" autoComplete="off" pattern="[a-f0-9]{64}" required minLength={64} maxLength={64} disabled={busy} /></label>
+        <label>New password<input name="newPassword" type="password" autoComplete="new-password" required minLength={12} maxLength={72} disabled={busy} /></label>
+        <label>Confirm new password<input name="confirmation" type="password" autoComplete="new-password" required minLength={12} maxLength={72} disabled={busy} /></label>
+        <button className="button-primary" type="submit" disabled={busy}>Change password</button>
+        <button className="button-outline" type="button" disabled={busy} onClick={() => { setRecovering(false); setError('') }}>Back to sign in</button>
+      </form> : <form key={registering ? 'register' : 'login'} onSubmit={signIn}>
+        {hosted && <h3>{registering ? 'Create a customer account' : 'Sign in to save a private enquiry'}</h3>}
         <div className="preferences-grid">
-          <label>Account email<input type="email" name="email" autoComplete="username" required /></label>
-          <label>Account password<input type="password" name="password" autoComplete="current-password" required /></label>
+          {hosted && registering && <label>Display name<input name="displayName" autoComplete="name" maxLength={120} required disabled={busy} /></label>}
+          <label>Account email<input type="email" name="email" autoComplete="username" maxLength={320} required disabled={busy} /></label>
+          <label>Account password<input type="password" name="password" autoComplete={registering ? 'new-password' : 'current-password'} minLength={registering ? 12 : undefined} maxLength={registering ? 72 : 256} required disabled={busy} /></label>
         </div>
-        <button type="submit" className="button-primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in to account'}</button>
+        {hosted && registering && <><label>One-time invitation code<input type="password" name="invitationCode" autoComplete="off" pattern="[a-f0-9]{64}" minLength={64} maxLength={64} required disabled={busy} /></label><p>Registration is invitation-only. Use the email attached to your invitation. This pilot does not automatically verify addresses; customer recovery requires an independently verified operator. Your email and display name are used for your account, not shown to venue owners.</p>
+          <label className="registration-consent"><input type="checkbox" name="registrationConsent" required disabled={busy} /> Create my private customer account.</label></>}
+        <button type="submit" className="button-primary" disabled={busy}>{busy ? 'Working…' : registering ? 'Create account' : 'Sign in to account'}</button>
+        {hosted && <button type="button" className="button-outline" disabled={busy} onClick={() => {setRegistering(!registering);setError('')}}>{registering ? 'Back to sign in' : 'Use a customer invitation'}</button>}
+        {hosted && !registering && <button className="button-outline" type="button" disabled={busy} onClick={() => {setRecovering(true);setError('');setNotice('')}}>Use a recovery code</button>}
       </form>}
+    {notice && !session && <p role="status">{notice}</p>}
     {error && <p role="alert">{error}</p>}
   </section>
 }
 
-function SignedInDraft({ session, signOut }: { session: Session; signOut: (expired?: boolean) => void }) {
+function SignedInDraft({ session, signOut }: { session: Session; signOut: (expired?: boolean, deleted?: boolean) => void }) {
   const [draft, setDraft] = useState(session.draft)
+  const [review, setReview] = useState(session.review)
+  const [reviewConsent, setReviewConsent] = useState(false)
+  const [confirmWithdraw, setConfirmWithdraw] = useState(false)
+  const [reviewKey, setReviewKey] = useState<{snapshot: string; key: string} | null>(null)
   const [prefill, setPrefill] = useState(session.suggestion)
   const [editing, setEditing] = useState(!session.draft)
   const [venues, setVenues] = useState(session.venues)
@@ -98,6 +158,8 @@ function SignedInDraft({ session, signOut }: { session: Session; signOut: (expir
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleteAccountOpen, setDeleteAccountOpen] = useState(false)
+  const [deleteConsent, setDeleteConsent] = useState(false)
   const selected = venues.find(venue => venue.id === draft?.venueId)
   const client = api!
   const [venueChoice, setVenueChoice] = useState(draft?.venueId ?? session.suggestion?.venueId ?? '')
@@ -149,6 +211,7 @@ function SignedInDraft({ session, signOut }: { session: Session; signOut: (expir
     void handle(async () => {
       const saved = await client.save(session.token, input, consent)
       setDraft(saved)
+      setReviewConsent(false)
       setPrefill(undefined)
       setEditing(false)
     })
@@ -156,10 +219,68 @@ function SignedInDraft({ session, signOut }: { session: Session; signOut: (expir
 
   return <>
     <button type="button" className="button-outline" onClick={() => signOut()} disabled={busy}>Sign out of account</button>
+    <section aria-label="Account privacy">
+      <p>Private drafts and active reviews expire after 90 days (draft inactivity or review creation), or 30 days after the event. Withdrawn retry records expire after 7 days. Cleanup runs hourly in the hosted pilot.</p>
+      {!deleteAccountOpen ? <button type="button" className="button-outline" disabled={busy} onClick={() => setDeleteAccountOpen(true)}>Delete my account permanently</button>
+        : <form onSubmit={event => {
+          event.preventDefault()
+          if (!deleteConsent || busy) return
+          const form = event.currentTarget
+          const password = String(new FormData(form).get('deletionPassword') ?? '')
+          form.reset(); setDeleteConsent(false); setError(''); setBusy(true)
+          void client.deleteAccount(session.token, password, deleteConsent).then(
+            () => signOut(false, true),
+            e => setError(e instanceof AccountApiError && e.status === 409
+              ? 'Deletion blocked by existing records. No account data was removed.'
+              : e instanceof AccountApiError && e.status === 401
+              ? 'Password or session invalid. Check your credentials.'
+              : e instanceof AccountApiError && e.status === 429
+              ? 'Too many attempts. Wait before trying again.'
+              : 'Deletion could not be confirmed. Sign in again to check before retrying.'),
+          ).finally(() => setBusy(false))
+        }}>
+          <p>This permanently erases your customer account, private drafts, reviews and owner access. It cannot erase information already viewed or retained in backups until their expiry. {!hosted && ' This does not delete any separate browser-demo data.'}</p>
+          <label>Current account password<input type="password" name="deletionPassword" autoComplete="current-password" maxLength={256} required disabled={busy} /></label>
+          <label><input type="checkbox" checked={deleteConsent} disabled={busy} onChange={e => setDeleteConsent(e.target.checked)} /> I understand that this action is permanent.</label>
+          <button type="submit" className="button-outline" disabled={busy || !deleteConsent}>Confirm permanent account deletion</button>
+          <button type="button" className="button-outline" disabled={busy} onClick={() => {setDeleteAccountOpen(false);setDeleteConsent(false)}}>Keep my account</button>
+        </form>}
+    </section>
+    {review && <section aria-label="Internal enquiry review">
+      <p role="status"><b>{reviewStatusText(review.status)} · {review.reference}</b></p>
+      {review.reviewedAt && <p>Internal review recorded {new Date(review.reviewedAt).toLocaleString()}.</p>}
+      <p>{venues.find(venue => venue.id === review.venueId)?.name ?? 'Selected catalogue venue'} · {review.eventDate ? formatLocalDate(review.eventDate) : 'Date not available'} · {review.guestCount} guests · {review.layout?.toLowerCase()} {review.outsideCateringRequired ? '· Outside catering requested' : ''}</p>
+      {review.status === 'CHECKED' && <p>At the time of the internal review, the published facts supported the requested layout and catering requirement. Facts may change; this is not venue approval.</p>}
+      {review.status === 'NEEDS_CONFIRMATION' && <p>The platform could not confirm the requirements from current published facts. Check the latest venue details before proceeding.</p>}
+      <p>This is a snapshot for the platform review team. Editing or deleting your private draft does not change it. No notification is sent; availability and price remain unconfirmed.</p>
+      {review.status === 'CHECKED' && <OwnerShare key={review.reference} token={session.token} reference={review.reference} disabled={busy} signOut={signOut} />}
+      <button type="button" className="button-outline" disabled={busy} onClick={() => void handle(async () => { setReview(await client.review(session.token)); setConfirmWithdraw(false) })}>Refresh review status</button>
+      {confirmWithdraw ? <>
+        <button type="button" className="button-outline" disabled={busy} onClick={() => void handle(async () => {
+          await client.withdrawReview(session.token, review.reference)
+          setReview(null); setConfirmWithdraw(false); setReviewConsent(false); setReviewKey(null)
+        })}>Confirm withdrawal and erase review details</button>
+        <button type="button" className="button-outline" disabled={busy} onClick={() => setConfirmWithdraw(false)}>Keep review request</button>
+      </> : <button type="button" className="button-outline" disabled={busy} onClick={() => setConfirmWithdraw(true)}>Withdraw review request</button>}
+    </section>}
     {!editing && draft ? <>
       <p role="status"><b>Account draft saved · {draft.reference}</b> · {selected?.name ?? 'Venue details not loaded'} · {formatLocalDate(draft.eventDate)} · {draft.guestCount} guests</p>
       <ul aria-label="Venue fit and unconfirmed details">{draftFitNotes(draft, fit).map(note => <li key={note}>{note}</li>)}</ul>
       <FitSources facts={fit} />
+      {!review && <section aria-label="Request internal review">
+        <p>Optional: queue these saved event details for the platform team to review. No name, email or phone is shared with a venue, and this does not send an enquiry or reserve a date.</p>
+        <label><input type="checkbox" checked={reviewConsent} disabled={busy} onChange={event => setReviewConsent(event.target.checked)} /> I agree to share this saved venue, event date, guest count, layout and catering requirement with platform reviewers.</label>
+        <button type="button" className="button-primary" disabled={busy || !reviewConsent || Boolean(knownFitConflict(draft, fit))} onClick={() => {
+          const snapshot = JSON.stringify(draft)
+          const key = reviewKey?.snapshot === snapshot ? reviewKey.key : crypto.randomUUID()
+          setReviewKey({snapshot, key})
+          void handle(async () => {
+            const queued = await client.queueReview(session.token, draft, key, reviewConsent)
+            setReview(queued.status === 'WITHDRAWN' ? null : queued)
+            setReviewConsent(false)
+          })
+        }}>Queue internal review</button>
+      </section>}
       <button type="button" className="button-outline" disabled={busy} onClick={() => { setConfirmDelete(false); setVenueChoice(draft.venueId); setEditing(true) }}>Edit account draft</button>
       {confirmDelete
         ? <button type="button" className="button-outline" disabled={busy} onClick={() => void handle(async () => {
@@ -195,6 +316,7 @@ function SignedInDraft({ session, signOut }: { session: Session; signOut: (expir
         {fit.banquetCapacity != null && <li>Published banquet capacity: {fit.banquetCapacity}.</li>}
         {fit.standingCapacity != null && <li>Published standing capacity: {fit.standingCapacity}.</li>}
         {fit.outsideCateringPolicy && <li>Published outside catering: {fit.outsideCateringPolicy === 'ALLOWED' ? 'permitted; conditions may apply' : 'not permitted'}.</li>}
+        {fit.outsideCateringPolicy === 'ALLOWED' && fit.cateringConditions && <li>{fit.cateringConditions}</li>}
       </ul>}
       <FitSources facts={fit} />
       <p>Missing details and availability stay unconfirmed. Saving does not reserve the venue.</p>
@@ -220,19 +342,35 @@ function FitSources({ facts }: { facts: VenueFitFacts | null }) {
   </p>
 }
 
-function CatalogueShortlist({ onChoose }: { onChoose?: (brief: CatalogueBrief, venueId: string) => void }) {
+function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: CatalogueBrief, venueId: string) => void; onReset: () => void }) {
   const [result, setResult] = useState<{ brief: CatalogueBrief; rows: CatalogueMatch[] } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [description, setDescription] = useState('')
+  const [fields, setFields] = useState(emptyCatalogueBrief)
+  const [notes, setNotes] = useState<string[]>([])
+  function updateFields(change: Partial<CatalogueBriefFields>) {
+    onReset()
+    setFields(previous => ({ ...previous, ...change }))
+    setResult(null)
+    setError('')
+  }
+  function parseDescription() {
+    onReset()
+    const parsed = parseCatalogueBrief(description)
+    setFields(parsed.fields)
+    setNotes(parsed.notes)
+    setResult(null)
+    setError('')
+  }
   async function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy) return
-    const fields = new FormData(event.currentTarget)
-    const brief = {
-      city: String(fields.get('shortlistCity') ?? ''),
-      guestCount: Number(fields.get('shortlistGuests')),
-      layout: String(fields.get('shortlistLayout')) as EnquiryLayout,
-      outsideCateringRequired: fields.get('shortlistCatering') === 'on',
+    onReset()
+    const brief: CatalogueBrief = {
+      city: fields.city, guestCount: Number(fields.guests), layout: fields.layout,
+      outsideCateringRequired: fields.outsideCateringRequired,
+      event: fields.event, space: fields.space, amenities: fields.amenities,
     }
     setBusy(true)
     setError('')
@@ -241,36 +379,96 @@ function CatalogueShortlist({ onChoose }: { onChoose?: (brief: CatalogueBrief, v
       const rows = await api!.shortlist(brief)
       setResult({ brief, rows })
     } catch (error) {
-      setError(errorMessage(error, 'Could not load the shortlist. Try again.'))
+      setError(errorMessage(error, 'Could not load the shortlist. Try again; no sample results were substituted.'))
     } finally {
       setBusy(false)
     }
   }
   return <div className="catalogue-shortlist">
-    <h3>Search the preview catalogue</h3>
-    <p>No sign-in required. Known mismatches are excluded; missing details and availability are not confirmed.</p>
+    <h3>{hosted ? 'Search the venue catalogue' : 'Search the preview catalogue'}</h3>
+    <p>No sign-in required. {hosted ? 'Search approved catalogue records.' : 'Search actual approved backend records, not sample IDs.'} Known conflicts are excluded; missing details and availability stay unconfirmed.</p>
+    <label className="catalogue-description">Describe your event (optional)
+      <textarea rows={3} maxLength={CATALOGUE_BRIEF_LIMIT} value={description} disabled={busy}
+        onChange={event => { onReset(); setDescription(event.target.value); setNotes([]); setResult(null) }}
+        placeholder="Corporate event in Hyderabad for 80 guests with banquet tables, outside catering and Wi-Fi" />
+    </label>
+    <button className="button-outline" type="button" onClick={parseDescription} disabled={busy || !description.trim()}>Extract search filters</button>
+    <p>Extraction uses local keyword rules; no AI service receives the description. Avoid personal information. Review or enter the filters below before searching.</p>
+    {notes.length > 0 && <ul aria-label="Details to review">{notes.map(note => <li key={note}>{note}</li>)}</ul>}
     <form onSubmit={search}>
-      <div className="preferences-grid">
-        <label>Catalogue city<input name="shortlistCity" maxLength={100} required /></label>
-        <label>Shortlist guest count<input name="shortlistGuests" type="number" min={1} max={10000} required /></label>
-        <label>Shortlist layout<select name="shortlistLayout" defaultValue="UNSPECIFIED">
-          <option value="UNSPECIFIED">Not specified</option><option value="STANDING">Standing</option><option value="BANQUET">Banquet tables</option>
-        </select></label>
-      </div>
-      <div className="planner-amenities"><label><input type="checkbox" name="shortlistCatering" /> Search for outside catering</label></div>
-      <button className="button-primary" disabled={busy} type="submit">{busy ? 'Searching…' : 'Search catalogue'}</button>
+      <fieldset className="catalogue-filter-fields" disabled={busy}>
+        <legend>Review search filters</legend>
+        <div className="preferences-grid">
+          <label>Catalogue city<input name="shortlistCity" maxLength={100} required value={fields.city} onChange={event => updateFields({ city: event.target.value })} /></label>
+          <label>Shortlist guest count<input name="shortlistGuests" type="number" min={1} max={10000} required value={fields.guests} onChange={event => updateFields({ guests: event.target.value })} /></label>
+          <label>Shortlist layout<select name="shortlistLayout" value={fields.layout} onChange={event => updateFields({ layout: event.target.value as EnquiryLayout })}>
+            <option value="UNSPECIFIED">Not specified</option><option value="STANDING">Standing</option><option value="BANQUET">Banquet tables</option>
+          </select></label>
+          <label>Event type<select name="shortlistEvent" value={fields.event} onChange={event => updateFields({ event: event.target.value })}>
+            <option value="">Any event</option>{catalogueEvents.map(event => <option key={event}>{event}</option>)}
+          </select></label>
+          <label>Setting<select name="shortlistSpace" value={fields.space} onChange={event => updateFields({ space: event.target.value as CatalogueBriefFields['space'] })}>
+            <option value="">Any setting</option><option value="indoor">Indoor</option><option value="outdoor">Outdoor</option>
+          </select></label>
+        </div>
+        <div className="planner-amenities"><label><input type="checkbox" name="shortlistCatering" checked={fields.outsideCateringRequired} onChange={event => updateFields({ outsideCateringRequired: event.target.checked })} /> Search for outside catering</label></div>
+        <div className="planner-amenities" role="group" aria-label="Required listed amenities">{catalogueAmenities.map(item => <label key={item}><input type="checkbox" checked={fields.amenities.includes(item)} onChange={event => updateFields({ amenities: event.target.checked ? [...fields.amenities, item] : fields.amenities.filter(value => value !== item) })} /> {item}</label>)}</div>
+        <p>Only these fields are searched. Budget, exact dates, price, availability and any other features must be confirmed separately.</p>
+        <button className="button-primary" disabled={busy} type="submit">{busy ? 'Searching…' : 'Search catalogue'}</button>
+      </fieldset>
     </form>
     {error && <p role="alert">{error}</p>}
     {result && <div aria-live="polite">
-      <p>{result.rows.length ? `Showing ${result.rows.length} candidate venues for ${result.brief.city.trim()}.` : 'No approved venue matches these requirements.'}</p>
+      <p>{result.rows.length ? `Showing ${result.rows.length} candidate venues for ${result.brief.city.trim()}. Published fit details rank ahead of unresolved or conditional ones.` : 'No approved venue matches the selected search filters.'}</p>
       {result.rows.map(row => <article key={row.venueId} className="catalogue-result">
         <h4>{row.name}</h4>
         <p>{row.city}, {row.state} · General capacity {row.generalCapacity}</p>
         <p><b>{row.needsConfirmation ? 'Requested details need confirmation' : 'No known mismatch for these requirements'}</b></p>
-        <ul>{draftFitNotes(result.brief, row.facts).map(note => <li key={note}>{note}</li>)}</ul>
+        <ul>{[...catalogueListingNotes(row), ...draftFitNotes(result.brief, row.facts)].map(note => <li key={note}>{note}</li>)}</ul>
         <FitSources facts={row.facts} />
         {onChoose && <button className="button-outline" type="button" onClick={() => onChoose(result.brief, row.venueId)}>Use {row.name} for a draft</button>}
       </article>)}
     </div>}
   </div>
+}
+
+function OwnerShare({ token, reference, disabled, signOut }: { token: string; reference: string; disabled: boolean; signOut: (expired?: boolean) => void }) {
+  const [recipient, setRecipient] = useState<OwnerRecipient | null>(null)
+  const [checked, setChecked] = useState(false)
+  const [consent, setConsent] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function run(action: () => Promise<void>) {
+    if (busy || disabled) return
+    setBusy(true); setError(''); setConsent(false)
+    try { await action() } catch (e) {
+      setRecipient(null); setChecked(false)
+      if (e instanceof AccountApiError && e.status === 401) signOut(true)
+      else setError('Owner sharing could not be confirmed. Refresh before retrying.')
+    } finally { setBusy(false) }
+  }
+  const client = api!
+  const blocked = disabled || busy
+  return <section aria-label="Optional verified owner sharing">
+    <h3>Optional venue-owner review</h3>
+    <p>Separate permission is needed to let the independently verified venue-owner account view this event's venue, date, guest count, layout and catering requirement. Your name, contact details and private draft are not shared. No notification or reservation is made.</p>
+    <button type="button" className="button-outline" disabled={blocked} onClick={() => void run(async () => {
+      setRecipient(await client.ownerRecipient(token, reference)); setChecked(true)
+    })}>Check verified recipient</button>
+    {checked && !recipient && <p role="status">No currently eligible verified recipient. You can still revoke any earlier owner access below.</p>}
+    {recipient && <>
+      <p role="status"><b>{recipient.venueName} · {recipient.businessName}</b>{recipient.sharedAt ? ' · Owner access enabled' : ' · Not shared'}</p>
+      {!recipient.sharedAt && <>
+        <label><input type="checkbox" disabled={blocked} checked={consent} onChange={e => setConsent(e.target.checked)} /> I allow this verified venue-owner account to view only these event details.</label>
+        <button type="button" className="button-primary" disabled={blocked || !consent} onClick={() => void run(async () => {
+          setRecipient(await client.shareWithOwner(token, reference, recipient.verificationId, consent))
+        })}>Allow owner review</button>
+      </>}
+    </>}
+    <button type="button" className="button-outline" disabled={blocked} onClick={() => void run(async () => {
+      await client.revokeOwnerShare(token, reference); setRecipient(null); setChecked(false)
+      setError('Owner access revoked. Check the recipient again if you want to share.')
+    })}>Revoke owner access</button>
+    {error && <p role="status">{error}</p>}
+  </section>
 }

@@ -2,7 +2,7 @@
 
 A responsive event-venue discovery prototype built with React, TypeScript, and Vite, with a separate Java/Spring Boot backend foundation.
 
-> **Prototype scope:** The frontend remains a browser-only MVP using local business rules and `localStorage`; it does not call the backend. Demo role selection is not authentication or authorization. The backend provides identity/access, a venue catalog API, and booking-request lifecycle APIs. Payment processing and AI integration are not implemented.
+> **Prototype scope:** The default frontend is a browser-only demo using sample data, local business rules and `localStorage`. An explicitly configured private preview calls the backend for venue shortlist and account enquiry drafts. Demo role selection is not authentication or authorization. The backend provides identity/access, a venue catalog API, and booking-request lifecycle APIs. Payment processing and external AI-model integration are not implemented. The optional backend catalogue preview supports reviewable local text extraction and structured filtering.
 
 ## Run locally
 
@@ -33,6 +33,16 @@ The workflow runs on pushes to `main` and can also be started manually from the 
 
 To confirm or change the Pages publishing source in GitHub, open **Settings → Pages → Build and deployment → Source** and select **GitHub Actions**. The project data is demo-only, but Pages makes this site publicly accessible.
 
+## Restricted hosted search-only pilot
+
+This is a separate build, not a runtime role switch or the GitHub Pages demo:
+
+```sh
+VITE_PILOT_MODE=1 VITE_PUBLIC_BASE=/ VITE_ENQUIRY_API_ORIGIN=https://api.example.org npm run build
+```
+
+Set the actual approved HTTPS API origin. Missing or insecure configuration is rejected. The build contains no demo booking, payment or sample venue flow. Planners can search approved records anonymously; single-use email/role-bound invitation registration, private draft, internal review, optional verified-owner sharing and deletion use the actual API. There is no model call, payment, reservation or live notification. The pilot is not a public launch: independent recipient verification, operator-assisted customer recovery, verified catalogue onboarding and hosting/backup gates require operational validation. See [hosted pilot](backend/docs/hosted-pilot.md) and [review operator guide](backend/docs/review-operator.md).
+
 ## Demo walkthrough
 
 1. Use **Explore** or the homepage search to filter seeded venues by city, occasion, guest capacity, budget, and amenities. Sort by recommendation, price, or rating.
@@ -57,7 +67,7 @@ The role picker displays the sample identities: `alex@demo.com`, `jordan@demo.co
 
 ## Known limitations
 
-- The backend currently provides health monitoring, customer/owner registration and login, JWT access tokens, public approved-venue search/detail, owner venue management, admin venue moderation, local/S3-compatible image storage, and the booking-request lifecycle APIs. Payment processing and frontend API integration are not implemented. Login throttling is in-memory and applies to one application instance only.
+- The backend currently provides health monitoring, customer/owner registration and login, JWT access tokens, public approved-venue search/detail, owner venue management, admin venue moderation, local/S3-compatible image storage, and the booking-request lifecycle APIs. Payment processing is not implemented; the private enquiry preview is opt-in. Login throttling is in-memory and applies to one application instance only.
 - Browser storage is device-local and can be edited by the user; it is not suitable for real user or business data.
 - For price comparisons, hourly venues use an assumed four-hour booking and daily venues use one day; estimates include the existing cleaning fee, service fee, and applicable venue discount. These are comparison estimates, not quotes.
 - Booking form defaults to the next date on the browser's local calendar. Booking date validation and display use local calendar dates.
@@ -126,7 +136,7 @@ Set-Location backend
 
 Flyway V1 creates users, venue-owner profiles, venues, venue amenities/images, and booking requests. V2 adds user roles and a BCrypt hash column; new accounts never store plaintext passwords. V3 adds event types, moderation data, and image storage keys. V4 adds booking references, decision metadata/audit history, and a PostgreSQL exclusion constraint for accepted-booking overlaps. IDs are UUIDs; monetary values use `NUMERIC`; foreign keys, checks, unique indexes, and query indexes are defined in the migrations. If `INITIAL_ADMIN_EMAIL` and `INITIAL_ADMIN_PASSWORD` are set, startup bootstraps an admin account; keep these values in an environment-specific secret store and never in source control. OpenAPI is available at `/v3/api-docs` and Swagger UI at `/swagger-ui/index.html`.
 
-GitHub Pages remains a static frontend host: pushing this backend does not make the Java API or PostgreSQL available through the Pages URL. The frontend is deliberately not connected to this API. CI runs Maven verification, including the PostgreSQL-backed integration suite, on GitHub Actions. Login throttling is process-local and does not coordinate across backend instances; see [ADR 0001](backend/docs/adr/0001-stateless-access-tokens.md).
+GitHub Pages remains a static frontend host: pushing this backend does not make the Java API or PostgreSQL available through the Pages URL. The default demo is deliberately not connected to this API; the private preview can be configured separately. CI runs Maven verification, including the PostgreSQL-backed integration suite, on GitHub Actions. Login throttling is process-local and does not coordinate across backend instances; see [ADR 0001](backend/docs/adr/0001-stateless-access-tokens.md).
 
 Known backend gaps: per-venue timezone handling, distributed login throttling, production storage/hosting decisions, payment processing, and frontend integration. The frontend remains localStorage-backed; see [frontend integration mapping](backend/docs/frontend-integration.md) before beginning the API migration.
 
@@ -182,32 +192,121 @@ Unknowns do not block saving a private draft; they are never shown as a fit.
 The preview also loads current facts when reopening existing drafts.
 Availability is never inferred from catalogue facts.
 
-The reviewed Austin data in `backend/catalogue/austin-reviewed-fit-facts.json`
-covers Memorial Arch and the Central Library Special Event Center. It is not
-loaded automatically. For an isolated preview catalogue with both exact rooms
-already approved, an operator can explicitly load it after independently
-matching the two room UUIDs. Run from the repo root with an authorized,
-non-production `DATABASE_URL`:
-
-```sh
-psql "$DATABASE_URL" \
-  -v memorial_arch_id="<existing approved room UUID>" \
-  -v special_event_center_id="<existing approved room UUID>" \
-  -v facts_json="$(cat backend/catalogue/austin-reviewed-fit-facts.json)" \
-  -f backend/catalogue/import-reviewed-austin-fit-facts.sql
-```
-
-Use the official source again before relying on an older review. The import
-does not create or publish listings, add prices, reserve space, or send enquiries.
+The Austin library review and Hyderabad research are not automatic imports;
+held/conflicting evidence must stay out of operational records. An authorized
+admin uses the [review operator guide](backend/docs/review-operator.md) to inspect
+an exact approved room and independently verified owner, attest source facts and
+submit a revision-checked update. Stale/future facts are treated as unknown by
+search and enquiry eligibility, not as reasons to exclude or confirm a room.
+No listing, price, reservation, or notification is created by this workflow.
 
 ### Sourced catalogue search
 
-In the opted-in account preview, search the backend catalogue by city, guest
-count (1–10,000), layout and outside catering before signing in. The backend
+In the opted-in account preview, describe an event (up to 600 characters) and explicitly extract and review the resulting fields, or enter them manually. Extraction is deterministic and local: the free text never leaves the browser, no model is required and no search is sent automatically. Search actual approved backend records by city, guest count (1–10,000), layout, outside catering, optional event type, indoor/outdoor setting and all selected amenities before signing in. Ambiguous or unsupported details must be reviewed; budget is **not** filtered against unverified price estimates. Listing fields are distinguished from sourced fit facts. The backend
 returns up to five approved venues, excludes known mismatches, and ranks
-candidates with unresolved requirements after sourced matches. Availability is
+candidates with unresolved or conditional requirements after sourced matches. Availability is
 never assumed. Selecting a candidate can prefill a new account form after
 sign-in, but never saves automatically or replaces an existing draft.
 
 `GET /api/v1/venues/shortlist?city=Austin&guestCount=30&layout=BANQUET&outsideCateringRequired=true`
-is read-only and returns public catalogue information. The normal demo is unchanged.
+is read-only and returns public catalogue information. Optional parameters are `event=Corporate%20Event`, `space=indoor`, and repeated `amenities=Parking&amenities=Wi-Fi` (canonical listing labels). Only the reviewed structured filters are sent. The API echoes applied event, setting and amenity matches; the client refuses to label results from an older backend as matching filters it ignored. There is no automatic saving, actual availability, confirmed price, external AI cost, or automatic switch to demo results if the API fails. The default public demo stays sample-only.
+
+### Hosted preview preparation
+
+Use the [zero-cost hosted pilot guide](backend/docs/hosted-pilot.md) for the
+restricted Java API profile, HTTPS database connection, storage requirements,
+provider choices and remaining release gates. `VITE_PUBLIC_BASE=/` builds
+the frontend for a root-hosted static site, while the default remains the
+sample GitHub Pages subpath. No actual hosted deployment or billing changes
+are performed by this configuration.
+
+### Optional internal enquiry review (not venue delivery)
+
+A signed-in customer can explicitly consent to queue the exact saved draft
+for internal platform review. No email, messaging, reservation, payment,
+or owner notification occurs. The private draft itself is still private.
+`POST /api/v1/enquiry-review` accepts the saved draft reference and its exact
+venue/date/count/layout/catering fields, a UUID `requestKey` for retries, and
+`agreedToInternalReview: true`. The server rechecks current approved venue
+fit and exact draft contents; 409 means reload/review the current state.
+One active (pending or internally reviewed) request per customer and ten new requests per rolling 24 hours
+are enforced, with account-scoped retry keys. Replays return the original
+reference; a withdrawn key cannot recreate the request.
+
+`GET /api/v1/enquiry-review` shows the customer's active snapshot and review status; only
+that customer can withdraw it using `DELETE /api/v1/enquiry-review/{reference}`.
+Withdrawal clears the event snapshot and retains the minimal retry tombstone.
+Editing/deleting the private draft does not change the queued snapshot; the
+customer withdraws it separately. `GET /api/v1/admin/enquiry-reviews?size=25&page=0`
+lists only pending requests in a bounded admin-only queue, with
+no customer name, email, phone or account ID.
+The admin-only `POST /api/v1/admin/enquiry-reviews/{reference}/decision` accepts
+`{"outcome":"CHECKED"}` or `{"outcome":"NEEDS_CONFIRMATION"}`. CHECKED requires an
+approved venue, a non-past date, fresh source-backed layout capacity (reviewed
+within 90 days), and unconditionally allowed catering when requested;
+unknown, stale, conditional or conflicting facts require further confirmation.
+This is a point-in-time internal disposition, never an availability guarantee.
+The customer can refresh or withdraw either outcome; withdrawal erases details
+and decision metadata. Identical decision retries are safe; different outcomes
+cannot overwrite a final disposition. Owner access and actual
+consent-based venue delivery are deliberately not enabled. Retention and
+account deletion workflow, approved owner delivery, and real venue data
+are still launch gates.
+
+`backend/catalogue/hyderabad-held-fit-facts.json` records three preliminary
+room-specific banquet capacities from official property sources, reviewed
+2026-12-24. These are research-only candidates, **not approved listings**:
+confirm exact room/venue identity, ownership authorization and current facts
+before import. Reception is not assumed to mean standing; outside catering,
+prices and availability remain unknown. No venue images or marketing text
+are copied.
+
+### Optional verified venue-owner review (private preview)
+
+V11 separates owner verification and customer permission from the internal review.
+A listing's approved status alone does **not** qualify its owner for enquiry access.
+An administrator must independently verify the exact current owner association
+(outside the application, using authorized evidence), then explicitly attest it
+with `PUT /api/v1/admin/venues/{venueId}/enquiry-owner-verification`
+and body `{"expectedOwnerProfileId":"<UUID>","independentlyVerified":true}`.
+Deleting the verification revokes all associated grants; verifying again requires
+new customer consent. No real venue owners have been verified or contacted by this change.
+
+For a CHECKED review with current source-backed fit, the customer uses
+`GET /api/v1/enquiry-review/{reference}/owner-sharing` to see the venue/business
+name and verification ID, then explicitly opts in by PUT on that path with
+`{"verificationId":"<UUID>","agreedToOwnerReview":true}`. DELETE revokes access,
+and withdrawing the internal review also removes the share. Stale facts,
+changed owner association, unapproved listing, or past event suppress access.
+The authenticated owner-only bounded `GET /api/v1/owner/enquiry-reviews` returns
+only review reference, venue ID, event date, guest count, layout and outside
+catering requirement. No account identifier, contact, private draft, notification,
+price quote or booking is exposed. Revocation prevents subsequent API reads;
+it cannot erase information already read. Owner/admin endpoints are API-only
+at this stage; consent and revocation are available in the opt-in customer UI.
+
+### Customer privacy lifecycle
+
+The hosted `pilot` profile disables all legacy reservation/booking APIs,
+including public availability and owner/admin booking routes. These prototype
+routes remain available in non-pilot development environments for regression
+testing. Search, private enquiries and consented owner review are separate.
+Customer account closure uses authenticated `POST /api/v1/auth/me/delete` with
+`{"password":"<current password>","confirmPermanentDeletion":true}`. It erases
+the caller's account, drafts, review snapshots, tombstones and owner grants
+in one database transaction. Existing legacy booking/audit references block
+closure with a conflict rather than silently deleting reservation records.
+Owners and admins cannot use this customer endpoint. Unexpired JWTs are
+checked against the current account ID and role on each authenticated request.
+An account that was deleted cannot be reused by an old JWT.
+
+V12 tracks saved-draft inactivity. The pilot runs bounded cleanup every hour,
+starting one hour after startup: drafts idle for over 90 days or events over
+30 days past; active reviews created over 90 days ago or events over 30 days
+past; withdrawn retry tombstones older than 7 days. Each sweep deletes up to
+500 drafts and 500 reviews, skipping locked rows; owner grants cascade.
+These are pilot retention defaults, not a promise of legal compliance.
+Operator review of retention, backlog monitoring, backups and restoration
+procedures is required before real data is onboarded. Backups retain old
+contents until separately expired; data already viewed by recipients cannot
+be recalled. No customer accounts are automatically removed by housekeeping.

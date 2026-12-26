@@ -9,3 +9,7 @@
 .account-enquiry-panel .planner-amenities label { font-size: 13px; min-height: 44px; }
 .catalogue-shortlist { margin: 16px 0; padding-bottom: 16px; border-bottom: 1px solid #e8ece7; }
 .catalogue-result { margin: 12px 0; padding: 12px; border: 1px solid #e8ece7; border-radius: 8px; }
+.catalogue-description { display: grid; gap: 6px; font-size: 14px; }
+.catalogue-description textarea { width: 100%; min-height: 82px; padding: 10px; }
+.catalogue-filter-fields { margin: 12px 0; padding: 0; border: 0; min-width: 0; }
+.catalogue-filter-fields legend { font-weight: 600; margin-bottom: 10px; }

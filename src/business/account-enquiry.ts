@@ -1,3 +1,5 @@
+import { catalogueAmenities, catalogueEvents } from './catalogue-brief.ts'
+
 export type EnquiryLayout = 'UNSPECIFIED' | 'STANDING' | 'BANQUET'
 export type AccountDraftInput = {
   venueId: string
@@ -7,22 +9,26 @@ export type AccountDraftInput = {
   outsideCateringRequired: boolean
 }
 export type AccountDraft = AccountDraftInput & { reference: string }
+export type AccountReview = {
+  reference: string; draftReference: string | null; venueId: string | null
+  eventDate: string | null; guestCount: number | null; layout: EnquiryLayout | null
+  outsideCateringRequired: boolean | null; status: 'PENDING_REVIEW' | 'CHECKED' | 'NEEDS_CONFIRMATION' | 'WITHDRAWN'
+  createdAt: string; withdrawnAt: string | null; reviewedAt: string | null
+}
+export function reviewStatusText(status: AccountReview['status']): string {
+  switch (status) {
+    case 'PENDING_REVIEW': return 'Pending internal review'
+    case 'CHECKED': return 'Published fit checked by the platform'
+    case 'NEEDS_CONFIRMATION': return 'More venue details need confirmation'
+    case 'WITHDRAWN': return 'Review withdrawn'
+  }
+}
+export type OwnerRecipient = { verificationId: string; venueName: string; businessName: string; sharedAt: string | null }
 export type AccountVenue = { id: string; name: string; city: string; capacity: number }
 
 const isUuid = (id: string) => /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)
 
-export function accountApiOrigin(configured?: string): string | null {
-  if (!configured) return null
-  try {
-    const url = new URL(configured)
-    const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
-    if ((url.protocol !== 'https:' && !(local && url.protocol === 'http:')) ||
-        url.username || url.password || url.pathname !== '/' || url.search || url.hash) return null
-    return url.origin
-  } catch {
-    return null
-  }
-}
+export { accountApiOrigin, hostedPilotOrigin } from './api-origin.ts'
 
 export type VenueFitFacts = {
   banquetCapacity: number | null
@@ -30,6 +36,7 @@ export type VenueFitFacts = {
   capacitySourceUrl: string | null
   outsideCateringPolicy: 'ALLOWED' | 'NOT_ALLOWED' | null
   cateringSourceUrl: string | null
+  cateringConditions?: string | null
   reviewedOn: string
 }
 
@@ -58,7 +65,10 @@ export function draftFitNotes(
   if (draft.layout === 'STANDING') notes.push(capacityNote('Standing', facts?.standingCapacity))
   if (draft.layout === 'UNSPECIFIED') notes.push('Capacity by layout is unconfirmed.')
   if (draft.outsideCateringRequired) {
-    if (facts?.outsideCateringPolicy === 'ALLOWED') notes.push('The published policy permits outside catering. Check the venue’s conditions.')
+    if (facts?.outsideCateringPolicy === 'ALLOWED') {
+      notes.push('The published policy permits outside catering. Check the venue’s conditions.')
+      if (facts.cateringConditions) notes.push(facts.cateringConditions)
+    }
     else if (facts?.outsideCateringPolicy === 'NOT_ALLOWED') notes.push('The published policy does not allow outside catering. This draft does not meet that requirement.')
     else notes.push('Outside catering is unconfirmed.')
   }
@@ -76,21 +86,39 @@ export function httpsSource(value?: string | null): string | null {
   }
 }
 
-export type CatalogueBrief = { city: string } & Pick<AccountDraftInput, 'guestCount' | 'layout' | 'outsideCateringRequired'>
+export type CatalogueBrief = { city: string; event?: string; space?: '' | 'indoor' | 'outdoor'; amenities?: string[] } & Pick<AccountDraftInput, 'guestCount' | 'layout' | 'outsideCateringRequired'>
 export type CatalogueMatch = {
   venueId: string; name: string; city: string; state: string; generalCapacity: number
   facts: VenueFitFacts | null; needsConfirmation: boolean
+  matchedEvent?: string | null; matchedSpace?: string | null; matchedAmenities?: string[]
 }
 
 export function catalogueSearchParams(brief: CatalogueBrief): URLSearchParams {
   const city = brief.city.trim()
   if (!city || city.length > 100 || !Number.isSafeInteger(brief.guestCount) ||
       brief.guestCount < 1 || brief.guestCount > 10000 ||
-      !['UNSPECIFIED', 'BANQUET', 'STANDING'].includes(brief.layout)) throw new AccountApiError(400)
-  return new URLSearchParams({
+      !['UNSPECIFIED', 'BANQUET', 'STANDING'].includes(brief.layout) ||
+      (brief.event && !catalogueEvents.some(event => event === brief.event)) ||
+      (brief.space && !['indoor', 'outdoor'].includes(brief.space)) ||
+      (brief.amenities && (brief.amenities.length > 11 || brief.amenities.some(item => !catalogueAmenities.some(amenity => amenity === item))))) throw new AccountApiError(400)
+  const params = new URLSearchParams({
     city, guestCount: String(brief.guestCount), layout: brief.layout,
     outsideCateringRequired: String(brief.outsideCateringRequired),
   })
+  if (brief.event) params.set('event', brief.event)
+  if (brief.space) params.set('space', brief.space)
+  for (const item of new Set(brief.amenities ?? [])) params.append('amenities', item)
+  return params
+}
+
+export function catalogueListingNotes(row: CatalogueMatch): string[] {
+  return [
+    `Catalogue city: ${row.city}. Listed general maximum: ${row.generalCapacity} (not layout-specific).`,
+    ...(row.matchedEvent ? [`Listed for: ${row.matchedEvent}.`] : []),
+    ...(row.matchedSpace ? [`Listed setting: ${row.matchedSpace}.`] : []),
+    ...(row.matchedAmenities?.length ? [`Listed amenities: ${row.matchedAmenities.join(', ')}.`] : []),
+    'Listing attributes are not independently verified. Total price and availability must be confirmed with the venue.',
+  ]
 }
 
 export class AccountApiError extends Error {
@@ -116,19 +144,42 @@ export function createAccountEnquiryApi(origin: string, request = globalThis.fet
     if (!response.ok) throw new AccountApiError(response.status)
   }
 
+  async function customerToken(response: Response): Promise<string> {
+    requireOk(response)
+    const auth = await response.json()
+    if (auth.user?.role !== 'CUSTOMER') throw new AccountApiError(403)
+    if (typeof auth.accessToken !== 'string' || !auth.accessToken) throw new AccountApiError(502)
+    return auth.accessToken
+  }
+
   return {
+    async register(email: string, password: string, displayName: string, consent: boolean, invitationCode: string): Promise<string> {
+      if (!consent || !/^[a-f0-9]{64}$/.test(invitationCode) || !email.trim() || email.length > 320 || !displayName.trim() || displayName.length > 120 ||
+          password.length < 12 || new TextEncoder().encode(password).length > 72) throw new AccountApiError(400)
+      return customerToken(await call('/auth/register', { method: 'POST', body: JSON.stringify({
+        email: email.trim(), password, displayName: displayName.trim(), role: 'CUSTOMER', invitationCode,
+      }) }))
+    },
+    async recover(code: string, newPassword: string): Promise<void> {
+      if (!/^[a-f0-9]{64}$/.test(code) || newPassword.length < 12 ||
+          new TextEncoder().encode(newPassword).length > 72) throw new AccountApiError(400)
+      requireOk(await call('/auth/recover', { method: 'POST', body: JSON.stringify({ code, newPassword }) }))
+    },
     async shortlist(brief: CatalogueBrief): Promise<CatalogueMatch[]> {
       const response = await call(`/venues/shortlist?${catalogueSearchParams(brief)}`)
       requireOk(response)
-      return (await response.json() as CatalogueMatch[]).filter(row => isUuid(row.venueId))
+      const rows = (await response.json() as CatalogueMatch[]).filter(row => isUuid(row.venueId))
+      // An older backend may silently ignore newly added criteria; never describe such a row as a match.
+      if (rows.some(row => (brief.event && row.matchedEvent !== brief.event) ||
+        (brief.space && row.matchedSpace !== brief.space) ||
+        (brief.amenities?.length && (!Array.isArray(row.matchedAmenities) || !brief.amenities.every(item => row.matchedAmenities!.includes(item)))))) {
+        throw new AccountApiError(502)
+      }
+      return rows
     },
     async login(email: string, password: string): Promise<string> {
       const response = await call('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) })
-      requireOk(response)
-      const auth = await response.json()
-      if (auth.user?.role !== 'CUSTOMER') throw new AccountApiError(403)
-      if (typeof auth.accessToken !== 'string' || !auth.accessToken) throw new AccountApiError(502)
-      return auth.accessToken
+      return customerToken(response)
     },
     async venues(page = 0): Promise<{ content: AccountVenue[]; hasNext: boolean }> {
       const response = await call(`/venues?size=25&page=${page}`)
@@ -166,6 +217,61 @@ export function createAccountEnquiryApi(origin: string, request = globalThis.fet
       }, token)
       requireOk(response)
       return response.json()
+    },
+    async review(token: string): Promise<AccountReview | null> {
+      const response = await call('/enquiry-review', {}, token)
+      if (response.status === 404) return null
+      requireOk(response)
+      const result = await response.json() as AccountReview
+      if (!isUuid(result.reference) || !['PENDING_REVIEW', 'CHECKED', 'NEEDS_CONFIRMATION'].includes(result.status)) throw new AccountApiError(502)
+      return result
+    },
+    async queueReview(token: string, draft: AccountDraft, key: string, consent: boolean): Promise<AccountReview> {
+      if (!consent || !isUuid(draft.reference) || !isUuid(draft.venueId) || !isUuid(key)) throw new AccountApiError(400)
+      const response = await call('/enquiry-review', {
+        method: 'POST', body: JSON.stringify({
+          requestKey: key, draftReference: draft.reference, venueId: draft.venueId,
+          eventDate: draft.eventDate, guestCount: draft.guestCount, layout: draft.layout,
+          outsideCateringRequired: draft.outsideCateringRequired, agreedToInternalReview: true,
+        }),
+      }, token)
+      requireOk(response)
+      const result = await response.json() as AccountReview
+      if (!isUuid(result.reference) || !['PENDING_REVIEW', 'CHECKED', 'NEEDS_CONFIRMATION', 'WITHDRAWN'].includes(result.status)) throw new AccountApiError(502)
+      return result
+    },
+    async withdrawReview(token: string, reference: string): Promise<void> {
+      if (!isUuid(reference)) throw new AccountApiError(400)
+      requireOk(await call('/enquiry-review/' + reference, { method: 'DELETE' }, token))
+    },
+    async ownerRecipient(token: string, reference: string): Promise<OwnerRecipient | null> {
+      if (!isUuid(reference)) throw new AccountApiError(400)
+      const response = await call('/enquiry-review/' + reference + '/owner-sharing', {}, token)
+      if (response.status === 404) return null
+      requireOk(response)
+      const recipient = await response.json() as OwnerRecipient
+      if (!isUuid(recipient.verificationId) || !recipient.venueName || !recipient.businessName) throw new AccountApiError(502)
+      return recipient
+    },
+    async shareWithOwner(token: string, reference: string, verificationId: string, consent: boolean): Promise<OwnerRecipient> {
+      if (!consent || !isUuid(reference) || !isUuid(verificationId)) throw new AccountApiError(400)
+      const response = await call('/enquiry-review/' + reference + '/owner-sharing', {
+        method: 'PUT', body: JSON.stringify({ verificationId, agreedToOwnerReview: true }),
+      }, token)
+      requireOk(response)
+      const result = await response.json() as OwnerRecipient
+      if (result.verificationId !== verificationId || !result.sharedAt) throw new AccountApiError(502)
+      return result
+    },
+    async revokeOwnerShare(token: string, reference: string): Promise<void> {
+      if (!isUuid(reference)) throw new AccountApiError(400)
+      requireOk(await call('/enquiry-review/' + reference + '/owner-sharing', { method: 'DELETE' }, token))
+    },
+    async deleteAccount(token: string, password: string, consent: boolean): Promise<void> {
+      if (!consent || !password.trim() || password.length > 256) throw new AccountApiError(400)
+      requireOk(await call('/auth/me/delete', {
+        method: 'POST', body: JSON.stringify({password, confirmPermanentDeletion: true}),
+      }, token))
     },
     async remove(token: string): Promise<void> {
       requireOk(await call('/enquiry-draft', { method: 'DELETE' }, token))

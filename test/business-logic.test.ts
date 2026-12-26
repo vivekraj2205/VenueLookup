@@ -1,4 +1,4 @@
-import { AccountApiError, accountApiOrigin, catalogueSearchParams, createAccountEnquiryApi, draftFitNotes, httpsSource, knownFitConflict } from '../src/business/account-enquiry.ts'
+import { AccountApiError, accountApiOrigin, catalogueSearchParams, createAccountEnquiryApi, draftFitNotes, httpsSource, knownFitConflict, reviewStatusText } from '../src/business/account-enquiry.ts'
 import { assessEnquiryFit } from '../src/business/enquiry-fit.ts'
 import { createEnquiryDraft, readEnquiryDraft } from '../src/business/enquiry-draft.ts'
 import { assessVenueFacts, detectPilotRequirements } from '../src/business/venue-facts.ts'
@@ -254,4 +254,193 @@ test('catalogue request limits and encodes ordinary city names, and search sends
   })
   assert.deepEqual(await api.shortlist(input), [])
   assert.equal(requested, true)
+})
+
+test('conditional catering is shown as text without turning it into a hard rejection', () => {
+  const draft = { venueId: 'abc', eventDate: '2030-01-01', guestCount: 200, layout: 'BANQUET' as const, outsideCateringRequired: true }
+  const condition = 'Insurance certificates due 30 days before the event.'
+  const facts = {
+    banquetCapacity: 230, standingCapacity: null, capacitySourceUrl: 'https://example.test/seating',
+    outsideCateringPolicy: 'ALLOWED' as const, cateringSourceUrl: 'https://example.test/policy',
+    cateringConditions: condition, reviewedOn: '2026-12-22',
+  }
+  assert.equal(knownFitConflict(draft, facts), null)
+  assert.ok(draftFitNotes(draft, facts).includes(condition))
+  assert.match(knownFitConflict({ ...draft, guestCount: 231 }, facts) ?? '', /230/)
+  assert.match(draftFitNotes({ ...draft, layout: 'STANDING' }, facts)[0], /unconfirmed/)
+  assert.ok(!draftFitNotes({ ...draft, outsideCateringRequired: false }, facts).includes(condition))
+})
+
+test('catalogue text extraction is independent of the sample city list and does not imply verified price', async () => {
+  const { parseCatalogueBrief } = await import('../src/business/catalogue-brief.ts')
+  const parsed = parseCatalogueBrief('Corporate conference in Hyderabad for 120 guests with banquet tables, outside catering, indoor space, Wi-Fi and parking, under ₹50,000.')
+  assert.deepEqual(parsed.fields, {
+    city: 'Hyderabad', guests: '120', layout: 'BANQUET', outsideCateringRequired: true,
+    event: 'Corporate Event', space: 'indoor', amenities: ['Parking', 'Wi-Fi'],
+  })
+  assert.ok(parsed.notes.some(note => note.includes('Budget is not filtered')))
+  assert.deepEqual(parseCatalogueBrief("Wedding in O'Fallon for 1,200 guests").fields.city, "O'Fallon")
+  assert.equal(parseCatalogueBrief('Dinner for 100 guests').fields.city, '')
+  assert.equal(parseCatalogueBrief('Reception in Austin for 12.5 guests').fields.guests, '')
+  assert.equal(parseCatalogueBrief('Reception in Austin for 80–100 guests').fields.guests, '')
+  assert.equal(parseCatalogueBrief('Reception in Austin for 10001 guests').fields.guests, '')
+  assert.equal(parseCatalogueBrief('x'.repeat(601)).fields.guests, '')
+})
+
+test('catalogue extraction does not silently convert exclusions and conflicting options into required filters', async () => {
+  const { parseCatalogueBrief } = await import('../src/business/catalogue-brief.ts')
+  const parsed = parseCatalogueBrief('Party in Dallas or Austin for 80 guests, no pool, outside catering optional, indoor or outdoor.')
+  assert.equal(parsed.fields.city, '')
+  assert.equal(parsed.fields.guests, '80')
+  assert.equal(parsed.fields.space, '')
+  assert.equal(parsed.fields.outsideCateringRequired, false)
+  assert.deepEqual(parsed.fields.amenities, [])
+  assert.ok(parsed.notes.some(note => note.includes('Exclusions')))
+  const outdoor = parseCatalogueBrief('Birthday in Dallas for 80 guests with indoor room and outdoor space.')
+  assert.equal(outdoor.fields.space, 'indoor')
+  assert.deepEqual(outdoor.fields.amenities, ['Outdoor space'])
+  assert.equal(parseCatalogueBrief('Workshop in Dallas for 30 guests with classroom seating').fields.layout, 'UNSPECIFIED')
+})
+
+test('catalogue structured filters are canonical, encoded and verified against matched API fields', async () => {
+  const { catalogueListingNotes } = await import('../src/business/account-enquiry.ts')
+  const brief = { city: 'Hyderabad', guestCount: 120, layout: 'BANQUET' as const,
+    outsideCateringRequired: true, event: 'Corporate Event', space: 'indoor' as const, amenities: ['Parking', 'Wi-Fi'] }
+  const params = catalogueSearchParams(brief)
+  assert.equal(params.get('event'), 'Corporate Event')
+  assert.equal(params.get('space'), 'indoor')
+  assert.deepEqual(params.getAll('amenities'), ['Parking', 'Wi-Fi'])
+  assert.throws(() => catalogueSearchParams({ ...brief, amenities: ['unknown'] }), AccountApiError)
+  assert.throws(() => catalogueSearchParams({ ...brief, event: 'unknown' }), AccountApiError)
+  const row = { venueId: 'abb17f32-8d19-4d15-9a90-2376b5f62cf0', name: 'Example', city: 'Hyderabad', state: 'TG',
+    generalCapacity: 150, facts: null, needsConfirmation: true, matchedEvent: brief.event, matchedSpace: brief.space,
+    matchedAmenities: brief.amenities }
+  const api = createAccountEnquiryApi('https://venue.example', async (url, init) => {
+    const query = new URL(String(url)).searchParams
+    assert.deepEqual(query.getAll('amenities'), ['Parking', 'Wi-Fi'])
+    assert.equal(query.has('description'), false)
+    assert.equal(query.has('q'), false)
+    assert.equal(init?.credentials, 'omit')
+    return Response.json([row])
+  })
+  assert.deepEqual(await api.shortlist(brief), [row])
+  assert.ok(catalogueListingNotes(row).some(note => note.includes('Parking, Wi-Fi')))
+  assert.ok(catalogueListingNotes(row).some(note => note.includes('not independently verified')))
+  const staleApi = createAccountEnquiryApi('https://venue.example', async () => Response.json([{ ...row, matchedAmenities: null }]))
+  await assert.rejects(staleApi.shortlist(brief), AccountApiError)
+})
+
+test('internal review handoff uses separate explicit consent, exact snapshot and stable retry key', async () => {
+  const draft = {reference:'11111111-1111-4111-8111-111111111111',venueId:'22222222-2222-4222-8222-222222222222',
+    eventDate:'2027-01-15',guestCount:60,layout:'BANQUET' as const,outsideCateringRequired:true}
+  const key = '33333333-3333-4333-8333-333333333333'
+  const requests: {url: string; method?: string; body?: string; auth?: string|null}[] = []
+  const api = createAccountEnquiryApi('https://api.example.org', async (input, init) => {
+    requests.push({url:String(input),method:init?.method,body:init?.body as string,auth:new Headers(init?.headers).get('Authorization')})
+    if(init?.method==='DELETE')return new Response(null,{status:204})
+    return new Response(JSON.stringify({...draft, status:'PENDING_REVIEW'}),{status:200})
+  })
+  await assert.rejects(api.queueReview('test-token',draft,key,false), AccountApiError)
+  await assert.rejects(api.queueReview('test-token',draft,'invalid',true), AccountApiError)
+  assert.equal(requests.length,0)
+  await api.queueReview('test-token',draft,key,true)
+  await api.queueReview('test-token',draft,key,true)
+  assert.deepEqual(requests[0],requests[1])
+  assert.equal(requests[0].url,'https://api.example.org/api/v1/enquiry-review')
+  assert.equal(requests[0].auth,'Bearer test-token')
+  assert.deepEqual(JSON.parse(requests[0].body!),{requestKey:key,draftReference:draft.reference,
+    venueId:draft.venueId,eventDate:draft.eventDate,guestCount:draft.guestCount,layout:draft.layout,
+    outsideCateringRequired:true,agreedToInternalReview:true})
+  await api.withdrawReview('test-token',draft.reference)
+  assert.equal(requests.at(-1)?.method,'DELETE')
+})
+
+
+test('internal review reports dispositions without treating them as venue approval', async () => {
+  const reference = '11111111-1111-4111-8111-111111111111'
+  for (const status of ['PENDING_REVIEW','CHECKED','NEEDS_CONFIRMATION'] as const) {
+    const api = createAccountEnquiryApi('https://api.example.org', async () => Response.json({reference,status}))
+    assert.equal((await api.review('token'))?.status,status)
+    assert.ok(reviewStatusText(status).length > 0)
+  }
+  const stale = createAccountEnquiryApi('https://api.example.org', async () => Response.json({reference,status:'APPROVED'}))
+  await assert.rejects(stale.review('token'), AccountApiError)
+  const withdrawn = createAccountEnquiryApi('https://api.example.org', async () => new Response(null,{status:404}))
+  assert.equal(await withdrawn.review('token'),null)
+})
+
+test('owner sharing binds explicit consent to the independently verified recipient and permits revocation', async () => {
+  const reference = '11111111-1111-4111-8111-111111111111'
+  const verificationId = '22222222-2222-4222-8222-222222222222'
+  const recipient = {verificationId,venueName:'Example hall',businessName:'Example venue owner',sharedAt:null}
+  const requests: {method?: string; body?: string; url: string; token?: string|null}[] = []
+  const api = createAccountEnquiryApi('https://api.example.org', async (url, init) => {
+    requests.push({method:init?.method, body:init?.body as string, url:String(url), token:new Headers(init?.headers).get('Authorization')})
+    if(init?.method==='DELETE') return new Response(null,{status:204})
+    return Response.json({...recipient,sharedAt:init?.method==='PUT'?'2026-12-24T00:00:00Z':null})
+  })
+  await assert.rejects(api.shareWithOwner('token',reference,verificationId,false),AccountApiError)
+  await assert.rejects(api.shareWithOwner('token',reference,'bad-id',true),AccountApiError)
+  assert.equal(requests.length,0)
+  assert.deepEqual(await api.ownerRecipient('token',reference),recipient)
+  await api.shareWithOwner('token',reference,verificationId,true)
+  assert.deepEqual(JSON.parse(requests[1].body!),{verificationId,agreedToOwnerReview:true})
+  assert.equal(requests[1].token,'Bearer token')
+  assert.equal(requests[1].url,'https://api.example.org/api/v1/enquiry-review/'+reference+'/owner-sharing')
+  await api.revokeOwnerShare('token',reference)
+  assert.equal(requests[2].method,'DELETE')
+  const absent = createAccountEnquiryApi('https://api.example.org',async()=>new Response(null,{status:404}))
+  assert.equal(await absent.ownerRecipient('token',reference),null)
+})
+
+test('customer deletion requires reauthentication and explicit permanent consent', async () => {
+  const calls: {url:string;body:string;method?:string;auth:string|null}[] = []
+  const api = createAccountEnquiryApi('https://api.example.org', async (url,init) => {
+    calls.push({url:String(url),body:String(init?.body),method:init?.method,auth:new Headers(init?.headers).get('Authorization')})
+    return new Response(null,{status:204})
+  })
+  await assert.rejects(api.deleteAccount('token','test-password',false),AccountApiError)
+  await assert.rejects(api.deleteAccount('token','',true),AccountApiError)
+  assert.equal(calls.length,0)
+  await api.deleteAccount('token','test-password',true)
+  assert.deepEqual(calls,[{url:'https://api.example.org/api/v1/auth/me/delete',body:JSON.stringify({password:'test-password',confirmPermanentDeletion:true}),method:'POST',auth:'Bearer token'}])
+})
+
+test('hosted pilot accepts only a credential-free HTTPS API origin', async () => {
+  const { hostedPilotOrigin } = await import('../src/business/account-enquiry.ts')
+  assert.equal(hostedPilotOrigin('https://api.example.org/'), 'https://api.example.org')
+  for(const invalid of [undefined,'http://127.0.0.1:8080','https://user:secret@api.example.org','https://api.example.org/api','https://api.example.org/?key=secret','https://api.example.org/#bad']) {
+    assert.equal(hostedPilotOrigin(invalid),null)
+  }
+})
+
+test('customer signup sends only necessary fields and requires explicit consent', async () => {
+  const calls: {url:string;body:string;auth:string|null;credentials?:RequestCredentials}[]=[]
+  const api=createAccountEnquiryApi('https://api.example.org',async(url,init)=>{
+    calls.push({url:String(url),body:String(init?.body),auth:new Headers(init?.headers).get('Authorization'),credentials:init?.credentials})
+    return Response.json({user:{role:'CUSTOMER'},accessToken:'test-token'},{status:201})
+  })
+  for(const [password,consent] of [['a-strong-test-password',false],['short',true],['é'.repeat(37),true]] as const) {
+    await assert.rejects(api.register('person@example.test',password,'Test Planner',consent,'a'.repeat(64)),AccountApiError)
+  }
+  await assert.rejects(api.register('person@example.test','a-strong-test-password','Test Planner',true,'invalid'),AccountApiError)
+  assert.equal(calls.length,0)
+  assert.equal(await api.register(' person@example.test ','a-strong-test-password',' Test Planner ',true,'a'.repeat(64)),'test-token')
+  assert.deepEqual(calls,[{url:'https://api.example.org/api/v1/auth/register',body:JSON.stringify({email:'person@example.test',password:'a-strong-test-password',displayName:'Test Planner',role:'CUSTOMER',invitationCode:'a'.repeat(64)}),auth:null,credentials:'omit'}])
+  const wrongRole=createAccountEnquiryApi('https://api.example.org',async()=>Response.json({user:{role:'OWNER'},accessToken:'test-token'}))
+  await assert.rejects(wrongRole.register('person@example.test','a-strong-test-password','Test Planner',true,'a'.repeat(64)),AccountApiError)
+})
+
+test('operator recovery sends code and password only in HTTPS request body', async () => {
+  const calls: {url:string;body:string;auth:string|null;credentials?:RequestCredentials}[]=[]
+  const api=createAccountEnquiryApi('https://api.example.org',async(url,init)=>{
+    calls.push({url:String(url),body:String(init?.body),auth:new Headers(init?.headers).get('Authorization'),credentials:init?.credentials})
+    return new Response(null,{status:204})
+  })
+  await assert.rejects(api.recover('bad','replacement-password'),AccountApiError)
+  await assert.rejects(api.recover('a'.repeat(64),'short'),AccountApiError)
+  await assert.rejects(api.recover('a'.repeat(64),'é'.repeat(40)),AccountApiError)
+  assert.equal(calls.length,0)
+  await api.recover('a'.repeat(64),'replacement-password')
+  assert.deepEqual(calls,[{url:'https://api.example.org/api/v1/auth/recover',body:JSON.stringify({code:'a'.repeat(64),newPassword:'replacement-password'}),auth:null,credentials:'omit'}])
 })

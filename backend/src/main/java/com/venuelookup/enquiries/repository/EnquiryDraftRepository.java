@@ -44,7 +44,7 @@ public class EnquiryDraftRepository {
 				WHERE u.id = ? AND u.role = 'CUSTOMER'
 				  AND v.id = ? AND v.status = 'APPROVED' AND v.capacity >= ?
 				  AND NOT EXISTS (
-				      SELECT 1 FROM venue_fit_facts f WHERE f.venue_id = v.id AND (
+				      SELECT 1 FROM venue_fit_facts f WHERE f.venue_id = v.id AND f.reviewed_on BETWEEN CURRENT_DATE-90 AND CURRENT_DATE AND (
 				          (CASE ? WHEN 'BANQUET' THEN f.banquet_capacity WHEN 'STANDING' THEN f.standing_capacity END) < ?
 				          OR (? AND f.outside_catering_policy = 'NOT_ALLOWED')
 				      )
@@ -54,7 +54,8 @@ public class EnquiryDraftRepository {
 				    event_date = EXCLUDED.event_date,
 				    guest_count = EXCLUDED.guest_count,
 				    layout = EXCLUDED.layout,
-				    outside_catering_required = EXCLUDED.outside_catering_required
+				    outside_catering_required = EXCLUDED.outside_catering_required,
+                    updated_at = now()
 				RETURNING reference, venue_id, event_date, guest_count, layout, outside_catering_required
 				""", DRAFT_ROW, UUID.randomUUID(), draft.eventDate(), draft.guestCount(),
 				draft.layout().name(), draft.outsideCateringRequired(),
