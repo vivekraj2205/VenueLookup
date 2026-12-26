@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
 public class ImageProcessor {
 
 	public static final int MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
-	private static final long MAX_IMAGE_PIXELS = 25_000_000L;
+	private static final long MAX_IMAGE_PIXELS = 8_000_000L;
 
 	public ProcessedImage process(byte[] input) {
 		if (input == null || input.length == 0) {

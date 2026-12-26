@@ -132,7 +132,7 @@ on a disposable development machine with available loopback ports 15441 and
 18089, PostgreSQL clients, age and OpenSSL. If clients are installed separately,
 set PG_CLIENT_BIN. It creates and removes only its own synthetic cluster,
 generates a disposable encryption key, tests missing image and incorrect
-checksum rejection, verifies all 15 Flyway migrations, restores into a
+checksum rejection, verifies all 16 Flyway migrations, restores into a
 separate database, replays a simulated account erasure, discards invites and
 old credentials and checks the surviving draft and image through the packaged
 API. Run in a clean environment without live service configuration or secrets.

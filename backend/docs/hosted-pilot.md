@@ -26,9 +26,12 @@ deterministic reviewed search.
   (`btree_gist` required by the existing booking migration), actual migration
   execution, credentials and recovery on the real provider. Never put a
   database endpoint or credential in frontend code.
-- Free Render or Koyeb compute is suitable for limited tests, not a
-  guaranteed production SLA. Render's free database is time-limited. Do not
-  use temporary free trials or chargeable object storage as launch foundations.
+- [Render free compute](https://render.com/docs/free) is for test/preview,
+  not production. Its 512 MB service sleeps and has no persistent image
+  volume. Free database expires; no payment method means quota exhaustion
+  suspends service rather than allowing billable overage. This local-image
+  build is **not** safe on an ephemeral disk. Koyeb free also is a test tier.
+  Do not use trial credits or chargeable storage as launch foundations.
 
 Do not create accounts, hosts, billing arrangements or public endpoints in
 this milestone. A zero-cost available deployment is not yet established.
@@ -67,7 +70,23 @@ headers are trusted by the Java server; the reverse proxy should strip
 untrusted forwarded headers and impose body size/time/rate limits,
 especially on login, registration, shortlist and image endpoints.
 
+The application guard limits transport-address traffic to 180 requests/minute
+(600 total/minute), 12 in progress, 3 image reads and 1 image upload concurrently.
+Authentication/password-change routes have the stricter 12/peer and 60/global
+minute cap. These fixed windows reset on restart and are not a distributed
+limiter. Clients behind a single proxy share its address. Enforce real client
+limits at the trusted proxy, without passing user-controlled forwarded headers.
+Reject compressed and chunked upstream bodies, buffer and cap payloads at
+64 KiB normally or 6 MiB for multipart image upload, cap query strings at 4096
+characters, and use finite header/body/read/idle timeouts. Do not expose Java
+directly to untrusted Internet clients; CORS preflights also need edge protection.
+Use no-store on API images; a storage key alone never authorizes access.
+Approved listings are public; only the owning account or administrator may
+read unpublished images with a valid bearer token; orphaned storage is denied.
+Previously downloaded or cached bytes cannot be recalled.
+
 Use a public-CA database certificate trusted by Java's JVM trust store.
+See [release decision and hosting gates](release-readiness.md) before provisioning.
 See [Neon secure connections](https://neon.com/docs/connect/connect-securely).
 Example credentials and hosts above are placeholders. Port 8080 is
 loopback-only in this configuration. Do not run the application as root.

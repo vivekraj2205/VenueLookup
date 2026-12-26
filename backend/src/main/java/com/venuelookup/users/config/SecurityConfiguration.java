@@ -43,7 +43,8 @@ public class SecurityConfiguration {
 			AccessDeniedHandler problemAccessDeniedHandler,
 			Environment environment) throws Exception {
 		if (environment.acceptsProfiles(Profiles.of("pilot"))) {
-			http.addFilterAfter(new PilotAuthThrottle(java.time.Clock.systemUTC()), org.springframework.web.filter.CorsFilter.class);
+			http.addFilterAfter(new PilotRequestGuard(java.time.Clock.systemUTC()), org.springframework.web.filter.CorsFilter.class);
+			http.addFilterAfter(new PilotAuthThrottle(java.time.Clock.systemUTC()), PilotRequestGuard.class);
 		}
 		return http
 				.csrf(AbstractHttpConfigurer::disable)
@@ -68,6 +69,7 @@ public class SecurityConfiguration {
 						.requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login").permitAll()
 						.requestMatchers(HttpMethod.GET, "/api/v1/venues/**").permitAll()
 						.requestMatchers(HttpMethod.GET, "/api/v1/images/**").permitAll()
+						.requestMatchers(HttpMethod.HEAD, "/api/v1/images/**").permitAll()
 						.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
 						.anyRequest().authenticated();
 				})
