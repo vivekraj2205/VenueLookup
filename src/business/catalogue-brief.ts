@@ -95,7 +95,7 @@ export function parseCatalogueBrief(raw: string): { fields: CatalogueBriefFields
     else if (indoor && outdoor) notes.push('Both indoor and outdoor were mentioned. Choose a setting if required.')
     fields.amenities = amenities.filter(([, pattern]) => pattern.test(text)).map(([label]) => label)
   }
-  if (/[$₹€£]|\b(?:budget|price|cost|under|below|INR|USD|EUR|GBP)\b/i.test(text)) {
+  if (/[$₹€£]|\b(?:budget|price|cost|under|below|INR|USD|EUR|GBP|rupees?)\b|\b\d+(?:[.,]\d+)*\s*(?:k|lakhs?|lacs?|crores?)\b/i.test(text)) {
     notes.push('Budget is not filtered in this preview: no verified comparable total prices are available.')
   }
   return { fields, notes }

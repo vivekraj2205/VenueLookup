@@ -444,3 +444,12 @@ test('operator recovery sends code and password only in HTTPS request body', asy
   await api.recover('a'.repeat(64),'replacement-password')
   assert.deepEqual(calls,[{url:'https://api.example.org/api/v1/auth/recover',body:JSON.stringify({code:'a'.repeat(64),newPassword:'replacement-password'}),auth:null,credentials:'omit'}])
 })
+
+test('catalogue brief warns on unverified shorthand prices without treating them as budget filters', async () => {
+  const { parseCatalogueBrief } = await import('../src/business/catalogue-brief.ts')
+  for (const budget of ['within 50k', '1.5 lakh', '2 lacs', '50000 rupees', '1 crore', '₹50,000']) {
+    const result = parseCatalogueBrief('Wedding in Hyderabad for 100 guests, ' + budget)
+    assert.equal(result.fields.guests, '100')
+    assert.ok(result.notes.some(note => note.includes('Budget is not filtered')), budget)
+  }
+})
