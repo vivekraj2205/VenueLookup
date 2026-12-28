@@ -10,7 +10,7 @@ ort.env.wasm.wasmPaths = {
   wasm: local('ort-wasm-simd-threaded.wasm'),
 }
 const asset = async (name, length, sha256) => {
-  const response = await fetch(local(name), {credentials:'omit', redirect:'error'})
+  const response = await fetch(local(name), {credentials:'same-origin', redirect:'error'})
   if (!response.ok) throw Error('Local model asset unavailable')
   const data = await response.arrayBuffer()
   if (data.byteLength !== length) throw Error('Unexpected model asset size')

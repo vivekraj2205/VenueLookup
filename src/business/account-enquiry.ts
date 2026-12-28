@@ -152,7 +152,7 @@ export function createAccountEnquiryApi(origin: string, request = globalThis.fet
     if (init.body) headers.set('Content-Type', 'application/json')
     if (token) headers.set('Authorization', `Bearer ${token}`)
     return request(`${origin}/api/v1${path}`, {
-      ...init, headers, credentials: 'omit', cache: 'no-store', redirect: 'error',
+      ...init, headers, credentials: typeof window !== 'undefined' && origin === window.location.origin ? 'same-origin' : 'omit', cache: 'no-store', redirect: 'error',
     })
   }
 
