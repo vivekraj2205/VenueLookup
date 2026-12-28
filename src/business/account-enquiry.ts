@@ -93,6 +93,22 @@ export type CatalogueMatch = {
   matchedEvent?: string | null; matchedSpace?: string | null; matchedAmenities?: string[]
 }
 
+export type CatalogueCandidate = { match: CatalogueMatch; relevanceText: string }
+export type CatalogueCandidatePool = { candidates: CatalogueCandidate[]; truncated: boolean }
+
+function checkCatalogueMatch(brief: CatalogueBrief, row: CatalogueMatch): boolean {
+  return !!row && typeof row.venueId === 'string' && isUuid(row.venueId) &&
+    typeof row.city === 'string' && row.city.toLowerCase() === brief.city.trim().toLowerCase() &&
+    typeof row.name === 'string' && typeof row.state === 'string' &&
+    Number.isSafeInteger(row.generalCapacity) && row.generalCapacity >= brief.guestCount &&
+    typeof row.needsConfirmation === 'boolean' && !knownFitConflict({
+      ...brief, venueId: row.venueId, eventDate: '',
+    }, row.facts) &&
+    (!brief.event || row.matchedEvent === brief.event) &&
+    (!brief.space || row.matchedSpace === brief.space) &&
+    (!brief.amenities?.length || (Array.isArray(row.matchedAmenities) && brief.amenities.every(item => row.matchedAmenities!.includes(item))))
+}
+
 export function catalogueSearchParams(brief: CatalogueBrief): URLSearchParams {
   const city = brief.city.trim()
   if (!city || city.length > 100 || !Number.isSafeInteger(brief.guestCount) ||
@@ -168,14 +184,26 @@ export function createAccountEnquiryApi(origin: string, request = globalThis.fet
     async shortlist(brief: CatalogueBrief): Promise<CatalogueMatch[]> {
       const response = await call(`/venues/shortlist?${catalogueSearchParams(brief)}`)
       requireOk(response)
-      const rows = (await response.json() as CatalogueMatch[]).filter(row => isUuid(row.venueId))
+      const rows = await response.json() as CatalogueMatch[]
       // An older backend may silently ignore newly added criteria; never describe such a row as a match.
-      if (rows.some(row => (brief.event && row.matchedEvent !== brief.event) ||
-        (brief.space && row.matchedSpace !== brief.space) ||
-        (brief.amenities?.length && (!Array.isArray(row.matchedAmenities) || !brief.amenities.every(item => row.matchedAmenities!.includes(item)))))) {
+      if (!Array.isArray(rows) || rows.length > 5 || rows.some(row => !checkCatalogueMatch(brief, row)) ||
+        new Set(rows.map(row => row.venueId)).size !== rows.length) {
         throw new AccountApiError(502)
       }
       return rows
+    },
+    async candidates(brief: CatalogueBrief): Promise<CatalogueCandidatePool> {
+      const response = await call(`/venues/shortlist/candidates?${catalogueSearchParams(brief)}`)
+      requireOk(response)
+      const data = await response.json() as CatalogueCandidatePool
+      if (!data || !Array.isArray(data.candidates) || data.candidates.length > 30 ||
+        typeof data.truncated !== 'boolean' || (data.truncated && data.candidates.length !== 30) ||
+        data.candidates.some(candidate => !candidate || !checkCatalogueMatch(brief, candidate.match) ||
+          typeof candidate.relevanceText !== 'string' || candidate.relevanceText.length > 2162) ||
+        new Set(data.candidates.map(candidate => candidate.match.venueId)).size !== data.candidates.length) {
+        throw new AccountApiError(502)
+      }
+      return data
     },
     async login(email: string, password: string): Promise<string> {
       const response = await call('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) })

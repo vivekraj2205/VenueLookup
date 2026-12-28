@@ -453,3 +453,41 @@ test('catalogue brief warns on unverified shorthand prices without treating them
     assert.ok(result.notes.some(note => note.includes('Budget is not filtered')), budget)
   }
 })
+
+test('expanded candidate pool validates bounds, eligibility, and private request shape', async () => {
+  const brief = {city:'Hyderabad', guestCount:60, layout:'BANQUET' as const, outsideCateringRequired:true}
+  const match = {venueId:'abb17f32-8d19-4d15-9a90-2376b5f62cf0',name:'Room',city:'Hyderabad',state:'TG',generalCapacity:80,facts:null,needsConfirmation:true}
+  const candidate = {match,relevanceText:'A quiet meeting room'}
+  const valid = {candidates:[candidate],truncated:false}
+  const api = createAccountEnquiryApi('https://venue.example', async (url, init) => {
+    const parsed = new URL(String(url))
+    assert.equal(parsed.pathname, '/api/v1/venues/shortlist/candidates')
+    assert.equal(parsed.searchParams.get('city'),'Hyderabad')
+    assert.equal(parsed.searchParams.has('description'),false)
+    assert.equal(init?.credentials,'omit')
+    assert.equal(new Headers(init?.headers).has('Authorization'),false)
+    return Response.json(valid)
+  })
+  assert.deepEqual(await api.candidates(brief), valid)
+  for (const bad of [
+    {...valid,truncated:true}, {...valid,candidates:[candidate,candidate]},
+    {...valid,candidates:Array(31).fill(candidate)}, {...valid,candidates:[{...candidate,relevanceText:'x'.repeat(2163)}]},
+    {...valid,candidates:[{...candidate,match:{...match,generalCapacity:59}}]},
+    {...valid,candidates:[{...candidate,match:{...match,city:'Mumbai'}}]},
+  ]) {
+    await assert.rejects(createAccountEnquiryApi('https://venue.example', async () => Response.json(bad)).candidates(brief), AccountApiError)
+  }
+})
+
+test('soft reranking never overrides confirmation tier, invents rows or trusts partial scores', async () => {
+  const { rankCatalogueCandidates } = await import('../src/business/catalogue-rank.ts')
+  const candidates = Array.from({length: 8}, (_, i) => ({
+    match: {venueId:String(i),name:'Room '+i,city:'Hyderabad',state:'TG',generalCapacity:80,facts:null,needsConfirmation:i===7},
+    relevanceText:i>=6 ? 'quiet strategy meeting' : 'dance banquet reception',
+  }))
+  const ids = (rows: ReturnType<typeof rankCatalogueCandidates>) => rows.map(row => row.venueId)
+  assert.deepEqual(ids(rankCatalogueCandidates('quiet strategy', candidates)), ['6','0','1','2','3'])
+  assert.deepEqual(ids(rankCatalogueCandidates('quiet strategy', candidates, [0,0,0,0,0,0,NaN,1])), ['6','0','1','2','3'])
+  assert.deepEqual(ids(rankCatalogueCandidates('quiet strategy', candidates, [0,0,0,0,1,0,0,1])), ['4','6','0','1','2'])
+  assert.deepEqual(ids(rankCatalogueCandidates('quiet strategy', candidates, [1])), ['6','0','1','2','3'])
+})

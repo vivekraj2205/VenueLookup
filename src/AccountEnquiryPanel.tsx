@@ -6,6 +6,8 @@ import {
   type CatalogueBrief, type CatalogueMatch, catalogueListingNotes, reviewStatusText,
 } from './business/account-enquiry'
 import { formatLocalDate, getLocalDateString } from './business/local-date'
+import { localSemanticEnabled, localSemanticScores } from './business/local-semantic'
+import { rankCatalogueCandidates } from './business/catalogue-rank'
 import { CATALOGUE_BRIEF_LIMIT, catalogueAmenities, catalogueEvents, emptyCatalogueBrief, parseCatalogueBrief, type CatalogueBriefFields } from './business/catalogue-brief'
 
 const hosted = import.meta.env.VITE_PILOT_MODE === '1'
@@ -343,12 +345,13 @@ function FitSources({ facts }: { facts: VenueFitFacts | null }) {
 }
 
 function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: CatalogueBrief, venueId: string) => void; onReset: () => void }) {
-  const [result, setResult] = useState<{ brief: CatalogueBrief; rows: CatalogueMatch[] } | null>(null)
+  const [result, setResult] = useState<{ brief: CatalogueBrief; rows: CatalogueMatch[]; rankingNote?: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [description, setDescription] = useState('')
   const [fields, setFields] = useState(emptyCatalogueBrief)
   const [notes, setNotes] = useState<string[]>([])
+  const [useSemantic, setUseSemantic] = useState(false)
   function updateFields(change: Partial<CatalogueBriefFields>) {
     onReset()
     setFields(previous => ({ ...previous, ...change }))
@@ -376,6 +379,20 @@ function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: Catalogu
     setError('')
     setResult(null)
     try {
+      if (description.trim()) {
+        try {
+          const pool = await api!.candidates(brief)
+          const scores = useSemantic ? await localSemanticScores(description, pool.candidates.map(c => c.relevanceText)) : undefined
+          const rows = rankCatalogueCandidates(description, pool.candidates, scores)
+          const ranking = scores ? 'Local AI and keyword relevance' : useSemantic ? 'AI unavailable; keyword relevance' : 'Keyword relevance'
+          setResult({ brief, rows, rankingNote: `${ranking} among ${pool.candidates.length} eligible candidates.${pool.truncated ? ' More eligible venues exist; narrow the filters for wider coverage.' : ''} Relevance is not verified fit.` })
+          return
+        } catch {
+          const rows = await api!.shortlist(brief)
+          setResult({ brief, rows, rankingNote: 'Expanded search unavailable; showing the standard shortlist.' })
+          return
+        }
+      }
       const rows = await api!.shortlist(brief)
       setResult({ brief, rows })
     } catch (error) {
@@ -394,6 +411,8 @@ function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: Catalogu
     </label>
     <button className="button-outline" type="button" onClick={parseDescription} disabled={busy || !description.trim()}>Extract search filters</button>
     <p>Extraction uses local keyword rules; no AI service receives the description. Avoid personal information. Review or enter the filters below before searching.</p>
+    {localSemanticEnabled && <label className="catalogue-description"><input type="checkbox" checked={useSemantic} disabled={busy}
+      onChange={event => { setUseSemantic(event.target.checked); setResult(null); onReset() }} /> Optional local AI ranking (English; first use downloads about 39 MB; event description stays on your device)</label>}
     {notes.length > 0 && <ul aria-label="Details to review">{notes.map(note => <li key={note}>{note}</li>)}</ul>}
     <form onSubmit={search}>
       <fieldset className="catalogue-filter-fields" disabled={busy}>
@@ -413,13 +432,14 @@ function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: Catalogu
         </div>
         <div className="planner-amenities"><label><input type="checkbox" name="shortlistCatering" checked={fields.outsideCateringRequired} onChange={event => updateFields({ outsideCateringRequired: event.target.checked })} /> Search for outside catering</label></div>
         <div className="planner-amenities" role="group" aria-label="Required listed amenities">{catalogueAmenities.map(item => <label key={item}><input type="checkbox" checked={fields.amenities.includes(item)} onChange={event => updateFields({ amenities: event.target.checked ? [...fields.amenities, item] : fields.amenities.filter(value => value !== item) })} /> {item}</label>)}</div>
-        <p>Only these fields are searched. Budget, exact dates, price, availability and any other features must be confirmed separately.</p>
+        <p>These filters determine eligibility. Event description may affect soft keyword relevance only. Budget, exact dates, price, availability and any other features must be confirmed separately.</p>
         <button className="button-primary" disabled={busy} type="submit">{busy ? 'Searching…' : 'Search catalogue'}</button>
       </fieldset>
     </form>
     {error && <p role="alert">{error}</p>}
     {result && <div aria-live="polite">
       <p>{result.rows.length ? `Showing ${result.rows.length} candidate venues for ${result.brief.city.trim()}. Published fit details rank ahead of unresolved or conditional ones.` : 'No approved venue matches the selected search filters.'}</p>
+      {result.rankingNote && <p>{result.rankingNote}</p>}
       {result.rows.map(row => <article key={row.venueId} className="catalogue-result">
         <h4>{row.name}</h4>
         <p>{row.city}, {row.state} · General capacity {row.generalCapacity}</p>

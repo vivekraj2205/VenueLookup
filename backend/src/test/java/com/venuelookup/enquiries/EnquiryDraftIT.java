@@ -2,6 +2,7 @@ package com.venuelookup.enquiries;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -212,6 +213,41 @@ class EnquiryDraftIT {
 		assertEquals(400, call("GET", query + "&amenities=" + "Parking&amenities=".repeat(10) + "Parking", null, null).statusCode());
 		assertEquals(0, json.readTree(call("GET", query.replace("Hyderabad", "Hyderabad%27%20OR%20%271%27%3D%271"), null, null).body()).size());
 	}
+
+    @Test
+    void expandedCandidatePoolUsesSameEligibilityAndBoundedPublicProjection() throws Exception {
+        String city = "Pool" + UUID.randomUUID().toString().substring(0, 8);
+        for (int i = 0; i < 32; i++) {
+            UUID id = seedVenue("APPROVED");
+            jdbc.update("UPDATE venues SET city=?,name=?,description=? WHERE id=?",
+                    city, "Room %02d".formatted(i), "Public listing " + i, id);
+        }
+        UUID pending = seedVenue("PENDING");
+        jdbc.update("UPDATE venues SET city=?,name=?,description=? WHERE id=?", city, "AAA pending", "PRIVATE_PENDING", pending);
+        UUID small = seedVenue("APPROVED");
+        jdbc.update("UPDATE venues SET city=?,name=?,capacity=10 WHERE id=?", city, "AAA too small", small);
+        String filters = "?city=" + city + "&guestCount=60&layout=BANQUET&outsideCateringRequired=true";
+        var original = json.readTree(call("GET", "/api/v1/venues/shortlist" + filters, null, null).body());
+        assertEquals(5, original.size());
+        var response = call("GET", "/api/v1/venues/shortlist/candidates" + filters, null, null);
+        assertEquals(200, response.statusCode(), response.body());
+        var pool = json.readTree(response.body());
+        assertEquals(true, pool.get("truncated").asBoolean());
+        assertEquals(30, pool.get("candidates").size());
+        assertEquals(original.get(0), pool.get("candidates").get(0).get("match"));
+        assertEquals("Loft. Public listing 0", pool.get("candidates").get(0).get("relevanceText").asText());
+        assertEquals(true, pool.get("candidates").get(0).get("match").get("needsConfirmation").asBoolean());
+        assertEquals("Room 29", pool.get("candidates").get(29).get("match").get("name").asText());
+        assertTrue(!response.body().contains("PRIVATE_PENDING"));
+        assertTrue(!response.body().contains("AAA too small"));
+        assertTrue(!response.body().contains("ownerProfileId"));
+        assertTrue(!response.body().contains("streetAddress"));
+        assertTrue(!response.body().contains("pricingUnit"));
+        var empty = json.readTree(call("GET", "/api/v1/venues/shortlist/candidates" + filters.replace("guestCount=60","guestCount=100"), null, null).body());
+        assertEquals(0, empty.get("candidates").size());
+        assertEquals(false, empty.get("truncated").asBoolean());
+        assertEquals(400, call("GET", "/api/v1/venues/shortlist/candidates" + filters.replace("guestCount=60", "guestCount=0"), null, null).statusCode());
+    }
 
     @Autowired org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
 

@@ -47,7 +47,9 @@ jobs:
           npm run build
           grep -q 'src="/assets/' dist/index.html
           grep -q 'connect-src https://api.example.org;' dist/_headers
+          test ! -d dist/semantic-v1
           ! grep -r -E 'alex@demo.com|jordan@demo.com|venue-lookup-bookings|images.unsplash.com' dist/assets
+          if VITE_LOCAL_SEMANTIC=1 npm run build; then exit 1; fi
           if VITE_ENQUIRY_API_ORIGIN=http://api.example.org npm run build; then exit 1; fi
 
   backend:

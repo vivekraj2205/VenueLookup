@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.venuelookup.venues.dto.CatalogueMatch;
+import com.venuelookup.venues.dto.CatalogueCandidatePool;
 import com.venuelookup.venues.service.CatalogueShortlistService;
 import com.venuelookup.venues.service.CatalogueShortlistService.Layout;
 
@@ -35,4 +36,15 @@ public class CatalogueShortlistController {
 			@RequestParam(required = false) @Size(max = 11) List<@NotBlank @Size(max = 40) String> amenities) {
 		return service.search(city, guestCount, layout, outsideCateringRequired, event, space, amenities);
 	}
+    @GetMapping("/api/v1/venues/shortlist/candidates")
+    public CatalogueCandidatePool candidates(
+            @RequestParam @NotBlank @Size(max = 100) String city,
+            @RequestParam @Min(1) @Max(10000) int guestCount,
+            @RequestParam(defaultValue = "UNSPECIFIED") Layout layout,
+            @RequestParam(defaultValue = "false") boolean outsideCateringRequired,
+            @RequestParam(required = false) @Size(max = 40) String event,
+            @RequestParam(required = false) @Size(max = 10) String space,
+            @RequestParam(required = false) @Size(max = 11) List<@NotBlank @Size(max = 40) String> amenities) {
+        return service.candidates(city, guestCount, layout, outsideCateringRequired, event, space, amenities);
+    }
 }

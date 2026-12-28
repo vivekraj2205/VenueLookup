@@ -96,3 +96,71 @@ independent set and real owner-verified listings before deciding on weights.
 5. The experiment does not resolve free persistent hosting, venue data acquisition
    or live enquiry operations; no public launch, recurring model charge, new
    account or deployment is part of this change.
+
+## Opt-in browser integration
+
+The hosted pilot can now use the same pinned quantized MiniLM locally in a
+dedicated browser worker. The default demo and the default hosted build ship
+no weights or WASM runtime; both remain usable without a model. The authorized
+API endpoint GET /api/v1/venues/shortlist/candidates uses the same hard filters
+and evidence rules as the standard five-result endpoint. It returns at most 30
+approved candidates (plus a truncation boolean determined by probing one extra
+row), each with public listing type and at most 1000 characters of its already
+public description. Prices, addresses, owner IDs and private notes are excluded
+from ranking text. Public description claims are *not* verified fit.
+
+Stage pinned assets outside the repository and explicitly enable the hosted
+build:
+```sh
+bash frontend-ops/stage-semantic-assets.sh /tmp/new-venue-semantic-assets
+VITE_PILOT_MODE=1 VITE_PUBLIC_BASE=/ VITE_ENQUIRY_API_ORIGIN=https://api.example.org \
+  VITE_LOCAL_SEMANTIC=1 VENUE_SEMANTIC_ASSET_DIR=/tmp/new-venue-semantic-assets npm run build
+```
+The build fails if any pinned artifact digest differs, a file is larger than
+25 MiB, or the isolated HTTPS pilot is not enabled. Licenses and upstream
+notices are included. Model/tokenizer assets are also checked inside the worker
+before inference. Host the entire isolated build at the same HTTPS origin,
+serving the generated security headers (including worker-src self and
+wasm-unsafe-eval only for the explicitly enabled build). No CDN or paid model
+endpoint is required. First use downloads roughly 39 MB; this is not a promise
+of unlimited free transfer. Use versioned assets and respect host bandwidth
+limits. Avoid logging model input or output; do not send private data.
+
+The opt-in checkbox requests local AI ranking only after the user reviews
+structured constraints. The worker caps each input to 128 tokens, at most 30
+candidates, one WASM thread and 45-second maximum lifetime. The app falls back
+to keyword relevance on failure, invalid scores or timeout, and to the
+standard shortlist if the candidate API is unavailable. AI similarity never
+overrides eligibility or known/unknown evidence tiers. We use the original
+85/15 hybrid weight for this evaluation build; it is not independently
+calibrated. The browser evaluates candidate embeddings on demand; production
+catalogue-scale indexing/cached revision-bound embeddings are a later
+optimization. No live inference service, user data or public deployment.
+
+### Verification and limitations (December 28, 2026)
+
+The hosted model build was exercised through the real React search UI in an
+isolated Chromium browser with a 390×844 viewport and a synthetic six-candidate
+HTTP response. Browser MiniLM selected the intended quiet meeting venue;
+blocking the model asset produced the keyword fallback. No network requests
+went to a third-party model service, no event-description query parameter or
+browser storage was observed, and the page did not overflow. First-use
+end-to-end times were about 5.7–17.5 seconds on the local test computer
+(includes downloads, startup and all six candidate embeddings; **not** real
+mobile/network performance). The browser test is separate from the actual
+Spring/PostgreSQL integration tests and does not prove catalogue-wide quality.
+Before enabling by default, benchmark cold/warm devices and bandwidth,
+review independent representative queries and approved real listings, and
+consider revision-bound precomputed candidate embeddings to avoid repeated
+inference. No price or availability guarantee.
+
+For a local repeat, build the isolated model mode using
+`https://api.example.org` as the API origin; use a separately installed
+Playwright with Chromium and run `node frontend-ops/smoke-semantic.cjs`.
+The smoke script intercepts **all** requests to that example origin with
+synthetic fixtures. It must never be pointed at a real venue or account; no
+external API request is intended. Set `CHROMIUM_EXECUTABLE` if supplying a
+local Chromium binary. The two pinned JS package versions (ONNX Runtime Web
+1.31.1 MIT and Hugging Face Tokenizers.js 0.3.0 Apache-2.0) had no matches in
+the OSV direct-package check on this date. This is not a comprehensive
+audit of bundled native code or all model training data.
