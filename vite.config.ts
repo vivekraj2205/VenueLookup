@@ -38,7 +38,7 @@ export default defineConfig(({ mode }) => {
         if (createHash('sha256').update(source).digest('hex') !== digest) throw new Error(`Integrity check failed: ${name}`)
         this.emitFile({type:'asset',fileName:`semantic-v1/${name}`,source})
       }
-      this.emitFile({type:'asset',fileName:'semantic-v1/semantic-worker-v2.mjs',
+      this.emitFile({type:'asset',fileName:'semantic-v1/semantic-worker-v3.mjs',
         source:readFileSync(new URL('./frontend-ops/semantic-worker.mjs', import.meta.url))})
     },
   }] : []
@@ -51,6 +51,10 @@ export default defineConfig(({ mode }) => {
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Permissions-Policy: camera=(), microphone=(), geolocation=()
+${semantic ? [...Object.keys(JSON.parse(readFileSync(new URL('./frontend-ops/semantic-assets.json', import.meta.url), 'utf8'))), 'semantic-worker-v3.mjs']
+  .map(name => `/semantic-v1/${name}
+  Cache-Control: public, max-age=31536000, immutable
+`).join('') : ''}
 ` })
     },
   }] : []

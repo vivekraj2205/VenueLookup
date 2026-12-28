@@ -491,3 +491,68 @@ test('soft reranking never overrides confirmation tier, invents rows or trusts p
   assert.deepEqual(ids(rankCatalogueCandidates('quiet strategy', candidates, [0,0,0,0,1,0,0,1])), ['4','6','0','1','2'])
   assert.deepEqual(ids(rankCatalogueCandidates('quiet strategy', candidates, [1])), ['6','0','1','2','3'])
 })
+
+test('bounded semantic session reuses a worker, rejects stale and malformed results, and disposes on idle', async (t) => {
+  const { SemanticSession } = await import('../src/business/semantic-session.ts')
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const ports: any[] = []
+  const session = new SemanticSession(() => {
+    const port = { onmessage: null, onerror: null, onmessageerror: null, last: null,
+      terminated: false, postMessage(data: unknown) { this.last = data }, terminate() { this.terminated = true } }
+    ports.push(port); return port as unknown as Worker
+  }, { timeoutMs: 45, idleMs: 60, maxAgeMs: 300, maxRuns: 3 })
+  const candidates = [{text:'hall'}]
+  const first = session.score('test', candidates)
+  const a = ports[0]
+  a.onmessage({data:{requestId:a.last.requestId,scores:[0.5],computedCandidates:0}})
+  assert.deepEqual(await first,{scores:[0.5],computedCandidates:0})
+  const old = a.last.requestId
+  const second = session.score('next',candidates)
+  assert.equal(ports.length,1)
+  a.onmessage({data:{requestId:old,scores:[1],computedCandidates:0}})
+  a.onmessage({data:{requestId:a.last.requestId,scores:[0.2],computedCandidates:1}})
+  assert.deepEqual(await second,{scores:[0.2],computedCandidates:1})
+  t.mock.timers.tick(60); assert.equal(a.terminated,true)
+  const third = session.score('failure',candidates)
+  const b=ports[1]
+  b.onmessage({data:{requestId:b.last.requestId,scores:[NaN],computedCandidates:0}})
+  assert.equal(await third,undefined);assert.equal(b.terminated,true)
+  const fourth=session.score('timeout',candidates)
+  t.mock.timers.tick(45);assert.equal(await fourth,undefined);assert.equal(ports[2].terminated,true)
+  const fifth=session.score('superseded',candidates)
+  const sixth=session.score('latest',candidates)
+  assert.equal(await fifth,undefined);assert.equal(ports[3].terminated,true)
+  session.dispose();assert.equal(await sixth,undefined);assert.equal(ports[4].terminated,true)
+})
+
+test('explicit friends and family counts do not infer a range or alternative count', async () => {
+  const { parseCatalogueBrief } = await import('../src/business/catalogue-brief.ts')
+  assert.equal(parseCatalogueBrief('Dinner in Hyderabad for 35 friends and family').fields.guests,'35')
+  assert.equal(parseCatalogueBrief('Dinner in Hyderabad for 35 to 50 friends and family').fields.guests,'')
+  assert.equal(parseCatalogueBrief('Dinner in Hyderabad for 35 friends and family or 50 guests').fields.guests,'')
+})
+
+test('semantic session bounds worker request count and absolute lifetime', async (t) => {
+  const { SemanticSession } = await import('../src/business/semantic-session.ts')
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const ports: any[] = []
+  const session = new SemanticSession(() => {
+    const port = {onmessage:null,onerror:null,onmessageerror:null,last:null,terminated:false,
+      postMessage(data:unknown){this.last=data},terminate(){this.terminated=true}}
+    ports.push(port);return port as unknown as Worker
+  }, {timeoutMs:45,idleMs:60,maxAgeMs:100,maxRuns:2})
+  for (let i=0;i<2;i++) {
+    const result=session.score('query',[{text:'hall'}])
+    const p=ports[0]
+    p.onmessage({data:{requestId:p.last.requestId,scores:[1],computedCandidates:0}})
+    assert.ok(await result)
+  }
+  assert.equal(ports.length,1);assert.equal(ports[0].terminated,true)
+  const result=session.score('query',[{text:'hall'}])
+  ports[1].onmessage({data:{requestId:ports[1].last.requestId,scores:[1],computedCandidates:0}})
+  assert.ok(await result)
+  t.mock.timers.tick(55)
+  const another=session.score('query',[{text:'hall'}])
+  t.mock.timers.tick(45)
+  assert.equal(await another,undefined);assert.equal(ports[1].terminated,true)
+})

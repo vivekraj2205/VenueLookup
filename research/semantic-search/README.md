@@ -128,14 +128,12 @@ limits. Avoid logging model input or output; do not send private data.
 
 The opt-in checkbox requests local AI ranking only after the user reviews
 structured constraints. The worker caps each input to 128 tokens, at most 30
-candidates, one WASM thread and 45-second maximum lifetime. The app falls back
+candidates, one WASM thread and a 45-second per-request deadline. The app falls back
 to keyword relevance on failure, invalid scores or timeout, and to the
 standard shortlist if the candidate API is unavailable. AI similarity never
 overrides eligibility or known/unknown evidence tiers. We use the original
 85/15 hybrid weight for this evaluation build; it is not independently
-calibrated. The browser evaluates candidate embeddings on demand; production
-catalogue-scale indexing/cached revision-bound embeddings are a later
-optimization. No live inference service, user data or public deployment.
+calibrated. The browser evaluates uncached candidate embeddings on demand; the V17 revision-bound cache described below avoids repeating that work. No live inference service, user data or public deployment.
 
 ### Verification and limitations (December 28, 2026)
 
@@ -155,12 +153,13 @@ consider revision-bound precomputed candidate embeddings to avoid repeated
 inference. No price or availability guarantee.
 
 For a local repeat, build the isolated model mode using
-`https://api.example.org` as the API origin; use a separately installed
+`https://127.0.0.1:18765` as the API origin; use a separately installed
 Playwright with Chromium and run `node frontend-ops/smoke-semantic.cjs`.
-The smoke script intercepts **all** requests to that example origin with
-synthetic fixtures. It must never be pointed at a real venue or account; no
-external API request is intended. Set `CHROMIUM_EXECUTABLE` if supplying a
-local Chromium binary. The two pinned JS package versions (ONNX Runtime Web
+The script runs a disposable HTTPS fixture server, with an ephemeral self-signed
+certificate trusted only by its isolated browser context. By default it serves
+synthetic fixtures; `REAL_SMOKE_API` may point only to a disposable loopback
+API for the real PostgreSQL rehearsal. Never point this at a live venue or
+account. Set `CHROMIUM_EXECUTABLE` if supplying a local Chromium binary. The two pinned JS package versions (ONNX Runtime Web
 1.31.1 MIT and Hugging Face Tokenizers.js 0.3.0 Apache-2.0) had no matches in
 the OSV direct-package check on this date. This is not a comprehensive
 audit of bundled native code or all model training data.
@@ -209,7 +208,7 @@ A future deployment can move to a larger model/index without changing fit rules.
 Local synthetic regression:
 ```sh
 python research/semantic-search/evaluate_cache.py /path/to/pinned-model
-# Build semantic frontend using the same pinned assets as above.
+# Build semantic frontend as above, with VITE_ENQUIRY_API_ORIGIN=https://127.0.0.1:18765.
 PG_BIN=/path/to/postgres/bin PG_CLIENT_BIN=/path/to/psql/bin MODEL_DIR=/path/to/pinned-model \
   EMBED_PYTHON=/path/to/isolated/python BROWSER_SMOKE=1 bash backend/ops/rehearse-embedding-cache.sh
 ```
@@ -247,3 +246,38 @@ cold wall-time improvement). The number of model inference calls with a full
 cache is one query instead of 31. Further reduce model startup and repeated
 downloads and measure warm browser/device performance before claiming a
 customer-facing latency target.
+
+## Bounded browser model session and immutable model assets
+
+The opted-in search panel now keeps a single worker and initialized model for
+up to eight requests, five minutes total or 60 seconds idle (whichever comes
+first). Each request has a separate 45-second timeout and ID; a superseding
+request, failure, opt-out, hidden page, page exit or unmount terminates its
+worker. It never stores query text, scores or candidate vectors across searches;
+only static model/tokenizer/runtime state is reused. Per-inference tensors are
+disposed. Neither eligibility nor confirmation tiers change. The browser
+may still fall back to keyword relevance at any stage.
+
+The generated static-host headers permit immutable HTTP caching only for
+the exact pinned static MiniLM files and versioned worker v3. Never overwrite a
+versioned asset path with different content: bump the path or filename on
+updates. No HTML, API responses, session, user input or service-worker cache is
+included. Preserve the CSP and verification hashes. Hosts that do not use
+the generated headers must apply equivalent exact-path rules, or the browser
+may re-download the model. Cache eviction, cold starts and slow client devices
+remain possible; do not promise permanent zero transfer or public latency.
+
+Local verification: real disposable TLS PostgreSQL 17.12 + previously verified
+unchanged packaged Spring API + same-origin disposable HTTPS Chromium
+390×844. The first 30-vector cached search took 5.751 s, a second differently
+worded query in the same initialized worker 0.901 s, and a fresh worker with
+cached static assets 4.349 s (one model file HTTP transfer across those
+searches in an isolated normal browser profile with a 256 MiB HTTP cache).
+The uncached-candidate and stale-vector tests still recomputed 30 and one
+candidate respectively; opt-out closed the worker, clean-profile asset failure
+returned keyword fallback, no external requests or web storage. A previous
+incognito run did re-download the model after opt-out, so HTTP caching is not
+guaranteed. These are single synthetic local measurements, not service-level
+guarantees or representative mobile hardware benchmarks. The guest-count
+parser now recognizes the explicit phrase "35 friends and family", while
+ranges and multiple counts still require review.

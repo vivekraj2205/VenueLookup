@@ -18,30 +18,37 @@ const asset = async (name, length, sha256) => {
   if (Array.from(digest, x => x.toString(16).padStart(2,'0')).join('') !== sha256) throw Error('Model integrity mismatch')
   return data
 }
-let used = false
-self.onmessage = async ({data}) => {
-  if (used) return
-  used = true
-  let session
-  try {
-    const {query, candidates} = data
-    if (typeof query !== 'string' || !query.trim() || query.length > 600 ||
-        !Array.isArray(candidates) || candidates.length < 1 || candidates.length > 30 ||
-        candidates.some(c => !c || typeof c.text !== 'string' || c.text.length > 2162)) throw Error('Invalid input')
+let busy = false
+let session, tokenizer
+async function initialize() {
+    if (session) return
     const [tokenizerData, configData, model] = await Promise.all([
       asset('tokenizer.json',711661,'da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0'),
       asset('tokenizer_config.json',366,'9261e7d79b44c8195c1cada2b453e55b00aeb81e907a6664974b4d7776172ab3'),
       asset('model_quantized.onnx',22972370,'afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1'),
     ])
     const decode = buffer => JSON.parse(new TextDecoder().decode(buffer))
-    const tokenizer = new Tokenizer(decode(tokenizerData), decode(configData))
+    tokenizer = new Tokenizer(decode(tokenizerData), decode(configData))
     session = await ort.InferenceSession.create(model, {executionProviders:['wasm'], graphOptimizationLevel:'all'})
+}
+self.onmessage = async ({data}) => {
+  if (busy) return
+  busy = true
+  const {requestId, query, candidates} = data
+  try {
+    if (!Number.isSafeInteger(requestId) || typeof query !== 'string' || !query.trim() || query.length > 600 ||
+        !Array.isArray(candidates) || candidates.length < 1 || candidates.length > 30 ||
+        candidates.some(c => !c || typeof c.text !== 'string' || c.text.length > 2162)) throw Error('Invalid input')
+    await initialize()
     async function embed(text) {
       // The pinned BERT model uses [CLS]/[SEP]. Preserve SEP on right truncation.
       const ids = [101, ...tokenizer.encode(text,{add_special_tokens:false}).ids.slice(0,126),102]
       const n = ids.length
       const tensor = xs => new ort.Tensor('int64', BigInt64Array.from(xs,BigInt),[1,n])
-      const out = await session.run({input_ids:tensor(ids),attention_mask:tensor(Array(n).fill(1)),token_type_ids:tensor(Array(n).fill(0))})
+      const inputs = {input_ids:tensor(ids),attention_mask:tensor(Array(n).fill(1)),token_type_ids:tensor(Array(n).fill(0))}
+      let out
+      try {
+      out = await session.run(inputs)
       const hidden = out.last_hidden_state
       if (!hidden || hidden.dims.join(',') !== '1,'+n+',384') throw Error('Unexpected model output')
       const vector = new Float64Array(384)
@@ -49,6 +56,10 @@ self.onmessage = async ({data}) => {
       const norm = Math.hypot(...vector)
       if (!Number.isFinite(norm) || norm===0) throw Error('Invalid embedding')
       return vector.map(x=>x/norm)
+      } finally {
+        for (const item of Object.values(inputs)) item.dispose()
+        for (const item of Object.values(out ?? {})) item.dispose()
+      }
     }
     // Reuse only the exact pinned model revision, normalized int8 vector, and matching text digest.
     // A bad/missing cache record cannot change the hard filters or prevent a normal search.
@@ -75,10 +86,10 @@ self.onmessage = async ({data}) => {
       if (!Number.isFinite(score)) throw Error('Invalid score')
       scores.push(Math.max(-1,Math.min(1,score)))
     }
-    self.postMessage({scores,computedCandidates})
+    self.postMessage({requestId,scores,computedCandidates})
   } catch {
-    self.postMessage({failed:true})
+    self.postMessage({requestId,failed:true})
   } finally {
-    if (session) await session.release()
+    busy = false
   }
 }

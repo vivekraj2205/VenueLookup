@@ -65,8 +65,8 @@ export function parseCatalogueBrief(raw: string): { fields: CatalogueBriefFields
   if (!fields.city) notes.push('Enter the exact catalogue city. Nearby/radius searches are not supported.')
   if (/\bnear\b/i.test(text)) notes.push('Distance and nearby-location requirements need confirmation.')
 
-  const counts = [...text.matchAll(/\b(\d+(?:,\d{3})*)\s*(?:guests?|people|attendees|persons?)\b/gi)]
-  if (counts.length === 1 && !/\b\d[\d,]*\s*(?:[-–—]|to|or|and)\s*\d[\d,]*\s*(?:guests?|people|attendees|persons?)\b/i.test(text)) {
+  const counts = [...text.matchAll(/\b(\d+(?:,\d{3})*)\s*(?:guests?|people|attendees|persons?|friends and family)\b/gi)]
+  if (counts.length === 1 && !/\b\d[\d,]*\s*(?:[-–—]|to|or|and)\s*\d[\d,]*\s*(?:guests?|people|attendees|persons?|friends and family)\b/i.test(text)) {
     const value = Number(counts[0][1].replaceAll(',', ''))
     const prefix = text.slice(0, counts[0].index)
     if (Number.isSafeInteger(value) && value >= 1 && value <= 10000 && !/[\d.,-]$/.test(prefix)) fields.guests = String(value)

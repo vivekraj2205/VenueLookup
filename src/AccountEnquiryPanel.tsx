@@ -1,12 +1,12 @@
 import './AccountEnquiryPanel.css'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   accountApiOrigin, hostedPilotOrigin, AccountApiError, createAccountEnquiryApi, draftFitNotes, httpsSource, knownFitConflict,
   type AccountDraft, type AccountReview, type OwnerRecipient, type AccountVenue, type EnquiryLayout, type VenueFitFacts,
   type CatalogueBrief, type CatalogueMatch, catalogueListingNotes, reviewStatusText,
 } from './business/account-enquiry'
 import { formatLocalDate, getLocalDateString } from './business/local-date'
-import { localSemanticEnabled, localSemanticScores } from './business/local-semantic'
+import { createLocalSemanticSession, localSemanticEnabled, localSemanticScores } from './business/local-semantic'
 import { rankCatalogueCandidates } from './business/catalogue-rank'
 import { CATALOGUE_BRIEF_LIMIT, catalogueAmenities, catalogueEvents, emptyCatalogueBrief, parseCatalogueBrief, type CatalogueBriefFields } from './business/catalogue-brief'
 
@@ -352,6 +352,22 @@ function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: Catalogu
   const [fields, setFields] = useState(emptyCatalogueBrief)
   const [notes, setNotes] = useState<string[]>([])
   const [useSemantic, setUseSemantic] = useState(false)
+  const semanticSession = useRef<ReturnType<typeof createLocalSemanticSession> | null>(null)
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    const stop = () => semanticSession.current?.dispose()
+    const onVisibility = () => { if (document.visibilityState === 'hidden') stop() }
+    window.addEventListener('pagehide', stop)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      mounted.current = false
+      stop()
+      window.removeEventListener('pagehide', stop)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [])
+
   function updateFields(change: Partial<CatalogueBriefFields>) {
     onReset()
     setFields(previous => ({ ...previous, ...change }))
@@ -382,7 +398,10 @@ function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: Catalogu
       if (description.trim()) {
         try {
           const pool = await api!.candidates(brief)
-          const semantic = useSemantic ? await localSemanticScores(description, pool.candidates) : undefined
+          if (!mounted.current) return
+          const semantic = useSemantic ? await localSemanticScores(
+            semanticSession.current ??= createLocalSemanticSession(), description, pool.candidates) : undefined
+          if (!mounted.current) return
           const rows = rankCatalogueCandidates(description, pool.candidates, semantic?.scores)
           const ranking = semantic ? 'Local AI and keyword relevance' : useSemantic ? 'AI unavailable; keyword relevance' : 'Keyword relevance'
           setResult({ brief, rows, rankingNote: `${ranking} among ${pool.candidates.length} eligible candidates.${pool.truncated ? ' More eligible venues exist; narrow the filters for wider coverage.' : ''} Relevance is not verified fit.${semantic ? ` Reused ${pool.candidates.length - semantic.computedCandidates} cached venue embeddings.` : ''}` })
@@ -412,7 +431,7 @@ function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: Catalogu
     <button className="button-outline" type="button" onClick={parseDescription} disabled={busy || !description.trim()}>Extract search filters</button>
     <p>Extraction uses local keyword rules; no AI service receives the description. Avoid personal information. Review or enter the filters below before searching.</p>
     {localSemanticEnabled && <label className="catalogue-description"><input type="checkbox" checked={useSemantic} disabled={busy}
-      onChange={event => { setUseSemantic(event.target.checked); setResult(null); onReset() }} /> Optional local AI ranking (English; first use downloads about 39 MB; event description stays on your device)</label>}
+      onChange={event => { if (!event.target.checked) semanticSession.current?.dispose(); setUseSemantic(event.target.checked); setResult(null); onReset() }} /> Optional local AI ranking (English; first use downloads about 39 MB; event description stays on your device)</label>}
     {notes.length > 0 && <ul aria-label="Details to review">{notes.map(note => <li key={note}>{note}</li>)}</ul>}
     <form onSubmit={search}>
       <fieldset className="catalogue-filter-fields" disabled={busy}>
