@@ -715,10 +715,10 @@ class EnquiryDraftIT {
         var current=json.readTree(call("GET",base,admin,null).body());
         String payload=budgetUpdate(current,floor,false);
         assertEquals(403,call("PUT",base,customer,payload).statusCode());
-        assertEquals(400,call("PUT",base,admin,payload.replace("50000","0")).statusCode());
+        assertEquals(400,call("PUT",base,admin,payload.replace("\"minimumTotalInr\":50000","\"minimumTotalInr\":0")).statusCode());
         assertEquals(400,call("PUT",base,admin,payload.replace("room-guide","room-guide?token=secret")).statusCode());
-        assertEquals(400,call("PUT",base,admin,payload.replace(today.toString(),today.minusDays(91).toString())).statusCode());
-        assertEquals(400,call("PUT",base,admin,payload.replace(today.toString(),today.plusDays(1).toString())).statusCode());
+        assertEquals(400,call("PUT",base,admin,payload.replace("\"reviewedOn\":\""+today+"\"","\"reviewedOn\":\""+today.minusDays(91)+"\"")).statusCode());
+        assertEquals(400,call("PUT",base,admin,payload.replace("\"reviewedOn\":\""+today+"\"","\"reviewedOn\":\""+today.plusDays(1)+"\"")).statusCode());
         assertEquals(400,call("PUT",base,admin,payload.replace("\"independentlyReviewed\":true","\"independentlyReviewed\":false")).statusCode());
         assertEquals(409,call("PUT",base,admin,payload.replace(owner.toString(),UUID.randomUUID().toString())).statusCode());
         var published=call("PUT",base,admin,payload);
