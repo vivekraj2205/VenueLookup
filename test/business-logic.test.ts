@@ -275,10 +275,10 @@ test('catalogue text extraction is independent of the sample city list and does 
   const { parseCatalogueBrief } = await import('../src/business/catalogue-brief.ts')
   const parsed = parseCatalogueBrief('Corporate conference in Hyderabad for 120 guests with banquet tables, outside catering, indoor space, Wi-Fi and parking, under ₹50,000.')
   assert.deepEqual(parsed.fields, {
-    city: 'Hyderabad', guests: '120', layout: 'BANQUET', outsideCateringRequired: true,
+    city: 'Hyderabad', guests: '120', budgetInr:'50000', layout: 'BANQUET', outsideCateringRequired: true,
     event: 'Corporate Event', space: 'indoor', amenities: ['Parking', 'Wi-Fi'],
   })
-  assert.ok(parsed.notes.some(note => note.includes('Budget is not filtered')))
+  assert.ok(parsed.notes.some(note => note.includes('final total remains unknown')))
   assert.deepEqual(parseCatalogueBrief("Wedding in O'Fallon for 1,200 guests").fields.city, "O'Fallon")
   assert.equal(parseCatalogueBrief('Dinner for 100 guests').fields.city, '')
   assert.equal(parseCatalogueBrief('Reception in Austin for 12.5 guests').fields.guests, '')
@@ -555,4 +555,34 @@ test('semantic session bounds worker request count and absolute lifetime', async
   const another=session.score('query',[{text:'hall'}])
   t.mock.timers.tick(45)
   assert.equal(await another,undefined);assert.equal(ports[1].terminated,true)
+})
+
+test('explicit maximum INR is conservative; no implicit currency or alternative/per-person estimates', async () => {
+  const {parseCatalogueBrief}=await import('../src/business/catalogue-brief.ts')
+  for(const [text,expected] of [['under ₹50,000','50000'],['budget INR 1.5 lakh','150000'],['within ₹1,00,000','100000'],['up to 25k rupees','25000'],['budget ₹50k','50000'],['under ₹50,000, with parking','50000']]){
+    assert.equal(parseCatalogueBrief('Event in Hyderabad for 120 guests, '+text).fields.budgetInr,expected,text)
+  }
+  for(const text of ['under 50k','budget $500','under ₹50k or ₹60k','budget ₹500 per person','budget ₹10,00','budget ₹50–60k','budget ₹500/hour','budget ₹1.5','budget ₹0','not under ₹50000','budget ₹50 million','budget ₹50million','budget ₹50k+','budget ₹50k to 60k','budget ₹50,000 and 60k']){
+    assert.equal(parseCatalogueBrief('Event in Hyderabad for 120 guests, '+text).fields.budgetInr,'',text)
+  }
+})
+
+test('budget search sends only structured INR limit and rejects unconfirmed filter or contradictory rows', async () => {
+  const brief={city:'Hyderabad',guestCount:20,layout:'UNSPECIFIED' as const,outsideCateringRequired:false,budgetInr:50000}
+  const row={venueId:'abb17f32-8d19-4d15-9a90-2376b5f62cf0',name:'Room',city:'Hyderabad',state:'TG',generalCapacity:80,facts:null,needsConfirmation:false,budgetLimitInr:50000,budgetFloor:null}
+  assert.equal(catalogueSearchParams(brief).get('budgetInr'),'50000')
+  assert.throws(()=>catalogueSearchParams({...brief,budgetInr:0}),AccountApiError)
+  assert.throws(()=>catalogueSearchParams({...brief,budgetInr:1.5}),AccountApiError)
+  let payload:unknown=[row]
+  const api=createAccountEnquiryApi('https://example.test',async()=>new Response(JSON.stringify(payload),{status:200}))
+  assert.deepEqual(await api.shortlist(brief),[row])
+  payload=[{...row,budgetLimitInr:undefined}]
+  await assert.rejects(api.shortlist(brief),AccountApiError)
+  const floor={minimumTotalInr:50000,sourceUrl:'https://example.test/guide',reviewedOn:'2026-12-28'}
+  payload=[{...row,budgetFloor:floor}]
+  assert.equal((await api.shortlist(brief))[0].budgetFloor?.minimumTotalInr,50000)
+  payload=[{...row,budgetFloor:{...floor,minimumTotalInr:50001}}]
+  await assert.rejects(api.shortlist(brief),AccountApiError)
+  payload=[{...row,budgetFloor:{...floor,sourceUrl:'https://example.test/private?token=x'}}]
+  await assert.rejects(api.shortlist(brief),AccountApiError)
 })

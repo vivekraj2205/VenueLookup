@@ -32,7 +32,7 @@ The frontend remains localStorage-backed and does not call this API. This docume
 
 ## Search, pagination, and detail
 
-`GET /api/v1/venues` accepts `city`, `event`, `guests`, `budget`, `space` (`indoor` or `outdoor`), repeated `amenities` parameters (all are required), `sort` (`recommended`, `price-asc`, `price-desc`, `rating`), `page` (zero-based), and `size` (default 20, maximum 50). Budget compares the estimated total, not the raw hourly rate to a daily rate.
+`GET /api/v1/venues` accepts `city`, `event`, `guests`, `budget`, `space` (`indoor` or `outdoor`), repeated `amenities` parameters (all are required), `sort` (`recommended`, `price-asc`, `price-desc`, `rating`), `page` (zero-based), and `size` (default 20, maximum 50). This legacy demo-compatible budget compares a USD-style estimated total, not the raw hourly rate to a daily rate. It is not an INR quote and must not power hosted pilot budget matching.
 
 Search returns a `PageEnvelope`:
 
@@ -48,6 +48,19 @@ Search returns a `PageEnvelope`:
 ```
 
 The current frontend expects an array; an eventual API client must read `content` and provide pagination UX. `GET /api/v1/venues/{id}` returns the same venue fields with its ordered image gallery and price estimate. Unapproved listings return 404 on public detail.
+
+### Search-first pilot
+
+Use `GET /api/v1/venues/shortlist` and `/shortlist/candidates` under the
+same API prefix, with guestCount, city, layout, catering and optional
+structured event, space, amenities and `budgetInr` (integer rupees).
+The pilot sends no raw event description. The response echoes
+`budgetLimitInr` and includes optional `budgetFloor`
+(`minimumTotalInr`, `sourceUrl`, `reviewedOn`). Only a current
+unconditional reviewed minimum above the requested limit is excluded;
+unknown or lower/equal floors are not proof of affordability. No legacy
+price or conversion is used. The optional local model only reranks eligible
+candidates and never overrides those hard filters.
 
 ## Booking fields
 

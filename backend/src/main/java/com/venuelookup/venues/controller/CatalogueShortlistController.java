@@ -33,8 +33,9 @@ public class CatalogueShortlistController {
 			@RequestParam(defaultValue = "false") boolean outsideCateringRequired,
 			@RequestParam(required = false) @Size(max = 40) String event,
 			@RequestParam(required = false) @Size(max = 10) String space,
-			@RequestParam(required = false) @Size(max = 11) List<@NotBlank @Size(max = 40) String> amenities) {
-		return service.search(city, guestCount, layout, outsideCateringRequired, event, space, amenities);
+			@RequestParam(required = false) @Size(max = 11) List<@NotBlank @Size(max = 40) String> amenities,
+            @RequestParam(required = false) @Min(1) @Max(1000000000) Long budgetInr) {
+		return service.search(city, guestCount, layout, outsideCateringRequired, event, space, amenities, budgetInr);
 	}
     @GetMapping("/api/v1/venues/shortlist/candidates")
     public CatalogueCandidatePool candidates(
@@ -44,7 +45,8 @@ public class CatalogueShortlistController {
             @RequestParam(defaultValue = "false") boolean outsideCateringRequired,
             @RequestParam(required = false) @Size(max = 40) String event,
             @RequestParam(required = false) @Size(max = 10) String space,
-            @RequestParam(required = false) @Size(max = 11) List<@NotBlank @Size(max = 40) String> amenities) {
-        return service.candidates(city, guestCount, layout, outsideCateringRequired, event, space, amenities);
+            @RequestParam(required = false) @Size(max = 11) List<@NotBlank @Size(max = 40) String> amenities,
+            @RequestParam(required = false) @Min(1) @Max(1000000000) Long budgetInr) {
+        return service.candidates(city, guestCount, layout, outsideCateringRequired, event, space, amenities, budgetInr);
     }
 }

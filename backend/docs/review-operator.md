@@ -58,6 +58,37 @@ notes, not deployable catalogue records. Do not use them as bulk imports.
   access require fresh evidence as before. Neither a published source nor an
   operator attestation confirms inventory, availability, price or reservation.
 
+### Optional independently reviewed INR minimum spend (V18)
+
+Do not copy legacy hourly/day prices, ambiguous “starts at” marketing, minimum
+guest packages, date-specific rates, deposit amounts, or conditional offers.
+Record only a source-backed whole-rupee lower bound that applies to **every**
+event for this exact listing (including discounted/off-peak bookings). If the
+source is conditional, expired, contradictory, private or unavailable, leave
+the floor unknown. This is not a quote, currency conversion, total-cost
+estimate or promise of availability. If a minimum includes fractional rupees,
+round down to a conservative whole rupee, not up; do not publish zero.
+
+- After independently verifying the exact owner/room association, inspect
+  `GET /api/v1/admin/venues/{venueId}/budget-floor`. Copy its `listing` and
+  `revision` into `expectedListing` and `expectedRevision` for a `PUT` to
+  the same path. Include `"independentlyReviewed":true,"withdraw":false`,
+  and `"floor":{"minimumTotalInr":50000,"sourceUrl":"https://example.test/guide","reviewedOn":"YYYY-MM-DD"}`
+  (synthetic example only). The public HTTPS source must have no credentials,
+  query parameters, private URLs or access tokens. Review must be within 90 days.
+  If the listing timestamp, verification or revision changes, reload before
+  attempting anything; do not auto-retry a stale review.
+- Withdraw using the current snapshot, `"withdraw":true,"floor":null`.
+  Owner verification revocation, listing changes or withdrawal invalidate the
+  stored floor; expired or future facts are not used. Admin inspection/update
+  is private. Public shortlist only returns the bound, public source, date
+  and requested limit, never admin/owner identifiers.
+- A budget search excludes solely a currently reviewed floor strictly above
+  the maximum. Unknown, stale, and lower/equal minimums remain candidates.
+  No budget status changes capacity/policy or internal review/owner sharing.
+  Before exposing restored data after disaster recovery, clear all restored
+  price floors and independently review current evidence again.
+
 ## 2. Process the private internal review queue
 
 1. Sign in as an authorized admin with `POST /api/v1/auth/login`; use its

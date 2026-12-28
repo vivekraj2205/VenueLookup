@@ -390,6 +390,7 @@ function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: Catalogu
       city: fields.city, guestCount: Number(fields.guests), layout: fields.layout,
       outsideCateringRequired: fields.outsideCateringRequired,
       event: fields.event, space: fields.space, amenities: fields.amenities,
+      ...(fields.budgetInr ? {budgetInr:Number(fields.budgetInr)} : {}),
     }
     setBusy(true)
     setError('')
@@ -439,6 +440,7 @@ function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: Catalogu
         <div className="preferences-grid">
           <label>Catalogue city<input name="shortlistCity" maxLength={100} required value={fields.city} onChange={event => updateFields({ city: event.target.value })} /></label>
           <label>Shortlist guest count<input name="shortlistGuests" type="number" min={1} max={10000} required value={fields.guests} onChange={event => updateFields({ guests: event.target.value })} /></label>
+          <label>Maximum total budget (INR, optional)<input name="shortlistBudgetInr" type="number" min={1} max={1000000000} step={1} value={fields.budgetInr} onChange={event => updateFields({ budgetInr: event.target.value })} /></label>
           <label>Shortlist layout<select name="shortlistLayout" value={fields.layout} onChange={event => updateFields({ layout: event.target.value as EnquiryLayout })}>
             <option value="UNSPECIFIED">Not specified</option><option value="STANDING">Standing</option><option value="BANQUET">Banquet tables</option>
           </select></label>
@@ -451,7 +453,7 @@ function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: Catalogu
         </div>
         <div className="planner-amenities"><label><input type="checkbox" name="shortlistCatering" checked={fields.outsideCateringRequired} onChange={event => updateFields({ outsideCateringRequired: event.target.checked })} /> Search for outside catering</label></div>
         <div className="planner-amenities" role="group" aria-label="Required listed amenities">{catalogueAmenities.map(item => <label key={item}><input type="checkbox" checked={fields.amenities.includes(item)} onChange={event => updateFields({ amenities: event.target.checked ? [...fields.amenities, item] : fields.amenities.filter(value => value !== item) })} /> {item}</label>)}</div>
-        <p>These filters determine eligibility. Event description may affect soft keyword relevance only. Budget, exact dates, price, availability and any other features must be confirmed separately.</p>
+        <p>These filters determine eligibility. Event description may affect soft keyword relevance only. An INR budget excludes only current verified minimum spend above it. Unknown minimums remain; final total, exact dates and availability require venue confirmation.</p>
         <button className="button-primary" disabled={busy} type="submit">{busy ? 'Searching…' : 'Search catalogue'}</button>
       </fieldset>
     </form>
@@ -465,6 +467,7 @@ function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: Catalogu
         <p><b>{row.needsConfirmation ? 'Requested details need confirmation' : 'No known mismatch for these requirements'}</b></p>
         <ul>{[...catalogueListingNotes(row), ...draftFitNotes(result.brief, row.facts)].map(note => <li key={note}>{note}</li>)}</ul>
         <FitSources facts={row.facts} />
+        {row.budgetFloor && httpsSource(row.budgetFloor.sourceUrl) && <p>Minimum reviewed {formatLocalDate(row.budgetFloor.reviewedOn)}. <a href={httpsSource(row.budgetFloor.sourceUrl)!} target="_blank" rel="noreferrer">Minimum spend source</a>.</p>}
         {onChoose && <button className="button-outline" type="button" onClick={() => onChoose(result.brief, row.venueId)}>Use {row.name} for a draft</button>}
       </article>)}
     </div>}

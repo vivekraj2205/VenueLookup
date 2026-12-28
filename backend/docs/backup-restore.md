@@ -124,6 +124,11 @@ the storage provider's approved key/volume disposal policy. Never assume
 backup restoration is a production guarantee or an automated disaster
 recovery service.
 
+Before any restored catalogue becomes searchable, clear the restored budget
+floors (`DELETE FROM venue_budget_floors;`) in quarantined restore state.
+A backup may predate a price correction or revocation; independently re-review
+the current exact venue/recipient and source before publishing a new floor.
+
 ## Synthetic local rehearsal
 
 After Maven verifies/packages the current revision, run
@@ -132,8 +137,17 @@ on a disposable development machine with available loopback ports 15441 and
 18089, PostgreSQL clients, age and OpenSSL. If clients are installed separately,
 set PG_CLIENT_BIN. It creates and removes only its own synthetic cluster,
 generates a disposable encryption key, tests missing image and incorrect
-checksum rejection, verifies all 16 Flyway migrations, restores into a
+checksum rejection, verifies all 18 Flyway migrations, restores into a
 separate database, replays a simulated account erasure, discards invites and
 old credentials and checks the surviving draft and image through the packaged
 API. Run in a clean environment without live service configuration or secrets.
 This test does not establish a real external erasure ledger or production RTO.
+
+For the optional real browser budget check, first build the isolated pilot
+with `VITE_PUBLIC_BASE=/ VITE_PILOT_MODE=1
+VITE_ENQUIRY_API_ORIGIN=https://api.example.org npm run build`, then run
+the rehearsal with `BUDGET_BROWSER_SMOKE=1` and separately installed
+Playwright/Chromium (set `CHROMIUM_EXECUTABLE` if needed). It verifies the
+49,999/50,000 INR boundary and unknown-budget venue through the real
+disposable API before backup, checks price evidence was captured in the
+encrypted archive, and clears it in quarantine before restarting.

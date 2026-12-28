@@ -70,15 +70,15 @@ public class ReviewedFitService {
         return read(venue,false);
     }
 
-    private void lockAdmin(UUID admin) {
+    void lockAdmin(UUID admin) {
         if(jdbc.queryForList("SELECT id FROM users WHERE id=? AND role='ADMIN' FOR SHARE",UUID.class,admin).isEmpty())
             throw new ReviewedFitConflictException();
     }
 
-    private Snapshot read(UUID venue,boolean locked) {
+    Listing readListing(UUID venue,boolean locked) {
         // On update lock the venue row first. This serializes initial inserts and
         // changes to the exact mapping with the invalidation trigger.
-        var listing=jdbc.query("""
+        return jdbc.query("""
             SELECT v.name,v.street_address,v.city,v.state_code,v.capacity,v.updated_at,v.owner_profile_id,
               (SELECT g.id FROM enquiry_owner_verifications g WHERE g.venue_id=v.id AND g.owner_profile_id=v.owner_profile_id) recipient
             FROM venues v WHERE v.id=? AND v.status='APPROVED'
@@ -86,6 +86,10 @@ public class ReviewedFitService {
                 rs.getObject("recipient",UUID.class),rs.getString("name"),rs.getString("street_address"),
                 rs.getString("city"),rs.getString("state_code"),rs.getInt("capacity"),rs.getObject("updated_at",OffsetDateTime.class).toInstant().toString()),venue)
                 .stream().findFirst().orElseThrow(ReviewedFitConflictException::new);
+    }
+
+    private Snapshot read(UUID venue,boolean locked) {
+        var listing=readListing(venue,locked);
         return jdbc.query("""
             SELECT revision,banquet_capacity,standing_capacity,capacity_source_url,outside_catering_policy,
                    catering_source_url,catering_conditions,reviewed_on FROM venue_fit_facts WHERE venue_id=?

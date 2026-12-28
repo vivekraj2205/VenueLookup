@@ -5,5 +5,5 @@ import java.util.UUID;
 
 public record CatalogueMatch(
 		UUID venueId, String name, String city, String state, int generalCapacity,
-		VenueFitFacts facts, boolean needsConfirmation, String matchedEvent, String matchedSpace, List<String> matchedAmenities) {
+		VenueFitFacts facts, boolean needsConfirmation, String matchedEvent, String matchedSpace, List<String> matchedAmenities, Long budgetLimitInr, VenueBudgetFloor budgetFloor) {
 }

@@ -60,7 +60,7 @@ Do not substitute trials or paid upgrades for a sustainable zero-cost host.
    with loopback-only Java, no dev profile or sample seeding. Configure HTTPS
    reverse proxy and exact CORS; validate server certificate, actual forwarded
    header handling, request body/header limits, timeouts and rate limits.
-3. Check Flyway V1–V17, real provider btree_gist, health and restricted docs;
+3. Check Flyway V1–V18, real provider btree_gist, health and restricted docs;
    real-browser search, auth, consent/recovery/deletion, current image
    visibility, quota and burst/concurrency response. Measure cold start,
    memory/CPU under load and storage persistence after restart. Verify app

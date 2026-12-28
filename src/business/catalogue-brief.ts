@@ -33,6 +33,7 @@ export const CATALOGUE_BRIEF_LIMIT = 600
 export type CatalogueBriefFields = {
   city: string
   guests: string
+  budgetInr: string
   layout: EnquiryLayout
   outsideCateringRequired: boolean
   event: string
@@ -41,7 +42,7 @@ export type CatalogueBriefFields = {
 }
 
 export const emptyCatalogueBrief = (): CatalogueBriefFields => ({
-  city: '', guests: '', layout: 'UNSPECIFIED', outsideCateringRequired: false,
+  city: '', guests: '', budgetInr: '', layout: 'UNSPECIFIED', outsideCateringRequired: false,
   event: '', space: '', amenities: [],
 })
 
@@ -95,8 +96,29 @@ export function parseCatalogueBrief(raw: string): { fields: CatalogueBriefFields
     else if (indoor && outdoor) notes.push('Both indoor and outdoor were mentioned. Choose a setting if required.')
     fields.amenities = amenities.filter(([, pattern]) => pattern.test(text)).map(([label]) => label)
   }
-  if (/[$₹€£]|\b(?:budget|price|cost|under|below|INR|USD|EUR|GBP|rupees?)\b|\b\d+(?:[.,]\d+)*\s*(?:k|lakhs?|lacs?|crores?)\b/i.test(text)) {
-    notes.push('Budget is not filtered in this preview: no verified comparable total prices are available.')
+  // Only a clearly marked, single maximum total INR amount is extracted.
+  // Do not convert other currencies, per-person/hour rates, ranges or bare numbers.
+  const budgetMention = /[$₹€£]|\b(?:budget|price|cost|under|below|INR|USD|EUR|GBP|rupees?)\b|\b\d+(?:[.,]\d+)*\s*(?:k|lakhs?|lacs?|crores?)\b/i.test(text)
+  if (budgetMention) {
+    const money = /(?:₹|\bINR\b)\s*([0-9][0-9,]*(?:\.\d+)?)(?:\s*(k|lakhs?|lacs?|crores?)\b)?|\b([0-9][0-9,]*(?:\.\d+)?)(?:\s*(k|lakhs?|lacs?|crores?)\b)?\s*(?:rupees?|INR)\b/gi
+    const matches = [...text.matchAll(money)]
+    if (matches.length === 1 && !/[$€£]|\b(?:USD|EUR|GBP|or|between|per|hourly|daily|each|prefer|maybe|not|plus|taxes|excluding)\b/i.test(text)) {
+      const match = matches[0]
+      const before = text.slice(0, match.index).trimEnd()
+      const after = text.slice(match.index + match[0].length)
+      const rawAmount = (match[1] ?? match[3]).replace(/,$/,"")
+      const unit = (match[2] ?? match[4] ?? '').toLowerCase()
+      const validGrouping = /^\d+(?:\.\d+)?$|^\d{1,3}(?:,\d{3})+(?:\.\d+)?$|^\d{1,2}(?:,\d{2})+,\d{3}(?:\.\d+)?$/.test(rawAmount)
+      const multiplier = unit === 'k' ? 1000 : /^la[ck]/.test(unit) ? 100000 : unit.startsWith('crore') ? 10000000 : 1
+      const amount = Number(rawAmount.replaceAll(',', '')) * multiplier
+      if (validGrouping && /\b(?:under|below|within|up to|budget(?: of)?)\s*:?$/i.test(before) &&
+          // Reject unrecognized suffixes and ranges rather than treating a
+          // partial amount (e.g. "₹50 million") as fifty rupees.
+          /^(?:\s*(?:$|[,;.!?](?!\s*\d)|(?:with|for|on|in|including|total|max|maximum)\b))/i.test(after) &&
+          Number.isSafeInteger(amount) && amount >= 1 && amount <= 1000000000) fields.budgetInr=String(amount)
+    }
+    if (fields.budgetInr) notes.push('Review the maximum INR budget. Only venues with a current independently reviewed minimum above it are excluded; final total remains unknown.')
+    else notes.push('Budget is not filtered from this text. Enter one maximum total in INR below if intended; no currency conversion or estimated price is used.')
   }
   return { fields, notes }
 }
