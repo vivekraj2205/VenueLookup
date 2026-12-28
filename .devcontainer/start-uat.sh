@@ -29,7 +29,7 @@ if [ ! -s "$ROOT/trust.jks" ]; then
   keytool -importcert -noprompt -alias uat -file "$ROOT/db/cert.pem" -keystore "$ROOT/trust.jks" -storepass teststore
 fi
 if ! "$PG_BIN/pg_ctl" -D "$ROOT/db" status >/dev/null 2>&1; then
-  "$PG_BIN/pg_ctl" -D "$ROOT/db" -l "$ROOT/pg.log" -o "-c ssl=on -c ssl_cert_file=cert.pem -c ssl_key_file=key.pem -p 15441 -h 127.0.0.1" -w start
+  "$PG_BIN/pg_ctl" -D "$ROOT/db" -l "$ROOT/pg.log" -o "-c ssl=on -c ssl_cert_file=cert.pem -c ssl_key_file=key.pem -p 15441 -h 127.0.0.1 -c unix_socket_directories=" -w start
 fi
 export PGHOST=localhost PGPORT=15441 PGUSER=uat PGDATABASE=postgres PGPASSWORD="$DB_PASSWORD"
 if [ ! -s backend/target/venuelookup-backend-0.0.1-SNAPSHOT.jar ]; then
