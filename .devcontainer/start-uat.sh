@@ -55,7 +55,7 @@ fi
 python3 .devcontainer/generate-uat.py
 # Only the GitHub-authenticated private forwarded port is visible; no database/API port forwarding.
 # The API keeps pilot body/rate/auth controls. Nginx listens HTTP inside the private Codespace, GitHub terminates HTTPS.
-sed -e "s|@@ROOT@@|$ROOT|g" -e "s|@@DIST@@|$PWD/dist|g" .devcontainer/uat-nginx.conf > "$ROOT/nginx.conf"
+sed -e "s|@@ROOT@@|$ROOT|g" -e "s|@@DIST@@|$PWD/dist|g" -e "s|@@ORIGIN@@|$ORIGIN|g" .devcontainer/uat-nginx.conf > "$ROOT/nginx.conf"
 nginx -e stderr -p "$ROOT/proxy/" -c "$ROOT/nginx.conf" -t
 nginx -e stderr -p "$ROOT/proxy/" -c "$ROOT/nginx.conf"
 curl -fsS http://127.0.0.1:8080/health
