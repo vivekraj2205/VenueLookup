@@ -24,10 +24,10 @@ self.onmessage = async ({data}) => {
   used = true
   let session
   try {
-    const {query, texts} = data
+    const {query, candidates} = data
     if (typeof query !== 'string' || !query.trim() || query.length > 600 ||
-        !Array.isArray(texts) || texts.length < 1 || texts.length > 30 ||
-        texts.some(text => typeof text !== 'string' || text.length > 2162)) throw Error('Invalid input')
+        !Array.isArray(candidates) || candidates.length < 1 || candidates.length > 30 ||
+        candidates.some(c => !c || typeof c.text !== 'string' || c.text.length > 2162)) throw Error('Invalid input')
     const [tokenizerData, configData, model] = await Promise.all([
       asset('tokenizer.json',711661,'da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0'),
       asset('tokenizer_config.json',366,'9261e7d79b44c8195c1cada2b453e55b00aeb81e907a6664974b4d7776172ab3'),
@@ -50,15 +50,32 @@ self.onmessage = async ({data}) => {
       if (!Number.isFinite(norm) || norm===0) throw Error('Invalid embedding')
       return vector.map(x=>x/norm)
     }
+    // Reuse only the exact pinned model revision, normalized int8 vector, and matching text digest.
+    // A bad/missing cache record cannot change the hard filters or prevent a normal search.
+    async function cached(candidate) {
+      const e = candidate.embedding
+      if (!e || e.model !== 'minilm-l6-v2-q8-128-i8-v1' ||
+          typeof e.textSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(e.textSha256) ||
+          typeof e.vector !== 'string' || !/^[A-Za-z0-9+/]{512}$/.test(e.vector)) return undefined
+      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(candidate.text)))
+      if (Array.from(digest,x=>x.toString(16).padStart(2,'0')).join('') !== e.textSha256) return undefined
+      const bytes = Int8Array.from(atob(e.vector),c=>c.charCodeAt(0))
+      if (bytes.length !== 384 || bytes.includes(-128) || Math.max(...bytes.map(x=>Math.abs(x))) !== 127) return undefined
+      const norm = Math.hypot(...bytes)
+      if (!Number.isFinite(norm) || norm===0) return undefined
+      return Float64Array.from(bytes,x=>x/norm)
+    }
     const q = await embed(query)
     const scores=[]
-    for (const text of texts) {
-      const v=await embed(text)
+    let computedCandidates=0
+    for (const candidate of candidates) {
+      let v = await cached(candidate)
+      if (!v) { v=await embed(candidate.text); computedCandidates++ }
       const score=q.reduce((sum,x,i)=>sum+x*v[i],0)
       if (!Number.isFinite(score)) throw Error('Invalid score')
       scores.push(Math.max(-1,Math.min(1,score)))
     }
-    self.postMessage({scores})
+    self.postMessage({scores,computedCandidates})
   } catch {
     self.postMessage({failed:true})
   } finally {

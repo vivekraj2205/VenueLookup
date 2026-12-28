@@ -249,6 +249,45 @@ class EnquiryDraftIT {
         assertEquals(400, call("GET", "/api/v1/venues/shortlist/candidates" + filters.replace("guestCount=60", "guestCount=0"), null, null).statusCode());
     }
 
+    @Test
+    void candidateEmbeddingIsCurrentApprovedTextOnlyAndInvalidatedOnEdit() throws Exception {
+        String city = "Cache" + UUID.randomUUID().toString().substring(0, 8);
+        UUID id = seedVenue("APPROVED");
+        jdbc.update("UPDATE venues SET city=?,description=? WHERE id=?", city, "Quiet boardroom", id);
+        String currentText = "Loft. Quiet boardroom";
+        String digest = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                .digest(currentText.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        byte[] vector = new byte[384];
+        vector[42] = 127;
+        jdbc.update("INSERT INTO venue_search_embeddings(venue_id,model_key,text_sha256,vector_i8) VALUES(?,?,?,?)",
+                id,"minilm-l6-v2-q8-128-i8-v1",digest,vector);
+        String path = "/api/v1/venues/shortlist/candidates?city=" + city + "&guestCount=20";
+        var response = json.readTree(call("GET",path,null,null).body()).get("candidates").get(0);
+        assertEquals(currentText,response.get("relevanceText").asText());
+        var embedding = response.get("embedding");
+        assertEquals(digest,embedding.get("textSha256").asText());
+        assertEquals("minilm-l6-v2-q8-128-i8-v1",embedding.get("model").asText());
+        assertEquals(java.util.Base64.getEncoder().encodeToString(vector),embedding.get("vector").asText());
+        assertEquals(200,call("GET",path.replace("/candidates",""),null,null).statusCode());
+        assertTrue(!call("GET",path.replace("/candidates",""),null,null).body().contains("embedding"));
+        // Exact-text gate independently protects against bad/stale imported rows.
+        jdbc.update("UPDATE venue_search_embeddings SET text_sha256=? WHERE venue_id=?", "0".repeat(64),id);
+        assertTrue(json.readTree(call("GET",path,null,null).body()).get("candidates").get(0).get("embedding").isNull());
+        jdbc.update("UPDATE venue_search_embeddings SET text_sha256=?,vector_i8=? WHERE venue_id=?",digest,new byte[384],id);
+        assertTrue(json.readTree(call("GET",path,null,null).body()).get("candidates").get(0).get("embedding").isNull());
+        jdbc.update("UPDATE venue_search_embeddings SET vector_i8=? WHERE venue_id=?",vector,id);
+        jdbc.update("UPDATE venues SET description=? WHERE id=?","Changed public claim",id);
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM venue_search_embeddings WHERE venue_id=?",Integer.class,id));
+        var changed = json.readTree(call("GET",path,null,null).body()).get("candidates").get(0);
+        assertEquals("Loft. Changed public claim",changed.get("relevanceText").asText());
+        assertTrue(changed.get("embedding").isNull());
+        jdbc.update("INSERT INTO venue_search_embeddings(venue_id,model_key,text_sha256,vector_i8) VALUES(?,?,?,?)",id,
+                "minilm-l6-v2-q8-128-i8-v1",digest,vector);
+        jdbc.update("UPDATE venues SET status='PENDING' WHERE id=?",id);
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM venue_search_embeddings WHERE venue_id=?",Integer.class,id));
+        assertEquals(0,json.readTree(call("GET",path,null,null).body()).get("candidates").size());
+    }
+
     @Autowired org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
 
     @Test

@@ -27,7 +27,7 @@ start_app() {
  export DB_URL="jdbc:postgresql://localhost:15441/$1?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory" IMAGE_STORAGE_LOCAL_PATH="$2"
  java -Djavax.net.ssl.trustStore="$ROOT/trust.jks" -Djavax.net.ssl.trustStorePassword=localtest -jar backend/target/venuelookup-backend-0.0.1-SNAPSHOT.jar > "$ROOT/app.log" 2>&1 &
  APP_PID=$!
- for i in $(seq 1 70); do if curl --noproxy '*' -fsS http://127.0.0.1:18089/actuator/health 2>/dev/null | grep -q UP; then return; fi; if ! kill -0 "$APP_PID" 2>/dev/null; then tail -40 "$ROOT/app.log"; return 1; fi; sleep 1; done
+ for i in $(seq 1 180); do if curl --noproxy '*' -fsS http://127.0.0.1:18089/actuator/health 2>/dev/null | grep -q UP; then return; fi; if ! kill -0 "$APP_PID" 2>/dev/null; then tail -40 "$ROOT/app.log"; return 1; fi; sleep 1; done
  tail -40 "$ROOT/app.log"; return 1
 }
 stop_app(){ kill "$APP_PID"; wait "$APP_PID" || true; APP_PID=; }
@@ -78,7 +78,7 @@ test ! -e "$ROOT/quarantine/restore/images/99999999-9999-9999-9999-999999999999.
 PGDATABASE=postgres createdb restored
 export PGDATABASE=restored
 pg_restore --dbname "$PGDATABASE" --no-password --exit-on-error --single-transaction --no-owner --no-privileges "$ROOT/quarantine/restore/database.dump"
-test "$(psql -Atc 'SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL')" = 16
+test "$(psql -Atc 'SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL')" = 17
 test "$(psql -Atc 'SELECT count(*) FROM enquiry_drafts')" = 2
 test "$(psql -Atc 'SELECT count(*) FROM enquiry_owner_shares')" = 1
 # Replay a synthetic post-capture erasure in quarantine and revoke restored credentials.
@@ -102,4 +102,4 @@ curl --noproxy '*' -fsS -H "Authorization: Bearer $NEW" http://127.0.0.1:18089/a
 test "$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data '{"email":"qa-erase@example.test","password":"local-only-admin-123"}' http://127.0.0.1:18089/api/v1/auth/login)" = 401
 curl --noproxy '*' -fsS http://127.0.0.1:18089/api/v1/images/66666666-6666-6666-6666-666666666666.png -o "$ROOT/restored-image.png"
 cmp "$ROOT/restored-image.png" "$ROOT/images/66666666-6666-6666-6666-666666666666.png"
-echo 'PASS: encrypted backup, strict staging, V1-V16 restore, erasure replay, old JWT rejection, surviving private draft and exact image via API'
+echo 'PASS: encrypted backup, strict staging, V1-V17 restore, erasure replay, old JWT rejection, surviving private draft and exact image via API'

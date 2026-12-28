@@ -382,10 +382,10 @@ function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: Catalogu
       if (description.trim()) {
         try {
           const pool = await api!.candidates(brief)
-          const scores = useSemantic ? await localSemanticScores(description, pool.candidates.map(c => c.relevanceText)) : undefined
-          const rows = rankCatalogueCandidates(description, pool.candidates, scores)
-          const ranking = scores ? 'Local AI and keyword relevance' : useSemantic ? 'AI unavailable; keyword relevance' : 'Keyword relevance'
-          setResult({ brief, rows, rankingNote: `${ranking} among ${pool.candidates.length} eligible candidates.${pool.truncated ? ' More eligible venues exist; narrow the filters for wider coverage.' : ''} Relevance is not verified fit.` })
+          const semantic = useSemantic ? await localSemanticScores(description, pool.candidates) : undefined
+          const rows = rankCatalogueCandidates(description, pool.candidates, semantic?.scores)
+          const ranking = semantic ? 'Local AI and keyword relevance' : useSemantic ? 'AI unavailable; keyword relevance' : 'Keyword relevance'
+          setResult({ brief, rows, rankingNote: `${ranking} among ${pool.candidates.length} eligible candidates.${pool.truncated ? ' More eligible venues exist; narrow the filters for wider coverage.' : ''} Relevance is not verified fit.${semantic ? ` Reused ${pool.candidates.length - semantic.computedCandidates} cached venue embeddings.` : ''}` })
           return
         } catch {
           const rows = await api!.shortlist(brief)

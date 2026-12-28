@@ -60,6 +60,7 @@ public class CatalogueShortlistService {
 				           CAST(? AS text) AS layout, CAST(? AS boolean) AS catering
 				), candidates AS (
 				    SELECT v.id, v.name, v.city, v.state_code, v.capacity, v.venue_type, LEFT(v.description, 1000) AS public_description,
+                           e.model_key, e.text_sha256, e.vector_i8,
 				           f.banquet_capacity, f.standing_capacity, f.capacity_source_url,
 				           f.outside_catering_policy, f.catering_source_url, f.catering_conditions, f.reviewed_on,
 				           CASE b.layout WHEN 'BANQUET' THEN f.banquet_capacity
@@ -67,6 +68,7 @@ public class CatalogueShortlistService {
 				           b.guests, b.layout, b.catering
 				    FROM venues v CROSS JOIN brief b LEFT JOIN venue_fit_facts f ON f.venue_id = v.id
                         AND f.reviewed_on BETWEEN CURRENT_DATE-90 AND CURRENT_DATE
+                        LEFT JOIN venue_search_embeddings e ON e.venue_id = v.id
 				    WHERE v.status = 'APPROVED' AND LOWER(v.city) = LOWER(b.city) AND v.capacity >= b.guests%s
 				)
 				SELECT *, (layout <> 'UNSPECIFIED' AND layout_capacity IS NULL)
@@ -89,7 +91,9 @@ public class CatalogueShortlistService {
 					criteria.amenities().stream().map(item -> item.label()).sorted().toList());
             // These two fields are already exposed by the public approved-venue detail endpoint.
             // Owner contact, user IDs, prices, private notes and evidence are not ranking input.
-            return new CatalogueCandidatePool.Candidate(match, rs.getString("venue_type") + ". " + rs.getString("public_description"));
+            String text = rs.getString("venue_type") + ". " + rs.getString("public_description");
+            return new CatalogueCandidatePool.Candidate(match, text, limit == 5 ? null :
+                    CatalogueEmbedding.current(text, rs.getString("model_key"), rs.getString("text_sha256"), rs.getBytes("vector_i8")));
 		}, parameters.toArray());
 	}
 }

@@ -38,7 +38,7 @@ export default defineConfig(({ mode }) => {
         if (createHash('sha256').update(source).digest('hex') !== digest) throw new Error(`Integrity check failed: ${name}`)
         this.emitFile({type:'asset',fileName:`semantic-v1/${name}`,source})
       }
-      this.emitFile({type:'asset',fileName:'semantic-v1/semantic-worker.mjs',
+      this.emitFile({type:'asset',fileName:'semantic-v1/semantic-worker-v2.mjs',
         source:readFileSync(new URL('./frontend-ops/semantic-worker.mjs', import.meta.url))})
     },
   }] : []

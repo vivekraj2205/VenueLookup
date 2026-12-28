@@ -93,7 +93,7 @@ export type CatalogueMatch = {
   matchedEvent?: string | null; matchedSpace?: string | null; matchedAmenities?: string[]
 }
 
-export type CatalogueCandidate = { match: CatalogueMatch; relevanceText: string }
+export type CatalogueCandidate = { match: CatalogueMatch; relevanceText: string; embedding?: unknown }
 export type CatalogueCandidatePool = { candidates: CatalogueCandidate[]; truncated: boolean }
 
 function checkCatalogueMatch(brief: CatalogueBrief, row: CatalogueMatch): boolean {
