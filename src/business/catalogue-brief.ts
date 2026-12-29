@@ -6,7 +6,7 @@ const events = [
   ['Birthday', /\bbirthday\b/i],
   ['Wedding', /\bwedding\b/i],
   ['Baby Shower', /\bbaby shower\b/i],
-  ['Corporate Event', /\b(?:corporate event|corporate gathering|conference|business meeting|investor(?:s[’']?)? meeting|board meeting|(?:team|office|corporate) offsite)\b/i],
+  ['Corporate Event', /\b(?:corporate event|corporate gathering|conference|business meeting|product launch(?:ing)?|launch event|investor(?:s[’']?)? meeting|board meeting|(?:team|office|corporate) offsite)\b/i],
   ['Engagement', /\bengagement\b/i],
   ['Private Party', /\bprivate party\b/i],
   ['Photoshoot', /\bphoto[ -]?shoot\b/i],
@@ -53,7 +53,7 @@ export const emptyCatalogueBrief = (): CatalogueBriefFields => ({
  * persisted. The caller must display the extracted fields for review; it
  * must not fetch or save on parse alone.
  */
-export function parseCatalogueBrief(raw: string): { fields: CatalogueBriefFields; notes: string[]; confirmationNeeds: string[] } {
+export function parseCatalogueBrief(raw: string): { fields: CatalogueBriefFields; notes: string[]; confirmationNeeds: string[]; eventDateHint?: string } {
   const fields = emptyCatalogueBrief()
   const notes: string[] = []
   if (raw.length > CATALOGUE_BRIEF_LIMIT) {
@@ -81,8 +81,8 @@ export function parseCatalogueBrief(raw: string): { fields: CatalogueBriefFields
   if (fields.state && !fields.city) notes.push('Searching the whole state; enter a city to narrow the results.')
   if (/\bnear\b/i.test(text)) notes.push('Distance and nearby-location requirements need confirmation.')
 
-  const counts = [...text.matchAll(/\b(\d+(?:,\d{3})*)\s*(?:guests?|people|attendees|persons?|members?|participants?|pax|friends and family)\b/gi)]
-  if (counts.length === 1 && !/\b\d[\d,]*\s*(?:[-–—]|to|or|and)\s*\d[\d,]*\s*(?:guests?|people|attendees|persons?|members?|participants?|pax|friends and family)\b/i.test(text)) {
+  const counts = [...text.matchAll(/\b(\d+(?:,\d{3})*)\s*(?:guests?|people|attendees|persons?|members?|participants?|pax|adults?|colleagues?|employees?|staff members?|friends and family)\b/gi)]
+  if (counts.length === 1 && !/\b\d[\d,]*\s*(?:[-–—]|to|or|and)\s*\d[\d,]*\s*(?:guests?|people|attendees|persons?|members?|participants?|pax|adults?|colleagues?|employees?|staff members?|friends and family)\b/i.test(text)) {
     const value = Number(counts[0][1].replaceAll(',', ''))
     const prefix = text.slice(0, counts[0].index)
     if (Number.isSafeInteger(value) && value >= 1 && value <= 10000 && !/[\d.,-]$/.test(prefix)) fields.guests = String(value)
@@ -121,6 +121,10 @@ export function parseCatalogueBrief(raw: string): { fields: CatalogueBriefFields
     ['food or refreshments', /\b(?:snacks?|refreshments?|lunch|dinner|breakfast|meals?|food|in-house catering)\b/i],
     ['DJ or live music', /\b(?:djs?|live music|entertainment)\b/i],
     ['games or activities', /\b(?:games?|activities|team building)\b/i],
+    ['event date or date range', /\b(?:next|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\btomorrow\b|\b\d{4}-\d{2}-\d{2}\b|\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}\b|\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/i],
+    ['event duration', /\b\d+(?:[.,]\d+)?\s*(?:minutes?|hours?|days?|weeks?)\b|\b(?:half|full)[ -]day\b/i],
+    ['decor or venue style', /\b(?:decor(?:ation|ations)?|design|style|theme|rustic|modern|elegant|vintage|luxury)\b/i],
+    ['discount or promotional terms', /\b(?:discounts?|promotions?|deals?|offers?|coupon|special rate)\b/i],
     ['A/V equipment or projector', /\b(?:a\/v|av equipment|audio[ -]visual|projectors?|presentation screens?)\b/i],
   ] as const
   const mentioned = extras.filter(([,pattern])=>pattern.test(text)).map(([name])=>name)
@@ -143,5 +147,15 @@ export function parseCatalogueBrief(raw: string): { fields: CatalogueBriefFields
     if(fields.budgetUsd)notes.push('Review the maximum USD budget. Only venues with a current independently reviewed minimum above it are excluded; final total remains unknown.')
     else notes.push('Budget is not filtered from this text. Enter one maximum total in USD if intended; no currency conversion or estimated price is used.')
   }
-  return { fields, notes, confirmationNeeds: mentioned }
+  // A single explicitly dated calendar day can prefill the draft for review.
+  // Never use it as a venue-availability filter or resolve relative dates/ranges.
+  const dates = [...text.matchAll(/\b(\d{4})-(\d{2})-(\d{2})\b|\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/gi)]
+  let eventDateHint: string | undefined
+  if(dates.length===1 && !/\b\d{4}-\d{2}-\d{2}\s*[-–—]\s*\d|\b\d{1,2}\/\d{1,2}\/\d{4}\s*[-–—]\s*\d/i.test(text) && !/\b(?:or|between|through|until|from|next|tomorrow|maybe|not|before|after|within)\b|\d\s*[-–—]\s*\d{1,2}\/\d{1,2}/i.test(text)){
+    const m=dates[0], year=Number(m[1]??m[6]), month=Number(m[2]??m[4]), day=Number(m[3]??m[5])
+    const d=new Date(Date.UTC(year,month-1,day))
+    if(year>=2000&&year<=2100&&d.getUTCFullYear()===year&&d.getUTCMonth()===month-1&&d.getUTCDate()===day)eventDateHint=d.toISOString().slice(0,10)
+  }
+  if(eventDateHint)notes.push('Review event date '+eventDateHint+'; availability is not checked.')
+  return { fields, notes, confirmationNeeds: mentioned, eventDateHint }
 }

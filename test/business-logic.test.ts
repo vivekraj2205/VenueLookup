@@ -685,3 +685,40 @@ test('local model event suggestions are bounded and cannot override explicit or 
   assert.equal(await suggestEvent(model,'Annual budget planning with department directors'),'Corporate Event')
   assert.equal(await suggestEvent(model,'No workshop or meeting'),undefined)
 })
+
+test('public US venue browsing drops legacy prices, discounts, flags and external image URLs',async()=>{
+  const {publicVenue,createAccountEnquiryApi}=await import('../src/business/account-enquiry.ts')
+  const id='abb17f32-8d19-4d15-9a90-2376b5f62cf0'
+  const fixture={id,name:'Synthetic venue',city:'Miami',state:'FL',country:'US',capacity:50,type:'Loft',address:'Test address',description:'Test',indoor:true,amenities:['Pool'],eventTypes:['Corporate Event'],price:99,discount:30,verified:true,image:'https://external.example/image.png'}
+  const parsed=publicVenue(fixture,id)
+  assert.equal(parsed.imagePath,null);assert.ok(!('price' in parsed));assert.ok(!('discount' in parsed));assert.ok(!('verified' in parsed))
+  assert.throws(()=>publicVenue({...fixture,country:'IN'}))
+  assert.throws(()=>publicVenue(fixture,'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'))
+  assert.throws(()=>publicVenue({...fixture,capacity:-1}))
+  const requests:string[]=[]
+  const api=createAccountEnquiryApi('https://example.test',async(url)=>{requests.push(String(url));return new Response(JSON.stringify(String(url).includes('/venues?')?{content:[fixture],hasNext:false}:fixture),{status:200})})
+  assert.equal((await api.publicVenues()).content.length,1);assert.equal((await api.publicVenue(id))?.name,fixture.name)
+  assert.ok(requests.every(x=>x.endsWith('country=US')))
+})
+
+test('unit words, meal requirements, launch and unsupported date/style/discount remain distinct',async()=>{
+  const {parseCatalogueBrief}=await import('../src/business/catalogue-brief.ts')
+  const p=parseCatalogueBrief('Product launch in Miami, FL for 14 members; lunch and dinner; 14 minutes; modern decor; discounts; January 14')
+  assert.equal(p.fields.event,'Corporate Event');assert.equal(p.fields.guests,'14')
+  for(const n of ['food or refreshments','event duration','decor or venue style','discount or promotional terms','event date or date range'])assert.ok(p.confirmationNeeds.includes(n))
+  for(const q of ['14 minutes in Miami, FL','14 days in Miami, FL','Lunch and dinner in Miami, FL']){
+    const actual=parseCatalogueBrief(q);assert.equal(actual.fields.guests,'');assert.equal(actual.fields.event,'')
+  }
+})
+
+test('single explicit US calendar date is a review-only draft hint, never an availability filter',async()=>{
+  const {parseCatalogueBrief}=await import('../src/business/catalogue-brief.ts')
+  const {catalogueSearchParams}=await import('../src/business/account-enquiry.ts')
+  for(const text of ['on 2027-02-14','on 2/14/2027']){
+    const p=parseCatalogueBrief('Corporate event in Miami, FL for 14 guests '+text)
+    assert.equal(p.eventDateHint,'2027-02-14')
+    assert.ok(!catalogueSearchParams({city:'Miami',state:'FL',guestCount:14,layout:'UNSPECIFIED',outsideCateringRequired:false,eventDateHint:p.eventDateHint}).has('eventDateHint'))
+  }
+  for(const text of ['on 2027-02-30','on 2027-02-14 or 2027-02-15','next Friday','on 2/14','between 2027-02-14 and 2027-02-16','on 2027-02-14–16','on 2/14/2027-16'])
+    assert.equal(parseCatalogueBrief(text).eventDateHint,undefined,text)
+})

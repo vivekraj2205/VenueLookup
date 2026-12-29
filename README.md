@@ -316,3 +316,18 @@ be recalled. No customer accounts are automatically removed by housekeeping.
 New owner listing requests explicitly declare `country:"US"` with a valid USPS state or DC code. Approval is still required. V19 leaves every existing listing without a country unclassified (including any prior Indian examples), and leaves V18 INR evidence in its original table; no values are relabelled, converted, or copied. A fresh independently reviewed USD lower bound belongs in the separate `venue_usd_budget_floors` table. Market changes invalidate existing recipient and fit evidence. The customer UI uses an explicit state, optional city (state-wide search if omitted), approved US records only, exact USD cents, and no legacy estimate. The US list/detail client uses `country=US`. Legacy city-only shortlist calls without a state are retained only for unclassified older development clients; they cannot apply USD budgets, and the old INR parameter is rejected. The new customer UI does not use that path.
 
 The exact Florida/investor/15-member query is a regression test. Local deterministic interpretation now identifies common business-meeting and guest synonyms, state-wide intent and Pool; unsupported food, DJ and games remain visible for confirmation. It is **not** generative or comprehensive intent AI. The optional MiniLM semantic model still reranks eligible rows, not hard filters. User feedback, learned intent extraction, polished integrated role dashboards and truly verified US inventory remain follow-ups. No US venue availability or price is inferred from these synthetic tests.
+
+### Customer journey increment
+
+The restricted US pilot includes approved catalogue browsing (12 listings per
+page), current venue detail and source-backed capacity/catering evidence,
+shortlist-to-detail navigation and explicit preparation of a private enquiry.
+Only same-origin approved image paths are rendered; external URLs, legacy
+hourly/day rates, old discounts and legacy verification flags are not displayed.
+A signed-in customer can review a different venue without changing their saved
+draft until they explicitly save. Exact ISO or US numeric dates with a full
+year can prefill the draft for review when unambiguous; search does not establish
+availability. Relative dates, duration, food, decor, discounts and other
+unverified needs remain visible as confirmation labels, not inferred venue facts
+or stored/sharable requirements. Full owner/admin journeys and a consolidated
+private UAT are not yet complete.

@@ -29,6 +29,22 @@ export type AccountVenue = { id: string; name: string; city: string; capacity: n
 
 const isUuid = (id: string) => /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)
 
+// Public US browsing uses only descriptive listing fields, never legacy rates,
+// discounts, owner verification flags or externally hosted images.
+export type PublicVenue = { id: string; name: string; city: string; state: UsState; country: 'US'; capacity: number; type: string; address: string; description: string; indoor: boolean; amenities: string[]; eventTypes: string[]; imagePath: string | null }
+export function publicVenue(raw: unknown, expectedId?: string): PublicVenue {
+  const v = raw as Record<string, unknown> | null
+  const bounded = (x: unknown, max: number): x is string => typeof x === 'string' && x.length <= max
+  if (!v || typeof v.id !== 'string' || !isUuid(v.id) || (expectedId && v.id!==expectedId) || v.country!=='US' ||
+      typeof v.state!=='string' || !isUsState(v.state) || !bounded(v.name,240) || !v.name.trim() || !bounded(v.city,100) || !v.city.trim() ||
+      !bounded(v.address,500) || !bounded(v.type,120) || !bounded(v.description,10000) || typeof v.indoor!=='boolean' ||
+      typeof v.capacity!=='number' || !Number.isSafeInteger(v.capacity) || v.capacity<1 ||
+      !Array.isArray(v.amenities) || v.amenities.length>30 || !v.amenities.every(x=>bounded(x,100)) ||
+      !Array.isArray(v.eventTypes) || v.eventTypes.length>30 || !v.eventTypes.every(x=>bounded(x,100))) throw new AccountApiError(502)
+  const imagePath = typeof v.image==='string' && /^\/api\/v1\/images\/[a-f0-9-]{36}\.(?:png|jpg|jpeg|webp)$/i.test(v.image) ? v.image : null
+  return {id:v.id,name:v.name,city:v.city,state:v.state,country:'US',capacity:v.capacity,type:v.type,address:v.address,description:v.description,indoor:v.indoor,amenities:v.amenities,eventTypes:v.eventTypes,imagePath}
+}
+
 export { accountApiOrigin, hostedPilotOrigin } from './api-origin.ts'
 
 export type VenueFitFacts = {
@@ -87,7 +103,7 @@ export function httpsSource(value?: string | null): string | null {
   }
 }
 
-export type CatalogueBrief = { city: string; state?: UsState; event?: string; space?: '' | 'indoor' | 'outdoor'; amenities?: string[]; budgetUsdCents?: number } & Pick<AccountDraftInput, 'guestCount' | 'layout' | 'outsideCateringRequired'>
+export type CatalogueBrief = { city: string; state?: UsState; event?: string; space?: '' | 'indoor' | 'outdoor'; amenities?: string[]; budgetUsdCents?: number; eventDateHint?: string } & Pick<AccountDraftInput, 'guestCount' | 'layout' | 'outsideCateringRequired'>
 export type CatalogueMatch = {
   venueId: string; name: string; city: string; state: string; country?: string | null; generalCapacity: number
   facts: VenueFitFacts | null; needsConfirmation: boolean
@@ -229,6 +245,23 @@ export function createAccountEnquiryApi(origin: string, request = globalThis.fet
     async login(email: string, password: string): Promise<string> {
       const response = await call('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) })
       return customerToken(response)
+    },
+    async publicVenues(page = 0): Promise<{content: PublicVenue[]; hasNext: boolean}> {
+      if (!Number.isSafeInteger(page)||page<0||page>100) throw new AccountApiError(400)
+      const response = await call(`/venues?size=12&page=${page}&country=US`)
+      requireOk(response)
+      const payload=await response.json()
+      if (!payload||!Array.isArray(payload.content)||payload.content.length>12||typeof payload.hasNext!=='boolean') throw new AccountApiError(502)
+      const content=payload.content.map((row:unknown)=>publicVenue(row))
+      if(new Set(content.map((row:PublicVenue)=>row.id)).size!==content.length)throw new AccountApiError(502)
+      return {content,hasNext:payload.hasNext}
+    },
+    async publicVenue(id: string): Promise<PublicVenue | null> {
+      if(!isUuid(id)) throw new AccountApiError(400)
+      const response=await call(`/venues/${id}?country=US`)
+      if(response.status===404)return null
+      requireOk(response)
+      return publicVenue(await response.json(),id)
     },
     async venues(page = 0, usOnly = false): Promise<{ content: AccountVenue[]; hasNext: boolean }> {
       const response = await call(`/venues?size=25&page=${page}${usOnly ? '&country=US' : ''}`)

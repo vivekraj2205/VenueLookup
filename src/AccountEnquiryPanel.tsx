@@ -1,8 +1,9 @@
 import './AccountEnquiryPanel.css'
+import {VenueExplorer,type VenueSelection} from './VenueExplorer'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   accountApiOrigin, hostedPilotOrigin, AccountApiError, createAccountEnquiryApi, draftFitNotes, httpsSource, knownFitConflict,
-  type AccountDraft, type AccountReview, type OwnerRecipient, type AccountVenue, type EnquiryLayout, type VenueFitFacts,
+  type AccountDraft, type PublicVenue, type AccountReview, type OwnerRecipient, type AccountVenue, type EnquiryLayout, type VenueFitFacts,
   type CatalogueBrief, type CatalogueMatch, catalogueListingNotes, reviewStatusText,
 } from './business/account-enquiry'
 import { formatLocalDate, getLocalDateString } from './business/local-date'
@@ -22,7 +23,7 @@ type Session = {
   review: AccountReview | null
   venues: AccountVenue[]
   hasNext: boolean
-  suggestion?: CatalogueBrief & { venueId: string; confirmationNeeds?: string[] }
+  suggestion?: CatalogueBrief & { venueId: string; confirmationNeeds?: string[]; selectedVenue?: PublicVenue }
 }
 
 function errorMessage(error: unknown, fallback: string) {
@@ -37,6 +38,8 @@ function errorMessage(error: unknown, fallback: string) {
 }
 
 export function AccountEnquiryPanel() {
+  const [inspection,setInspection]=useState<VenueSelection|null>(null)
+  const accountPanel=useRef<HTMLElement>(null)
   const [session, setSession] = useState<Session | null>(null)
   const [suggestion, setSuggestion] = useState<Session['suggestion']>()
   const [busy, setBusy] = useState(false)
@@ -45,6 +48,7 @@ export function AccountEnquiryPanel() {
   const [registering, setRegistering] = useState(false)
   const [recovering, setRecovering] = useState(false)
   const [notice, setNotice] = useState('')
+  useEffect(()=>{if(hosted&&accountOpen)accountPanel.current?.focus()},[accountOpen])
   if (!api) return null
   const client = api
 
@@ -74,7 +78,7 @@ export function AccountEnquiryPanel() {
         token, draft, review, venues: preferredVenue ? [...venues.content, preferredVenue] : venues.content,
         hasNext: venues.hasNext, suggestion: draft ? undefined : suggestion,
       })
-      setSuggestion(undefined)
+      if(!draft)setSuggestion(undefined)
     } catch (error) {
       if (created) setError('Account created, but its data could not be loaded. Sign in again.')
       else if (hosted && registering) setError(error instanceof AccountApiError && error.status === 400
@@ -116,15 +120,19 @@ export function AccountEnquiryPanel() {
       <p>Save one private draft to your account and reopen it after signing in on another device. {!hosted && 'This is separate from the browser demo. '}No venue is notified.</p>
     </div>
     {hosted && !session && !accountOpen && <button className="button-outline account-access" type="button" onClick={() => setAccountOpen(true)}>Sign in / My enquiry</button>}
-    <CatalogueShortlist onChoose={!session && !busy ? (brief, venueId, confirmationNeeds) => {
-      setSuggestion({ ...brief, venueId, confirmationNeeds }); setAccountOpen(true)
-    } : undefined} onReset={() => setSuggestion(undefined)} />
+    <CatalogueShortlist onChoose={!busy && (hosted || !session) ? (brief, venueId, confirmationNeeds,match) => {
+      if(hosted){setInspection({brief,venueId,confirmationNeeds,match});return}
+      if(!session){setSuggestion({...brief,venueId,confirmationNeeds});setAccountOpen(true)}
+    } : undefined} onReset={() => {setSuggestion(undefined);setInspection(null)}} />
+    {hosted && <VenueExplorer client={client} origin={origin!} selection={inspection} onInspect={setInspection} onClose={()=>setInspection(null)} disabled={busy}
+      onChoose={(chosen,venue)=>{setSuggestion({...chosen.brief,venueId:chosen.venueId,confirmationNeeds:chosen.confirmationNeeds,selectedVenue:venue});setAccountOpen(true);setInspection(null);requestAnimationFrame(()=>accountPanel.current?.focus())}}/>}
+    <section ref={accountPanel} tabIndex={-1} aria-label="My private enquiry" className="private-enquiry-area">
     {suggestion && !session && <p role="status">Selection ready. Sign in to review a private draft. The draft carries the venue, guest count, layout and catering requirement only; other search preferences need separate confirmation. Nothing has been saved.</p>}
     {session
-      ? <SignedInDraft session={session} signOut={(expired, deleted) => {
+      ? <SignedInDraft session={session} pending={suggestion} clearPending={()=>setSuggestion(undefined)} signOut={(expired, deleted) => {
         if (deleted) setError("Your account and enquiry data were deleted.")
         else if (expired) setError('Your session expired. Sign in again to see whether your draft was saved.')
-        setSession(null); if (hosted) setAccountOpen(false)
+        setSession(null);setSuggestion(undefined); if (hosted) setAccountOpen(false)
       }} />
       : !accountOpen ? null : hosted && recovering ? <form onSubmit={recover}>
         <h3>Use an operator-issued recovery code</h3>
@@ -150,10 +158,11 @@ export function AccountEnquiryPanel() {
       </form>}
     {notice && !session && <p role="status">{notice}</p>}
     {error && <p role="alert">{error}</p>}
+    </section>
   </section>
 }
 
-function SignedInDraft({ session, signOut }: { session: Session; signOut: (expired?: boolean, deleted?: boolean) => void }) {
+function SignedInDraft({ session, pending,clearPending,signOut }: { session: Session; pending?:Session['suggestion'];clearPending:()=>void; signOut: (expired?: boolean, deleted?: boolean) => void }) {
   const [draft, setDraft] = useState(session.draft)
   const [review, setReview] = useState(session.review)
   const [reviewConsent, setReviewConsent] = useState(false)
@@ -161,7 +170,8 @@ function SignedInDraft({ session, signOut }: { session: Session; signOut: (expir
   const [reviewKey, setReviewKey] = useState<{snapshot: string; key: string} | null>(null)
   const [prefill, setPrefill] = useState(session.suggestion)
   const [editing, setEditing] = useState(!session.draft)
-  const [venues, setVenues] = useState(session.venues)
+  const [venues, setVenues] = useState(()=>session.suggestion?.selectedVenue&&!session.venues.some(v=>v.id===session.suggestion!.venueId)?[...session.venues,session.suggestion.selectedVenue]:session.venues)
+  const [formRevision,setFormRevision]=useState(0)
   const [page, setPage] = useState(0)
   const [hasNext, setHasNext] = useState(session.hasNext)
   const [busy, setBusy] = useState(false)
@@ -227,6 +237,9 @@ function SignedInDraft({ session, signOut }: { session: Session; signOut: (expir
   }
 
   return <>
+    {pending?.selectedVenue&&<section aria-label="Selected venue"><p>Selected {pending.selectedVenue.name}. Your saved draft will not change until you explicitly save.</p>
+      <button type="button" className="button-primary" disabled={busy} onClick={()=>{const v=pending.selectedVenue!;setVenues(prev=>prev.some(x=>x.id===v.id)?prev:[...prev,v]);setPrefill(pending);setVenueChoice(v.id);setEditing(true);setFormRevision(n=>n+1);clearPending()}}>Review selected venue</button>
+      <button type="button" className="button-outline" disabled={busy} onClick={clearPending}>Keep current draft</button></section>}
     <button type="button" className="button-outline" onClick={() => signOut()} disabled={busy}>Sign out of account</button>
     <section aria-label="Account privacy">
       <p>Private drafts and active reviews expire after 90 days (draft inactivity or review creation), or 30 days after the event. Withdrawn retry records expire after 7 days. Cleanup runs hourly in the hosted pilot.</p>
@@ -301,7 +314,7 @@ function SignedInDraft({ session, signOut }: { session: Session; signOut: (expir
         })}>Confirm delete from account</button>
         : <button type="button" className="button-outline" disabled={busy} onClick={() => setConfirmDelete(true)}>Delete account draft</button>}
       {confirmDelete && <button type="button" className="button-outline" disabled={busy} onClick={() => setConfirmDelete(false)}>Keep account draft</button>}
-    </> : <form onSubmit={save}>
+    </> : <form key={formRevision} onSubmit={save}>
       {!!prefill?.confirmationNeeds?.length && <aside className="confirmation-needs" aria-label="Ask the venue">
         <b>Ask the venue</b><ul>{prefill.confirmationNeeds.map(need => <li key={need}>{need}</li>)}</ul>
         <p>These items are not verified, not included in your saved draft, and not shared. Keep a separate note to confirm them later.</p>
@@ -313,9 +326,9 @@ function SignedInDraft({ session, signOut }: { session: Session; signOut: (expir
             {venues.map(venue => <option value={venue.id} key={venue.id}>{venue.name}, {venue.city} (general max {venue.capacity})</option>)}
           </select>
         </label>
-        <label>Account event date<input type="date" name="accountEventDate" min={getLocalDateString()} required defaultValue={draft?.eventDate} /></label>
-        <label>Account guest count<input type="number" name="accountGuestCount" min={1} max={2147483647} step={1} required defaultValue={draft?.guestCount ?? prefill?.guestCount} /></label>
-        <label>Requested layout<select name="accountLayout" defaultValue={draft?.layout ?? prefill?.layout ?? 'UNSPECIFIED'}>
+        <label>Account event date<input type="date" name="accountEventDate" min={getLocalDateString()} required defaultValue={prefill?.eventDateHint ?? draft?.eventDate} /></label>
+        <label>Account guest count<input type="number" name="accountGuestCount" min={1} max={2147483647} step={1} required defaultValue={prefill ? prefill.guestCount || undefined : draft?.guestCount} /></label>
+        <label>Requested layout<select name="accountLayout" defaultValue={prefill?.layout ?? draft?.layout ?? 'UNSPECIFIED'}>
           <option value="UNSPECIFIED">Not specified</option><option value="STANDING">Standing</option><option value="BANQUET">Banquet tables</option>
         </select></label>
       </div>
@@ -334,11 +347,11 @@ function SignedInDraft({ session, signOut }: { session: Session; signOut: (expir
       <FitSources facts={fit} />
       <p>Missing details and availability stay unconfirmed. Saving does not reserve the venue.</p>
       <div className="planner-amenities">
-        <label><input type="checkbox" name="accountCatering" defaultChecked={draft?.outsideCateringRequired ?? prefill?.outsideCateringRequired} /> Outside catering required</label>
+        <label><input type="checkbox" name="accountCatering" defaultChecked={prefill?.outsideCateringRequired ?? draft?.outsideCateringRequired} /> Outside catering required</label>
         <label><input type="checkbox" name="accountConsent" required /> Save this private draft to my account</label>
       </div>
       <button type="submit" className="button-primary" disabled={busy}>Save to account</button>
-      {draft && <button type="button" className="button-outline" disabled={busy} onClick={() => setEditing(false)}>Cancel edits</button>}
+      {draft && <button type="button" className="button-outline" disabled={busy} onClick={() => {setPrefill(undefined);setVenueChoice(draft.venueId);setEditing(false)}}>Cancel edits</button>}
     </form>}
     {error && <p role="alert">{error}</p>}
   </>
@@ -355,13 +368,14 @@ function FitSources({ facts }: { facts: VenueFitFacts | null }) {
   </p>
 }
 
-function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: CatalogueBrief, venueId: string, confirmationNeeds: string[]) => void; onReset: () => void }) {
+function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: CatalogueBrief, venueId: string, confirmationNeeds: string[], match:CatalogueMatch) => void; onReset: () => void }) {
   const [result, setResult] = useState<{ brief: CatalogueBrief; rows: CatalogueMatch[]; rankingNote?: string; confirmationNeeds: string[] } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [description, setDescription] = useState('')
   const [fields, setFields] = useState(emptyCatalogueBrief)
   const [notes, setNotes] = useState<string[]>([])
+  const [eventDateHint,setEventDateHint]=useState<string>()
   const [confirmationNeeds, setConfirmationNeeds] = useState<string[]>([])
   const [eventSuggestion, setEventSuggestion] = useState<string>()
   const [intentMessage, setIntentMessage] = useState('')
@@ -393,7 +407,7 @@ function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: Catalogu
     onReset()
     const parsed = parseCatalogueBrief(description)
     setFields(parsed.fields)
-    setNotes(parsed.notes); setConfirmationNeeds(parsed.confirmationNeeds); setEventSuggestion(undefined); setIntentMessage('')
+    setNotes(parsed.notes); setConfirmationNeeds(parsed.confirmationNeeds);setEventDateHint(parsed.eventDateHint); setEventSuggestion(undefined); setIntentMessage('')
     setResult(null)
     setError('')
   }
@@ -415,7 +429,7 @@ function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: Catalogu
     const brief: CatalogueBrief = {
       city: fields.city, ...(fields.state ? {state:fields.state} : {}), guestCount: Number(fields.guests), layout: fields.layout,
       outsideCateringRequired: fields.outsideCateringRequired,
-      event: fields.event, space: fields.space, amenities: fields.amenities,
+      event: fields.event, space: fields.space, amenities: fields.amenities, ...(eventDateHint?{eventDateHint}:{}),
       ...(fields.budgetUsd ? {budgetUsdCents:usdCents(fields.budgetUsd)??0} : {}),
     }
     setBusy(true)
@@ -452,7 +466,7 @@ function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: Catalogu
     <p>No sign-in required. {hosted ? 'Search approved catalogue records.' : 'Search actual approved backend records, not sample IDs.'} Known conflicts are excluded; missing details and availability stay unconfirmed.</p>
     <label className="catalogue-description">Describe your event (optional)
       <textarea rows={3} maxLength={CATALOGUE_BRIEF_LIMIT} value={description} disabled={busy}
-        onChange={event => { onReset(); const value=event.target.value; setDescription(value); const parsed=parseCatalogueBrief(value); setFields(parsed.fields); setNotes(parsed.notes); setConfirmationNeeds(parsed.confirmationNeeds); setEventSuggestion(undefined); setIntentMessage(''); setResult(null); setError('') }}
+        onChange={event => { onReset(); const value=event.target.value; setDescription(value); const parsed=parseCatalogueBrief(value); setFields(parsed.fields); setNotes(parsed.notes); setConfirmationNeeds(parsed.confirmationNeeds);setEventDateHint(parsed.eventDateHint); setEventSuggestion(undefined); setIntentMessage(''); setResult(null); setError('') }}
         placeholder="Corporate event in Austin, TX for 80 guests with banquet tables, outside catering and Wi-Fi" />
     </label>
     <button className="button-outline" type="button" onClick={parseDescription} disabled={busy || !description.trim()}>Reset filters from description</button>
@@ -466,7 +480,7 @@ function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: Catalogu
         <button type="button" className="button-outline" disabled={busy} onClick={() => {setEventSuggestion(undefined);setIntentMessage('Suggestion dismissed. No event filter was applied.')}}>Dismiss</button></div>}
     </div>}
     {description.trim() && <div className="requirement-summary" aria-label="Current selected requirements">
-      {[fields.state && [fields.city, fields.state].filter(Boolean).join(', '), fields.guests && fields.guests+' guests', fields.event, fields.budgetUsd && 'Maximum $'+fields.budgetUsd, fields.layout==='BANQUET'?'Banquet seating':fields.layout==='STANDING'?'Standing':'', fields.space, fields.outsideCateringRequired?'Outside catering':'', ...fields.amenities].filter(Boolean).map((label,i) => <span key={i}>{label}</span>)}
+      {[fields.state && [fields.city, fields.state].filter(Boolean).join(', '), fields.guests && fields.guests+' guests', fields.event, eventDateHint&&'Review date '+eventDateHint, fields.budgetUsd && 'Maximum $'+fields.budgetUsd, fields.layout==='BANQUET'?'Banquet seating':fields.layout==='STANDING'?'Standing':'', fields.space, fields.outsideCateringRequired?'Outside catering':'', ...fields.amenities].filter(Boolean).map((label,i) => <span key={i}>{label}</span>)}
     </div>}
     {notes.length > 0 && <ul aria-label="Details to review">{notes.map(note => <li key={note}>{note}</li>)}</ul>}
     <form onSubmit={search}>
@@ -508,7 +522,7 @@ function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: Catalogu
         <ul>{[...catalogueListingNotes(row), ...draftFitNotes(result.brief, row.facts)].map(note => <li key={note}>{note}</li>)}</ul>
         <FitSources facts={row.facts} />
         {row.budgetFloor && httpsSource(row.budgetFloor.sourceUrl) && <p>Minimum reviewed {formatLocalDate(row.budgetFloor.reviewedOn)}. <a href={httpsSource(row.budgetFloor.sourceUrl)!} target="_blank" rel="noreferrer">Minimum spend source</a>.</p>}
-        {onChoose && <button className="button-outline" type="button" onClick={() => onChoose(result.brief, row.venueId, result.confirmationNeeds)}>Use {row.name} for a draft</button>}
+        {onChoose && <button className="button-outline" type="button" onClick={() => onChoose(result.brief, row.venueId, result.confirmationNeeds,row)}>{hosted?'View '+row.name:'Use '+row.name+' for a draft'}</button>}
       </article>)}
     </div>}
   </div>

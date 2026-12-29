@@ -40,7 +40,8 @@ SELECT id,mail,label,role,(SELECT password_hash FROM users WHERE email='qa-admin
 FROM (VALUES
  ('11111111-1111-1111-1111-111111111111'::uuid,'qa-customer@example.test','Customer','CUSTOMER'),
  ('22222222-2222-2222-2222-222222222222'::uuid,'qa-erase@example.test','Erase','CUSTOMER'),
- ('33333333-3333-3333-3333-333333333333'::uuid,'qa-owner@example.test','Owner','OWNER')) as u(id,mail,label,role);
+ ('33333333-3333-3333-3333-333333333333'::uuid,'qa-owner@example.test','Owner','OWNER'),
+ ('12121212-1212-1212-1212-121212121212'::uuid,'qa-fresh@example.test','Fresh Customer','CUSTOMER')) as u(id,mail,label,role);
 INSERT INTO venue_owner_profiles(id,user_id,business_name) VALUES ('44444444-4444-4444-4444-444444444444','33333333-3333-3333-3333-333333333333','Synthetic owner');
 INSERT INTO venues(id,owner_profile_id,name,venue_type,street_address,city,state_code,country_code,description,pricing_unit,price,capacity,indoor,status)
 VALUES ('55555555-5555-5555-5555-555555555555','44444444-4444-4444-4444-444444444444','Synthetic Restore Hall','Loft','Test address','Miami','FL','US','Synthetic restore fixture','HOUR',100,80,true,'APPROVED');
