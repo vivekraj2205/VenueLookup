@@ -8,6 +8,7 @@ import {
 import { formatLocalDate, getLocalDateString } from './business/local-date'
 import { createLocalSemanticSession, localSemanticEnabled, localSemanticScores } from './business/local-semantic'
 import { usStates, usdCents, isUsState, type UsState } from './business/us-market'
+import { canSuggestEvent, suggestEvent } from './business/intent-suggestion'
 import { rankCatalogueCandidates } from './business/catalogue-rank'
 import { CATALOGUE_BRIEF_LIMIT, catalogueAmenities, catalogueEvents, emptyCatalogueBrief, parseCatalogueBrief, type CatalogueBriefFields } from './business/catalogue-brief'
 
@@ -21,7 +22,7 @@ type Session = {
   review: AccountReview | null
   venues: AccountVenue[]
   hasNext: boolean
-  suggestion?: CatalogueBrief & { venueId: string }
+  suggestion?: CatalogueBrief & { venueId: string; confirmationNeeds?: string[] }
 }
 
 function errorMessage(error: unknown, fallback: string) {
@@ -40,6 +41,7 @@ export function AccountEnquiryPanel() {
   const [suggestion, setSuggestion] = useState<Session['suggestion']>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [accountOpen, setAccountOpen] = useState(!hosted)
   const [registering, setRegistering] = useState(false)
   const [recovering, setRecovering] = useState(false)
   const [notice, setNotice] = useState('')
@@ -113,15 +115,18 @@ export function AccountEnquiryPanel() {
       <h2 id="account-enquiry-title">{hosted ? 'Find venues for your event' : 'Private account enquiry'}</h2>
       <p>Save one private draft to your account and reopen it after signing in on another device. {!hosted && 'This is separate from the browser demo. '}No venue is notified.</p>
     </div>
-    <CatalogueShortlist onChoose={!session && !busy ? (brief, venueId) => setSuggestion({ ...brief, venueId }) : undefined} onReset={() => setSuggestion(undefined)} />
+    {hosted && !session && !accountOpen && <button className="button-outline account-access" type="button" onClick={() => setAccountOpen(true)}>Sign in / My enquiry</button>}
+    <CatalogueShortlist onChoose={!session && !busy ? (brief, venueId, confirmationNeeds) => {
+      setSuggestion({ ...brief, venueId, confirmationNeeds }); setAccountOpen(true)
+    } : undefined} onReset={() => setSuggestion(undefined)} />
     {suggestion && !session && <p role="status">Selection ready. Sign in to review a private draft. The draft carries the venue, guest count, layout and catering requirement only; other search preferences need separate confirmation. Nothing has been saved.</p>}
     {session
       ? <SignedInDraft session={session} signOut={(expired, deleted) => {
         if (deleted) setError("Your account and enquiry data were deleted.")
         else if (expired) setError('Your session expired. Sign in again to see whether your draft was saved.')
-        setSession(null)
+        setSession(null); if (hosted) setAccountOpen(false)
       }} />
-      : hosted && recovering ? <form onSubmit={recover}>
+      : !accountOpen ? null : hosted && recovering ? <form onSubmit={recover}>
         <h3>Use an operator-issued recovery code</h3>
         <p>Only an independently verified pilot operator can provide a short-lived code. No reset email is sent. Your existing account and saved drafts remain unchanged.</p>
         <label>One-time recovery code<input name="recoveryCode" type="password" autoComplete="off" pattern="[a-f0-9]{64}" required minLength={64} maxLength={64} disabled={busy} /></label>
@@ -140,6 +145,7 @@ export function AccountEnquiryPanel() {
           <label className="registration-consent"><input type="checkbox" name="registrationConsent" required disabled={busy} /> Create my private customer account.</label></>}
         <button type="submit" className="button-primary" disabled={busy}>{busy ? 'Working…' : registering ? 'Create account' : 'Sign in to account'}</button>
         {hosted && <button type="button" className="button-outline" disabled={busy} onClick={() => {setRegistering(!registering);setError('')}}>{registering ? 'Back to sign in' : 'Use a customer invitation'}</button>}
+        {hosted && <button className="button-outline" type="button" disabled={busy} onClick={() => { setAccountOpen(false); setRegistering(false); setError('') }}>Close account sign-in</button>}
         {hosted && !registering && <button className="button-outline" type="button" disabled={busy} onClick={() => {setRecovering(true);setError('');setNotice('')}}>Use a recovery code</button>}
       </form>}
     {notice && !session && <p role="status">{notice}</p>}
@@ -296,6 +302,10 @@ function SignedInDraft({ session, signOut }: { session: Session; signOut: (expir
         : <button type="button" className="button-outline" disabled={busy} onClick={() => setConfirmDelete(true)}>Delete account draft</button>}
       {confirmDelete && <button type="button" className="button-outline" disabled={busy} onClick={() => setConfirmDelete(false)}>Keep account draft</button>}
     </> : <form onSubmit={save}>
+      {!!prefill?.confirmationNeeds?.length && <aside className="confirmation-needs" aria-label="Ask the venue">
+        <b>Ask the venue</b><ul>{prefill.confirmationNeeds.map(need => <li key={need}>{need}</li>)}</ul>
+        <p>These items are not verified, not included in your saved draft, and not shared. Keep a separate note to confirm them later.</p>
+      </aside>}
       <div className="preferences-grid">
         <label>Catalogue venue
           <select name="accountVenueId" required value={venues.some(venue => venue.id === venueChoice) ? venueChoice : ''} onChange={event => setVenueChoice(event.target.value)}>
@@ -345,13 +355,16 @@ function FitSources({ facts }: { facts: VenueFitFacts | null }) {
   </p>
 }
 
-function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: CatalogueBrief, venueId: string) => void; onReset: () => void }) {
-  const [result, setResult] = useState<{ brief: CatalogueBrief; rows: CatalogueMatch[]; rankingNote?: string } | null>(null)
+function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: CatalogueBrief, venueId: string, confirmationNeeds: string[]) => void; onReset: () => void }) {
+  const [result, setResult] = useState<{ brief: CatalogueBrief; rows: CatalogueMatch[]; rankingNote?: string; confirmationNeeds: string[] } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [description, setDescription] = useState('')
   const [fields, setFields] = useState(emptyCatalogueBrief)
   const [notes, setNotes] = useState<string[]>([])
+  const [confirmationNeeds, setConfirmationNeeds] = useState<string[]>([])
+  const [eventSuggestion, setEventSuggestion] = useState<string>()
+  const [intentMessage, setIntentMessage] = useState('')
   const [useSemantic, setUseSemantic] = useState(false)
   const semanticSession = useRef<ReturnType<typeof createLocalSemanticSession> | null>(null)
   const mounted = useRef(false)
@@ -372,6 +385,7 @@ function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: Catalogu
   function updateFields(change: Partial<CatalogueBriefFields>) {
     onReset()
     setFields(previous => ({ ...previous, ...change }))
+    setEventSuggestion(undefined); setIntentMessage('')
     setResult(null)
     setError('')
   }
@@ -379,9 +393,19 @@ function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: Catalogu
     onReset()
     const parsed = parseCatalogueBrief(description)
     setFields(parsed.fields)
-    setNotes(parsed.notes)
+    setNotes(parsed.notes); setConfirmationNeeds(parsed.confirmationNeeds); setEventSuggestion(undefined); setIntentMessage('')
     setResult(null)
     setError('')
+  }
+  async function interpretEvent() {
+    if (busy || !useSemantic || !canSuggestEvent(description, fields.event) || document.visibilityState === 'hidden') return
+    setBusy(true); setEventSuggestion(undefined); setIntentMessage('Reading event intent on this device…')
+    try {
+      const label = await suggestEvent(semanticSession.current ??= createLocalSemanticSession(), description)
+      if (!mounted.current) return
+      setEventSuggestion(label)
+      setIntentMessage(label ? 'Suggested event type. Review it before applying.' : 'No clear AI suggestion. Choose an event type or search all events.')
+    } finally { if (mounted.current) setBusy(false) }
   }
   async function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -407,16 +431,16 @@ function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: Catalogu
           if (!mounted.current) return
           const rows = rankCatalogueCandidates(description, pool.candidates, semantic?.scores)
           const ranking = semantic ? 'Local AI and keyword relevance' : useSemantic ? 'AI unavailable; keyword relevance' : 'Keyword relevance'
-          setResult({ brief, rows, rankingNote: `${ranking} among ${pool.candidates.length} eligible candidates.${pool.truncated ? ' More eligible venues exist; narrow the filters for wider coverage.' : ''} Relevance is not verified fit.${semantic ? ` Reused ${pool.candidates.length - semantic.computedCandidates} cached venue embeddings.` : ''}` })
+          setResult({ brief, rows, confirmationNeeds, rankingNote: `${ranking} among ${pool.candidates.length} eligible candidates.${pool.truncated ? ' More eligible venues exist; narrow the filters for wider coverage.' : ''} Relevance is not verified fit.${semantic ? ` Reused ${pool.candidates.length - semantic.computedCandidates} cached venue embeddings.` : ''}` })
           return
         } catch {
           const rows = await api!.shortlist(brief)
-          setResult({ brief, rows, rankingNote: 'Expanded search unavailable; showing the standard shortlist.' })
+          setResult({ brief, rows, confirmationNeeds, rankingNote: 'Expanded search unavailable; showing the standard shortlist.' })
           return
         }
       }
       const rows = await api!.shortlist(brief)
-      setResult({ brief, rows })
+      setResult({ brief, rows, confirmationNeeds })
     } catch (error) {
       setError(errorMessage(error, 'Could not load the shortlist. Try again; no sample results were substituted.'))
     } finally {
@@ -428,13 +452,22 @@ function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: Catalogu
     <p>No sign-in required. {hosted ? 'Search approved catalogue records.' : 'Search actual approved backend records, not sample IDs.'} Known conflicts are excluded; missing details and availability stay unconfirmed.</p>
     <label className="catalogue-description">Describe your event (optional)
       <textarea rows={3} maxLength={CATALOGUE_BRIEF_LIMIT} value={description} disabled={busy}
-        onChange={event => { onReset(); const value=event.target.value; setDescription(value); const parsed=parseCatalogueBrief(value); setFields(parsed.fields); setNotes(parsed.notes); setResult(null); setError('') }}
+        onChange={event => { onReset(); const value=event.target.value; setDescription(value); const parsed=parseCatalogueBrief(value); setFields(parsed.fields); setNotes(parsed.notes); setConfirmationNeeds(parsed.confirmationNeeds); setEventSuggestion(undefined); setIntentMessage(''); setResult(null); setError('') }}
         placeholder="Corporate event in Austin, TX for 80 guests with banquet tables, outside catering and Wi-Fi" />
     </label>
     <button className="button-outline" type="button" onClick={parseDescription} disabled={busy || !description.trim()}>Reset filters from description</button>
-    <p>We fill in the filters as you type using local keyword rules. No AI service receives your description. Avoid personal information. Review the interpreted fields before searching.</p>
+    <p>Review the requirements below. Explicit details are interpreted as you type; local AI can suggest an event type when the wording is less clear. Your description stays on your device.</p>
     {localSemanticEnabled && <label className="catalogue-description"><input type="checkbox" checked={useSemantic} disabled={busy}
-      onChange={event => { if (!event.target.checked) semanticSession.current?.dispose(); setUseSemantic(event.target.checked); setResult(null); onReset() }} /> Optional local AI ranking (English; first use downloads about 39 MB; event description stays on your device)</label>}
+      onChange={event => { if (!event.target.checked) semanticSession.current?.dispose(); setUseSemantic(event.target.checked); setEventSuggestion(undefined); setIntentMessage(''); setResult(null); onReset() }} /> Optional local AI ranking and event suggestions (English; first use downloads about 39 MB; no description leaves your device)</label>}
+    {useSemantic && canSuggestEvent(description, fields.event) && <div className="intent-suggestion">
+      <button type="button" className="button-outline" disabled={busy} onClick={() => void interpretEvent()}>Suggest event type with AI</button>
+      {intentMessage && <p role="status">{intentMessage}</p>}
+      {eventSuggestion && <div><button type="button" className="button-primary" disabled={busy} onClick={() => updateFields({event:eventSuggestion})}>Use {eventSuggestion}</button>
+        <button type="button" className="button-outline" disabled={busy} onClick={() => {setEventSuggestion(undefined);setIntentMessage('Suggestion dismissed. No event filter was applied.')}}>Dismiss</button></div>}
+    </div>}
+    {description.trim() && <div className="requirement-summary" aria-label="Current selected requirements">
+      {[fields.state && [fields.city, fields.state].filter(Boolean).join(', '), fields.guests && fields.guests+' guests', fields.event, fields.budgetUsd && 'Maximum $'+fields.budgetUsd, fields.layout==='BANQUET'?'Banquet seating':fields.layout==='STANDING'?'Standing':'', fields.space, fields.outsideCateringRequired?'Outside catering':'', ...fields.amenities].filter(Boolean).map((label,i) => <span key={i}>{label}</span>)}
+    </div>}
     {notes.length > 0 && <ul aria-label="Details to review">{notes.map(note => <li key={note}>{note}</li>)}</ul>}
     <form onSubmit={search}>
       <fieldset className="catalogue-filter-fields" disabled={busy}>
@@ -456,7 +489,7 @@ function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: Catalogu
         </div>
         <div className="planner-amenities"><label><input type="checkbox" name="shortlistCatering" checked={fields.outsideCateringRequired} onChange={event => updateFields({ outsideCateringRequired: event.target.checked })} /> Search for outside catering</label></div>
         <div className="planner-amenities" role="group" aria-label="Required listed amenities">{catalogueAmenities.map(item => <label key={item}><input type="checkbox" checked={fields.amenities.includes(item)} onChange={event => updateFields({ amenities: event.target.checked ? [...fields.amenities, item] : fields.amenities.filter(value => value !== item) })} /> {item}</label>)}</div>
-        <p>These filters determine eligibility. Event description may affect soft keyword relevance only. A USD budget excludes only current verified minimum spend above it. Unknown minimums remain; final total, exact dates and availability require venue confirmation.</p>
+        <p>These filters determine eligibility. The description also helps rank eligible venues; an AI event suggestion is not applied unless you accept it. A USD budget excludes only current verified minimum spend above it. Unknown minimums remain; final total, exact dates and availability require venue confirmation.</p>
         <button className="button-primary" disabled={busy} type="submit">{busy ? 'Searching…' : 'Search catalogue'}</button>
       </fieldset>
     </form>
@@ -464,6 +497,10 @@ function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: Catalogu
     {result && <div aria-live="polite">
       <p>{result.rows.length ? `Showing ${result.rows.length} candidate venues for ${[result.brief.city.trim(),result.brief.state].filter(Boolean).join(', ')}. Published fit details rank ahead of unresolved or conditional ones.` : 'No approved venue matches the selected search filters.'}</p>
       {result.rankingNote && <p>{result.rankingNote}</p>}
+      {!!result.confirmationNeeds.length && <aside className="confirmation-needs" aria-label="Ask the venue">
+        <b>Ask the venue</b><ul>{result.confirmationNeeds.map(need => <li key={need}>{need}</li>)}</ul>
+        <p>These needs are not confirmed by the search. They will not be saved or shared with a venue in this version.</p>
+      </aside>}
       {result.rows.map(row => <article key={row.venueId} className="catalogue-result">
         <h4>{row.name}</h4>
         <p>{row.city}, {row.state} · General capacity {row.generalCapacity}</p>
@@ -471,7 +508,7 @@ function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: Catalogu
         <ul>{[...catalogueListingNotes(row), ...draftFitNotes(result.brief, row.facts)].map(note => <li key={note}>{note}</li>)}</ul>
         <FitSources facts={row.facts} />
         {row.budgetFloor && httpsSource(row.budgetFloor.sourceUrl) && <p>Minimum reviewed {formatLocalDate(row.budgetFloor.reviewedOn)}. <a href={httpsSource(row.budgetFloor.sourceUrl)!} target="_blank" rel="noreferrer">Minimum spend source</a>.</p>}
-        {onChoose && <button className="button-outline" type="button" onClick={() => onChoose(result.brief, row.venueId)}>Use {row.name} for a draft</button>}
+        {onChoose && <button className="button-outline" type="button" onClick={() => onChoose(result.brief, row.venueId, result.confirmationNeeds)}>Use {row.name} for a draft</button>}
       </article>)}
     </div>}
   </div>

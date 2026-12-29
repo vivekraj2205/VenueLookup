@@ -53,11 +53,11 @@ export const emptyCatalogueBrief = (): CatalogueBriefFields => ({
  * persisted. The caller must display the extracted fields for review; it
  * must not fetch or save on parse alone.
  */
-export function parseCatalogueBrief(raw: string): { fields: CatalogueBriefFields; notes: string[] } {
+export function parseCatalogueBrief(raw: string): { fields: CatalogueBriefFields; notes: string[]; confirmationNeeds: string[] } {
   const fields = emptyCatalogueBrief()
   const notes: string[] = []
   if (raw.length > CATALOGUE_BRIEF_LIMIT) {
-    return { fields, notes: ['The description is too long. Shorten it or enter the filters manually.'] }
+    return { fields, notes: ['The description is too long. Shorten it or enter the filters manually.'], confirmationNeeds: [] }
   }
   const text = raw.trim()
   // An explicit state is needed before a US search. Treat state names alone as
@@ -89,34 +89,39 @@ export function parseCatalogueBrief(raw: string): { fields: CatalogueBriefFields
   }
   if (!fields.guests) notes.push('Enter one guest count between 1 and 10,000.')
 
-  // Scope of exclusions and alternatives is not reliable with simple keyword
-  // rules. Prefer manual review to treating optional/negative features as hard filters.
-  const uncertain = /\b(?:no|not|without|optional|either|or|prefer(?:red)?|maybe)\b|\bnice to have\b|\bif possible\b|\bwould be nice\b|don['’]t/i.test(text)
-  if (uncertain) {
-    notes.push('Exclusions, alternatives or optional preferences were detected. Select only the requirements you want to filter.')
-  } else {
-    const eventMatches = events.filter(([, pattern]) => pattern.test(text))
-    if (eventMatches.length === 1) fields.event = eventMatches[0][0]
-    else if (eventMatches.length > 1) notes.push('More than one event type was mentioned. Choose the required event type.')
-    const seated = /\b(?:banquet(?: tables| seating)?|seated dinner|seated banquet|dinner seating)\b/i.test(text)
-    const standing = /\b(?:standing(?: reception| event)?|cocktail reception)\b/i.test(text)
-    const otherLayout = /\b(?:theat(?:er|re)|classroom|boardroom|seated reception|seated guests)\b/i.test(text)
-    if (seated !== standing && !otherLayout) fields.layout = seated ? 'BANQUET' : 'STANDING'
-    if ((seated && standing) || otherLayout) notes.push('Layout needs clarification. The catalogue supports banquet tables or standing.')
-    fields.outsideCateringRequired = /\b(?:outside|external|own) cater(?:ing|ers?)\b/i.test(text)
-    // An indoor room may also have outdoor space. Do not conflate the two.
-    const indoor = /\bindoor(?:s)?\b/i.test(text)
-    const outdoor = /\boutdoor(?:s)?\b(?!\s+space)/i.test(text)
-    if (indoor !== outdoor) fields.space = indoor ? 'indoor' : 'outdoor'
-    else if (indoor && outdoor) notes.push('Both indoor and outdoor were mentioned. Choose a setting if required.')
-    fields.amenities = amenities.filter(([, pattern]) => pattern.test(text)).map(([label]) => label)
-  }
+  // Do not discard established requirements because an independently scoped
+  // clause contains an optional or negative requirement. Lists with unclear
+  // scope remain conservative; a conflicting mention always wins over a match.
+  const clauses = text.split(/[;\n]+|\.(?=\s+[A-Z])|(?<=\brequired)\s+and\s+|(?<=\bmandatory)\s+and\s+|,\s*(?=(?:no|without|not|prefer|maybe)\b)/i)
+  const uncertain = /\b(?:no|not|without|optional|either|or|prefer(?:red)?|maybe|unless|except)\b|\bnice to have\b|\bif possible\b|\bwould be nice\b|don['’]t/i
+  const definite = clauses.filter(clause => !uncertain.test(clause))
+  const ambiguous = clauses.filter(clause => uncertain.test(clause))
+  const allMatches = (pattern: RegExp) => clauses.some(clause => pattern.test(clause))
+  const confirmed = (pattern: RegExp) => definite.some(clause => pattern.test(clause)) && !ambiguous.some(clause => pattern.test(clause))
+  if (ambiguous.length) notes.push('Exclusions, alternatives or optional preferences need review. Only independently clear requirements are selected.')
+  const eventMatches = events.filter(([, pattern]) => allMatches(pattern))
+  if (eventMatches.length === 1 && confirmed(eventMatches[0][1])) fields.event = eventMatches[0][0]
+  else if (eventMatches.length > 1) notes.push('More than one event type was mentioned. Choose the required event type.')
+  const seated = /\b(?:banquet(?: tables| seating)?|seated dinner|seated banquet|dinner seating)\b/i
+  const standing = /\b(?:standing(?: reception| event)?|cocktail reception)\b/i
+  const otherLayout = /\b(?:theat(?:er|re)|classroom|boardroom|seated reception|seated guests)\b/i
+  if (confirmed(seated) && !allMatches(standing) && !allMatches(otherLayout)) fields.layout = 'BANQUET'
+  if (confirmed(standing) && !allMatches(seated) && !allMatches(otherLayout)) fields.layout = 'STANDING'
+  if ((allMatches(seated) && allMatches(standing)) || allMatches(otherLayout)) notes.push('Layout needs clarification. The catalogue supports banquet tables or standing.')
+  fields.outsideCateringRequired = confirmed(/\b(?:outside|external|own) cater(?:ing|ers?)\b/i)
+  const indoor = /\bindoor(?:s)?\b/i
+  const outdoor = /\boutdoor(?:s)?\b(?!\s+space)/i
+  if (confirmed(indoor) && !allMatches(outdoor)) fields.space = 'indoor'
+  if (confirmed(outdoor) && !allMatches(indoor)) fields.space = 'outdoor'
+  if (allMatches(indoor) && allMatches(outdoor)) notes.push('Both indoor and outdoor were mentioned. Choose a setting if required.')
+  fields.amenities = amenities.filter(([, pattern]) => confirmed(pattern)).map(([label]) => label)
   if (/\b(?:next|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\btomorrow\b|\b\d{4}-\d{2}-\d{2}\b/i.test(text)) notes.push('Event date needs confirmation; this search does not establish availability.')
   // Extra requirements are never silently dropped or treated as verified.
   const extras = [
     ['food or refreshments', /\b(?:snacks?|refreshments?|lunch|dinner|breakfast|meals?|food|in-house catering)\b/i],
     ['DJ or live music', /\b(?:djs?|live music|entertainment)\b/i],
     ['games or activities', /\b(?:games?|activities|team building)\b/i],
+    ['A/V equipment or projector', /\b(?:a\/v|av equipment|audio[ -]visual|projectors?|presentation screens?)\b/i],
   ] as const
   const mentioned = extras.filter(([,pattern])=>pattern.test(text)).map(([name])=>name)
   if(mentioned.length) notes.push('Confirm separately (not verified search filters): '+mentioned.join(', ')+'.')
@@ -138,5 +143,5 @@ export function parseCatalogueBrief(raw: string): { fields: CatalogueBriefFields
     if(fields.budgetUsd)notes.push('Review the maximum USD budget. Only venues with a current independently reviewed minimum above it are excluded; final total remains unknown.')
     else notes.push('Budget is not filtered from this text. Enter one maximum total in USD if intended; no currency conversion or estimated price is used.')
   }
-  return { fields, notes }
+  return { fields, notes, confirmationNeeds: mentioned }
 }

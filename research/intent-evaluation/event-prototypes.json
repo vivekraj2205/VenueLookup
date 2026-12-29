@@ -1,0 +1,43 @@
+{
+  "Birthday": [
+    "Birthday party celebrating another year of life",
+    "A celebration with cake and birthday guests",
+    "A surprise birthday party"
+  ],
+  "Wedding": [
+    "Wedding ceremony and reception for a bride and groom",
+    "Marriage ceremony and wedding reception",
+    "Celebrate the newly married couple"
+  ],
+  "Baby Shower": [
+    "Expecting parents celebrate a new baby with loved ones",
+    "Baby shower or baby sprinkle with gifts",
+    "Prenatal celebration for the mother and upcoming child"
+  ],
+  "Corporate Event": [
+    "Business meeting or corporate conference for colleagues and executives",
+    "Investor meeting to discuss company strategy and quarterly results",
+    "Company offsite, team retreat, professional networking or board meeting",
+    "Corporate presentation, business planning event for staff and partners"
+  ],
+  "Engagement": [
+    "Engagement celebration for a couple getting married",
+    "Proposal celebration and engagement party",
+    "Fiance and fiancee celebration of their engagement"
+  ],
+  "Private Party": [
+    "Private celebration with friends and family",
+    "Social gathering or graduation party",
+    "Family celebration, reunion, cocktail party and dancing"
+  ],
+  "Photoshoot": [
+    "Photography and portrait photo session",
+    "Photo shoot for images of products or models",
+    "Professional photography studio for a camera shoot"
+  ],
+  "Workshop": [
+    "Training workshop or hands-on class",
+    "Interactive learning or instructional group session",
+    "Seminar or practical teaching session with participants"
+  ]
+}

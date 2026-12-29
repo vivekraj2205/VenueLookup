@@ -9,7 +9,7 @@ const {chromium}=require('playwright');
  const origin='https://127.0.0.1:18765';
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'venue-semantic-tls-'));
  execFileSync('openssl',['req','-x509','-nodes','-newkey','rsa:2048','-days','1','-subj','/CN=127.0.0.1','-addext','subjectAltName=IP:127.0.0.1','-keyout',tmp+'/key','-out',tmp+'/cert'],{stdio:'ignore'});
- const received=new Map(), errors=[], offsite=[];
+ const received=new Map(), errors=[], offsite=[], queries=[];
  let failModel=false, cacheMode='normal';
  const manifest=JSON.parse(fs.readFileSync(path.resolve(__dirname,'semantic-assets.json'),'utf8'));
  const immutable=new Set([...Object.keys(manifest),'semantic-worker-v3.mjs'].map(n=>'/semantic-v1/'+n));
@@ -21,7 +21,7 @@ const {chromium}=require('playwright');
     const url=new URL(req.url,origin);
     received.set(url.pathname,(received.get(url.pathname)||0)+1);
     if(url.pathname.includes('/shortlist')){
-      assert(!url.searchParams.has('description')&&!url.searchParams.has('q'));
+      assert(!url.searchParams.has('description')&&!url.searchParams.has('q'));queries.push(url.searchParams);
       let payload;
       if(realApi){
         const response=await fetch(realApi+url.pathname+url.search);
@@ -33,7 +33,7 @@ const {chromium}=require('playwright');
         }
       } else {
         const descriptions=['Dance reception and loud music','Quiet room for strategic executive meetings','Party dance floor and cocktails','Conference space for lectures','Banquet wedding hall','Boardroom with strategy discussion'];
-        const candidates=descriptions.map((relevanceText,i)=>({relevanceText,match:{venueId:'00000000-0000-4000-8000-'+String(i).padStart(12,'0'),name:'Fixture '+i,city:'Austin',state:'TX',country:'US',generalCapacity:80,facts:null,needsConfirmation:i===5}}));
+        const candidates=descriptions.map((relevanceText,i)=>({relevanceText,match:{venueId:'00000000-0000-4000-8000-'+String(i).padStart(12,'0'),name:'Fixture '+i,city:'Austin',state:'TX',country:'US',generalCapacity:80,facts:null,needsConfirmation:i===5,matchedEvent:url.searchParams.get('event')}}));
         payload=url.pathname.endsWith('/candidates')?{candidates,truncated:false}:candidates.slice(0,5).map(x=>x.match);
       }
       res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});return res.end(JSON.stringify(payload));
@@ -65,6 +65,32 @@ const {chromium}=require('playwright');
   await page.getByLabel('Describe your event (optional)').fill('Quiet room in Austin, TX for 20 people to discuss strategy with executives');
   await page.getByRole('button',{name:'Reset filters from description'}).click();
   await page.getByText('Optional local AI ranking',{exact:false}).click();
+  if(!realApi){
+    // Real model performs intent classification BEFORE any API search.
+    await page.getByLabel('Describe your event (optional)').fill('Our department needs a room for annual budget planning with directors in Austin, TX for 20 guests');
+    const intentStart=Date.now();
+    await page.getByRole('button',{name:'Suggest event type with AI'}).click();
+    await page.getByRole('button',{name:'Use Corporate Event',exact:true}).waitFor({timeout:60000});
+    console.log('AI intent cold ms',Date.now()-intentStart);
+    assert.equal(await page.getByLabel('Event type').inputValue(),'');
+    assert.equal(queries.length,0,'model suggestion must not initiate SQL search');
+    await page.getByRole('button',{name:'Dismiss',exact:true}).click();
+    assert.equal(await page.getByLabel('Event type').inputValue(),'');
+    const warmIntent=Date.now();
+    await page.getByRole('button',{name:'Suggest event type with AI'}).click();
+    await page.getByRole('button',{name:'Use Corporate Event',exact:true}).click({timeout:60000});
+    console.log('AI intent warm ms',Date.now()-warmIntent);
+    assert.equal(await page.getByLabel('Event type').inputValue(),'Corporate Event');
+    await page.getByRole('button',{name:'Search catalogue',exact:true}).click();
+    await page.getByText('Local AI and keyword relevance',{exact:false}).waitFor({timeout:60000});
+    assert.equal(queries.at(-1).get('event'),'Corporate Event');
+    await page.getByLabel('Describe your event (optional)').fill('Board meeting in Austin, TX for 15 guests; a pool is required and parking is optional; projector and snacks');
+    assert.equal(await page.getByLabel('Event type').inputValue(),'Corporate Event');
+    assert.equal(await page.getByRole('checkbox',{name:'Pool',exact:true}).isChecked(),true);
+    assert.equal(await page.getByRole('checkbox',{name:'Parking',exact:true}).isChecked(),false);
+    assert.equal(await page.getByRole('button',{name:'Suggest event type with AI'}).count(),0);
+    await page.getByLabel('Describe your event (optional)').fill('Quiet room in Austin, TX for 20 people to discuss strategy with executives');
+  }
   const started=Date.now();
   await page.getByRole('button',{name:'Search catalogue',exact:true}).click();
   await page.getByText('Local AI and keyword relevance',{exact:false}).waitFor({timeout:60000});
@@ -74,6 +100,7 @@ const {chromium}=require('playwright');
   assert.equal(offsite.length,0);assert.equal(errors.length,0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);
+  assert.equal(await page.getByLabel('Account password').count(),0,'anonymous search must not display account form');
   const modelPath='/semantic-v1/model_quantized.onnx';
   assert.equal(received.get(modelPath),1);
   const worker=workers[0];assert(worker);

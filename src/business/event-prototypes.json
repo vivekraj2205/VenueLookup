@@ -1,0 +1,227 @@
+[
+  {
+    "label": "Birthday",
+    "text": "Birthday party celebrating another year of life",
+    "embedding": {
+      "model": "minilm-l6-v2-q8-128-i8-v1",
+      "textSha256": "f5150aa97b1f96ead026c1a1c69c21176cd1619051a960f62d079a5346652dc9",
+      "vector": "x1AS7/8SEajc0Sb54PwiFp/6BgamrclR9i31CuxAQHC7w/Px/+bbHuLbFA8N6AkRHEIc7d7JGOX25jTe3N0578WzJiX379b6Qyg19vMUBxEL6u7uzdPvS7kNgRI2/LgcxvsETM5O8/5B9+0zEPz86VQRMRcOMBDpMDA3D9YQQgA0v+Y4BgnnxhnFCJgX2i7ugT8pHs8jGBAzUEj6+Np3GSUE4O8j3OUQutsYMuQHcgEx0Pvg8PjJ8ffbTqYt+9ch7QUR3y8CQ+sMkglLNZXuKh/n9dNEAgrezQzN/0IFMAAdDukMH6q9FRIWDzRjOxnqJFXUDNxfsPsHCg+x/NnO3unbTP/t1Mf23xnWRfcftjk9HaT7+/sYCMYRDREXCx7p3wXX8O82CC2SNQTACxglBbBC+TXTuRTx4sgaDewW/wBOF8D3FNf85yIZTQ40++HZ5vTx8xDQKDel5hUb677Y7ADy+8vOHgP1DcQgEQbmIci2AfUY/RUEI8I+5xoWOvrR"
+    }
+  },
+  {
+    "label": "Birthday",
+    "text": "A celebration with cake and birthday guests",
+    "embedding": {
+      "model": "minilm-l6-v2-q8-128-i8-v1",
+      "textSha256": "da453d3452a2ade93b3a8f05cac8875d6dca13276a8ab71a608ae481ef245448",
+      "vector": "A27mCMxAKo3k+hOyv90EA/LuAOvR0Osq6yEO7BYRLzT1+c4P+A8G/vPFCv009gUb7jQyIP4DCNnTxP/P1fYk5tiGKhwRyMwkWjkZ5Mb34f7s7C0L5/DRWsfwuQswANLs0dMtV/F5BRMbHRIODOUA/TX57fXv+hzMPhIcMKjwGADiz/hRRTEHsNLg8cEgB0oEtx4kEeYh2v3iPir2/t9jEzLl+fsew789lsrBEsAYOA8nC//jGf/n+QbTMbgY07kRrvAA8DkjJfokleRhNuUJLST4DbXr99EJzB6+/mAWDgACMsAKTNPj9NrR2BwsIhsFPWEHOd5/18TFFQ/f4f3f2eT1FlPvJ8MR7RHccfsexB8ZA8fU++kfJ8Lm+Rfk/SQW+DEHKQNm6BPbHgjbGQ81CachEOrAmyDd2Q7rGhDZMQBUxKP+F8T+2vkpGOEzAfHqCEPk8xAAOvjc7xAK4e6nFAnyWPmk4v+xEQg4CTD/9unLMfsF+Rv+GewlNAUsTyq6"
+    }
+  },
+  {
+    "label": "Birthday",
+    "text": "A surprise birthday party",
+    "embedding": {
+      "model": "minilm-l6-v2-q8-128-i8-v1",
+      "textSha256": "7a755000bbaafc993e5c8f2993c42ddf45f252c79888e4fab5b77620921c6371",
+      "vector": "2FD6GOIVONffDxHo8eITCRHvC/uw0uYdJw4aDBH0VDvO1OHi8e39CevaFCsV8PFD/hn+4uPL462+rhjiqu441OrqMDYwuegUbD4U5e0lDRHV7vjp8fT7YLb2gQ0L8+YZ5tYLUAB9DSkc5OsTEOfy2jICHgokJe7iOUIdGqcOJwAoxuNrRCUEq/kY4Kgb8Q0Q2DgW1uM2Ce4pIgUHI9038Sga1OLQySYPut/f+MkWNv8u5Ozn+Rnf8Q/sJaIe9K4J0+kv3DkVPvsKk9tALMwM8Bbu+/PgIhAQvw3l5RoKPQAwIdnyS9rr5vLt8TJCGzr2WWwhKdhH0vr3GS6b0APF9e/YHwzGGO729BTXWdkdyi0bDaUD7vvzEMj1MVkBE/nm0wPWChY9GEPcFALSGDAc7OZX7wrtw0UEAOcXDA8UKABZHaj4Bvza6uoERu4s+Prb1Tfj6CH2MADx6QgU9ALO9/z1ABbZ0xPp/NIoBczwEbXAHeEECRszMNclCSMjLAjW"
+    }
+  },
+  {
+    "label": "Wedding",
+    "text": "Wedding ceremony and reception for a bride and groom",
+    "embedding": {
+      "model": "minilm-l6-v2-q8-128-i8-v1",
+      "textSha256": "4f308b66949bbf7d4a9c9823da6f0819f50a0509f72eb8a4a8765b86acf31372",
+      "vector": "D3bu++ArB99BCA0D9ecjDTIZEifZDdQeA+sH/RUUSgxHO9XX+CnpGNnuNPMd+x8KDC3eFu/8LQH24/4XARvKKBnXIhw9uswLMdK36+Pu5+ixwjXRAfS0SrTIxfXvytVK59kTJws6yOMGTb8FD9fYBgwVyj3xATT+4w7oAM+rJQAGzeF/9hDPoNHdBO873cXM1mblOQcJz1UP/SMx7vnp/DjpCxnz1e4HvfnVGN8lFhxNBf/KEyUlJRzPAQj+I9PqIuD8+SwS+V1L/iEq+OwRN+dFEOIZ6/JRrjQDH0+6NgDPO7QtJBLR8/rzGutU+rvRUC9dJS8XudPQ4L/unwHh76sL/EjrDNY1zwbhUsbf0PMw8Mf23JYo7/j77BYd8uES9TkTMONT5d8lUlXVM9wc77gXBCbYyM/eFBXaETWWFwDzAsKb1OcZwvMC1Bjr8A8EJdXgugXZLvsgREUqBknOxPP/+vkD7WNG5Dy1MikTKx+f8u3D9OjqIDb2Z+riTwu5"
+    }
+  },
+  {
+    "label": "Wedding",
+    "text": "Marriage ceremony and wedding reception",
+    "embedding": {
+      "model": "minilm-l6-v2-q8-128-i8-v1",
+      "textSha256": "dde0cf991cefbcbabbbf62377b9692c410a65d4d693812e36b96f6db112cce27",
+      "vector": "H3n4AdFHL8Vo6AIrEeIuDzH78j/uFLcvFQYWDSL2aCk+O8ar8S/pBffiUeUXCQ3q/ha1K+gbPBYG7u8tDz3EKhTdFyJMtcofLMC04s/S08CYu0LN4POmQKfJy+ULxLZa58kgTPM7s/n3P7v99N/VBf4qq0ntFjQO4PrdGdaUJgD4jOl1AhK6kuXMIwpU29Pq1W/lPAoP3ncQ9ylQzOzR60LhNCz63fMdlfHCMvRKKChk/BjDIxseLg3V/yj5/e3eKufi6SnsB05OLUojAAkGKOZTKvY53BBtvEwpLnq/NQC/LqgdRSbi3P8JUsZN+pS1VzFTQxUCvqjK6JYOmgXp4qoMAAX12eEWxPTpasXmxRsu/L/t0o0nFBofzig1AcwZGScfL9heytpKZHXlO9Ul1awK5xDAzuHAJRzrDTKWKgD9BbaBy/RCwOr9xiDS6+3iU6nMsirJKBMiV1k3BDLjq+gl7/f27GlB5Bu9HiIZOCmZ59C17MPzO1EbX+nNPvmz"
+    }
+  },
+  {
+    "label": "Wedding",
+    "text": "Celebrate the newly married couple",
+    "embedding": {
+      "model": "minilm-l6-v2-q8-128-i8-v1",
+      "textSha256": "163f757f8b4a8136b1822fa08d3b173f6d02ac481de54e3163078640f0bf4f38",
+      "vector": "7Roc/tcp+tgg/CHq7vUlDh367wvHutEKBAAfDAs5M+c/BM3/+Soo3w3MRRfpJx0MGh/sCPLoFCIO3/fwIFIL+cHcHDANMr8wH/bVBcgg3s7i1BfJ5im7TN7VuQob7q4N3hn8X8Ne+u7kTeQJ8NYO/+37/xorDzf1+/zp8v7iDwAQ8wlP5T3FrBTHHiApy/nJxBsQE+AVAEbb9EZO09/S/kT32ugL4uomz/DaDa0W+R9R5wO+4xfSKPKvGuIr8uUM+gsgI+jfJBrw9UEXNbk19O8c/9/1/+ourzz+JTjXSgD6HdUELQgc+dL+C9QbK/DHIhktLDVE8ejmDA0t0+jf6Nz7ThnxyRYU3e7OW/IF8/EPARTprJsi9BX89Be8C/4nCAgcLAEvwO/E/y6s+95J9ss2ESDo4xbC7hTwLRPvJADm+5y79/gU0ujj5kQ8MPgcTNvh0Qb/5fHBPGEEIRn/8+37KP30GlUSryjpD8X+8yyBF9MB3MzQ/wUbOiwK+DUD"
+    }
+  },
+  {
+    "label": "Baby Shower",
+    "text": "Expecting parents celebrate a new baby with loved ones",
+    "embedding": {
+      "model": "minilm-l6-v2-q8-128-i8-v1",
+      "textSha256": "7571ec75227b8920caaf19084c263f11e1fb8b7192290dfba18d8181039d5629",
+      "vector": "2SoiDR7/3Ac5Ozvy2d0iQeHY1xToowETOE/8CyNJVtc+/eABJxPr3ycfOvci4R36D+8MtO7AGBQqiRn87SoZutvIJB39CchfUEHpHNFhvPbW8++T2BgLJuoat+D9GKbcD9wMNt5N9kriAbIAsQ3f+wccz/oW6Ej/8UE66t7m5QDgBAdhAn3cxCfX2+o1sAzViQcsSp8559zmCUc3u9rx+inFz+se6fT/3NPAEdoUD9IIzg+90Pv2JCfoHa9IudMB8xdaGD/3RA65uBAjOdoo0z00LP0H99wZkyz6/PoFTQApKQb//Z337R8cFrlbBP2uNh5dGQV8xdwb5ggh0Zz27DY7f9jrGfjq+uXhZcYSHDU4Y7Swr+0GOCW9BwD/Gsj30vn+FzRR7TG/2Bjn0QAzFOElKtfuuyLq2+EjPfb/MQBC4qrv/bHfrdUDvf0VHgYQWO/79PYxXRG/7AH0/ggM5ggC79XA9zL7JgQO2dvx7hHS++Lwv/wtT/gxOUE4D30R"
+    }
+  },
+  {
+    "label": "Baby Shower",
+    "text": "Baby shower or baby sprinkle with gifts",
+    "embedding": {
+      "model": "minilm-l6-v2-q8-128-i8-v1",
+      "textSha256": "d54eb76d65a9f3d69c1a48112a6f8f54cca824de3e4e0600fe428fcc83fcdce5",
+      "vector": "1QYnE/YhTNn2+iXuxCcUJTcVONoVANoUMU3tDPMHOCDWs+saG809JAj8BPkkBE0KGjwnG+QYDMyy0A8TwhjyAvq+Alg91txVUkXsAwnz/v/Q3R7b3BIS7OPuwwAODeEQvtHRMPMe8TRL4bzz+xvh9gPa49gbAifx/AnpE7DYEgAT6i5XJDAXxQnfDuIEBiID1BAvCrrr3RsN6gAgDgEoH1fexbEG3wwDtPj5LPoVOxcO0EHQBBzg+Q4A+NIfKhmi+dQ0Ihje+C0Hux0bPNX35xniHTjm+uE88O/fFF3MIwAS4ME0EQ8A3bc0wBfw9gUHPVEpJh1/6QzU6g39/OXz9ADgKCbT1vgE/soASwYA5wgcKKvMu+4ABuTD/AzbBOrvyyYZKfD73y4e3/4BOQb1/sQ13Aj4tgjC1tMgFAv+NAA/FuTfINLCHBXa5fX6GBENHM/f6BQjChX17y8RHuIR4s8fKObk/tAI/c4cBNIUEOHlMMgJ3hU/JsnVGSzj8+gL"
+    }
+  },
+  {
+    "label": "Baby Shower",
+    "text": "Prenatal celebration for the mother and upcoming child",
+    "embedding": {
+      "model": "minilm-l6-v2-q8-128-i8-v1",
+      "textSha256": "a92f4a52d3904a739d76a186a9225c3d5ad87c16fa7961233bb1ac11f4173468",
+      "vector": "9VIS+eZI+QYpM+fCsv8zKETvM+X9rAc+OyAGFFUXTtwS/LYWDPQZLEDw4/U85DAJ1QMX4hjsPgsKmwvr2RPy7PTAUyFP9+5FfEnfKAs/xyDg3f/F+hjUHfr7rPY1CqX02KUlJBBL4k7j4s3oxQ7N2xAdpiZF80WvEz4wA+K0+QDonAFELmUPgSza/8ErmeW+tPg2HqYAsuoeF3Dl1O7wBBmz5PUTod4IqL/27ekGH+8z+zm48gjZQjfEE+b6zbbQuc4P5x3GIxEJludmQAUcBgoWQ+Y/0A8+u/YBOzcEFwAWD+AiRJr88ur2/upIwA/PMHJiPNtv3bTrvVAk8O3TAgcINQzp+QrMANrhNJBJ70EtbrzAvgcyEwCcPBcaH/Or4/3WNho+41Sq9wLxCSN/5ps6DKsNxSnq6u8NIiXtVABE9MzRG6/5s+/77/oxBPcHExzc8CocD9rc+eo+7+PRFAzC997WEi8V7+YoCNYB2wTNGtDa3QolPen1DUJJ/UgC"
+    }
+  },
+  {
+    "label": "Corporate Event",
+    "text": "Business meeting or corporate conference for colleagues and executives",
+    "embedding": {
+      "model": "minilm-l6-v2-q8-128-i8-v1",
+      "textSha256": "ff6e8b3c410bf16a4507b493bf4a35e7c2c4ab6ebe2728d8f9143c35fa648210",
+      "vector": "B//tKPkY/+EuztwaxgEj7Q4OCfyfx/gn/tgS4dj0Bht3KyQzIhoq86TjAtbx5Nv88B/X0wX4M0K3tx/d9a3COPpBGUb35+zz8ucQBe/TFBIlUvX58wEKMsIdkjXw18gi9OhLMBdF4+ubCAX8OQTbArugxwP+HzYCCicm2+EN+QD5Df4+OSHNz/HS4SN+xefE91G22/jw9jko8Rv9VhIoLBAJF13B3jLCtvYC4P8MAfcN7x/yIgwV4zyyEQwfdtsxyyTWCDvGNyj8BM8z9gcNLwbQHiUILQso1lC6J3BABQBpAfjoNyUhpO/wxOYQFCT/bcMBBwENA+4CAg3PCPmx/8YwHxzfrvy/+v/uMC8K8uyj3oHe6NjmStOuHwnj8CFR+BEEV+YSK+bUAdUH2vHlH+5C3A77AhEG5PK8mkTpDgDpGQDyHJvy8zgv39/FZwcO+f/m+/rRKC0HEuwX686uJdEPMNavDiYd+xEZLdkHy/XTDvoI/Ob/TDwHDNvkNaUI"
+    }
+  },
+  {
+    "label": "Corporate Event",
+    "text": "Investor meeting to discuss company strategy and quarterly results",
+    "embedding": {
+      "model": "minilm-l6-v2-q8-128-i8-v1",
+      "textSha256": "66a6eaa4b07aa7688da3ed5a628d74581553a7f1463906e1f22d2fff5e05ca17",
+      "vector": "CwnZ/tYTI+715PUHw8sU7wr0PADCyxEa+gkSK+339zxe+PYV/OQW8coJKNoF2OIaEyCp0gm+CjDU3x3eKOj9GSUlJ0rh8w/x4r6xN/IgBOH4IOH1CBsi9+UJ2D7aBuw046wOMDY/zcqB6RIVDkXdKf/cBgTtCjYSOhX99e8i5wD6HBNCDAAb2fjw9A1Sve/HEGv4thbbAAlY6Aft1w05GODu5yLVBfse5vXjyAgG2TIf0MPl5eE59ezL3gAOPenQhkfnHAEcIAwfJeQR8B0kNFXXJxYEGj8eFB68Exod/wAmMP2o+BLt9v8D+hzoEfDjZq8l3y35190DCCLx//gG2LsoGggZpwQDFtobH/3+PusFD9X0+/fZLhnfGw4KKhAi/PDi7j/s++YFBfJXAdTEFSxP9zfPHBIoDuXbuR4aOQDg02YYI+7y5CIJzxePLfHX6QPOxf8HIgcJCu8D7hLWOPjrvu3zPynvvgwIB+MHpvjx1PX5GDIAUNz+2832+s8X"
+    }
+  },
+  {
+    "label": "Corporate Event",
+    "text": "Company offsite, team retreat, professional networking or board meeting",
+    "embedding": {
+      "model": "minilm-l6-v2-q8-128-i8-v1",
+      "textSha256": "5cce5ae4ddc06da63a8f581891bd60318b650ea59a4c1b566f41aba10829cbe6",
+      "vector": "DukLKyINCO8RzOwgyBQw5xsNNMak2vM3+wEEBODoFiYLICRhDCYaD9IYG+nx6ub9ECcovREjFiTl0RwAQevNGfQeFkoN9dXL8ewNIgnnPOcWOgslzukeMRAjs0Lk88sKEC4STR0n6be77gj7M0DSMZrP+CP4NyYZMjVF/fc5EAD3+uIze/T93xbv0C5/mgOrAhzhwPrXB00My+3wQQD9EwbuFy/D2yLyrPP69UjvF/v22tTrDPP06RbvIO9CSfAM6eXv/CqZADAY5ccK2/oWR/sN3SJW8QfxrEyzBykeLAAz/yDQWP0S7gQ4tO7oB+nwZAflBi0pEPUEHhPf7OrlFgsd9kaX18IBFA7aBhknueu27ta+4d/pJPDlsA8h2hZMF+vaTdwa1SDP7M0G7dbU/s/1zwgSEPkqEAfsiS4ZJwDtCSTWIYoN4TcfuvYRVw8iBgbU3/Oy5jEWGOkj+/L6B+n++Aj97gdFt/HvMATiwT3Jvvnj+uoSOw4a7/TP/LL4"
+    }
+  },
+  {
+    "label": "Corporate Event",
+    "text": "Corporate presentation, business planning event for staff and partners",
+    "embedding": {
+      "model": "minilm-l6-v2-q8-128-i8-v1",
+      "textSha256": "473367ac1ed2369c9a19861df24833c8574530658d4d8027558d4f3c1fc3150e",
+      "vector": "CSgsBBA/y98qxtYioxEB0gYTHwb3vccW+PYzEA4PDwUk2wRC8Rof8MzSGekc6QHn8zHCyDvVGuXpjQ7a79/nFOdEGULrtfW7GgTrK978GtwtEwYc3fABKuA7tyXu4a8EmM8gPw5jBfHVxOr4+vQCA9C+C+TDDQ7pODEB7LrWEgAEDv1IOAzb7vPlDwJQyvO3AWHn4s4w+RE4PhkqHvYkD/e4ET+2iSv82/L+7vYx7fhD0RgABeFQDh22Hw4XTub/uAAD2TPOKgYvx8Er5yAhQ8uqf9oPNTslrULyQf9t9wATJOzLS/0Fmu8O8d8NKO4OeuAKC+5G5OzoGUvS78q7CLQSE03uwPXyKBXqUtUJ+vUcBKAO2cbr/f++QA3qJxQmER4EIPTqIQzozdox9wnc+ec44jjdRToJwSO14DEDRQDzLfmiIa3l3R4duODMPxXt/gvk6wcABiEeH9oOQPDjEfX1aQi5BlkU1eUgRtcyw/y//OXa8gEwNDH59vXcG8EW"
+    }
+  },
+  {
+    "label": "Engagement",
+    "text": "Engagement celebration for a couple getting married",
+    "embedding": {
+      "model": "minilm-l6-v2-q8-128-i8-v1",
+      "textSha256": "884ad2ae578148af6679c9e91bc272b50fbbf9ea954adb41091ddd75d5fa14f7",
+      "vector": "C0gG9bwwDd0z4icL4/NLAvH77xf1x8kpF+QnDggsYg3+/+PX8iYN+BLKSgIHHkH94jz5CN3oF+r3xhDR9Dn/G4ObP/826uTxKNHPCd4i4eT/xDPJ6Qq+SLXXhS0O1o8048ztT9Fd0Ov8NuHxDcvyBhkM5iYR437V+Qf9/PfRNwAW/t1wAxr4j8rYKAtI1hLU9z8LD83a2TvxBiBB8t/sLC3fJvYbv+IxwNK5F9BEHkJsygLdXVMSHiuXKtz5873t6vQC9QoDKjIGtSMiQvorHA8PHNEL0xVSozD0NCTWNAADKr1IfzD55R6i9dlHAgSXLSZ0TSAzwbq4Cu7hnQ/l19bwIDfY7P8fwAnGdOf+8Ac8H9n2l8IzyTrcECPKFAsJECUpKgE23jTjKzTuLdBLB8ghEPPD7vTbyhf3AULobwD4RIq97B07phnB8xQsBM/rRf3NAjP6AbzJWlg4IP6+vhT7BunMF2Elwe7fApVQ8wCIOczMurbjAAwPUP3vGADy"
+    }
+  },
+  {
+    "label": "Engagement",
+    "text": "Proposal celebration and engagement party",
+    "embedding": {
+      "model": "minilm-l6-v2-q8-128-i8-v1",
+      "textSha256": "785753d171a51f65f6687dbd9eaf36e57418be5dc398a7a8f9063a07f407620b",
+      "vector": "GkEI4fcaEP0q7eTxzhdR9uvYDkHl7OImHgIyFjMVY2ISFhHZ4PIH7/DpJt4VDBwkxTwE5PjrBNbxuhcF0xns963kFSsz7DUQP7j52tAW//D96wu8yujgMbzrgf0U2tEw7MPcTedp1dv9C9TrKRXh2CgBCNkh4229FgkUCO/rCgD/Bu5rHTQJ0sy+MQtOCviSCU7uD8UPCiXxJCEyAun/F/zzHhEcmPkKvSvFEfg0Pi9Z8eXiLhUX6AayGKQs47j58NPw6CPzFh3woP0cGgAICO7/KuYo6kw4shrKLysJKgAoD8U+cfX6t1DJ7ec59guePCxPRRZAtri/Eiyo0wLi2tD1MyzL8u0GKgzVcPHl8FYbJ7Xqp9A/CDvdEAkCOhoGLRf2Iy0t/jzaSTTg++ND8sUn4ef0xAru0BgM+0riMwANBY2yAPIDk//8I/kR+/fbKtSXBhUM8OTLWjBM+wLR1eX0JunRIHIZ6tLY6LZJ8NijHqr75e8EFwQTTQIiIe3j"
+    }
+  },
+  {
+    "label": "Engagement",
+    "text": "Fiance and fiancee celebration of their engagement",
+    "embedding": {
+      "model": "minilm-l6-v2-q8-128-i8-v1",
+      "textSha256": "02222faa02d95817f65a9433fcdec52ef7cab968a34de976b891283482d685eb",
+      "vector": "FUsdCusRCv833Q8G7QAR+PUSyBfi0MgwIg8LGAsuNAcE8vTX6h418Rm1TfsuCSsG8BnTENYEBf8g5AjrAykJMpTVH/k0FucHHNfaEfNB4dQW4TLB5tfiPcPpvy0P3LYUztzjNOBN1hcOLeAC/9PoDhn+BTwHHmTt/APy8QfYGQAZBe0pBBvYh+/MGgU71uXb/lsQEePpziLpGjspueXUIzL3FSMNue4bzvPvD9UeGTl/1/j9UywlKji8Puz3364I8ugC5fkWAUEZq+UiLucUFxoOJtMC/fBP1SzgJfzfJAANMMJGMw7h8Qa2DMAb6gK8Si5dMQAY0cPl+RHZu/3/57bxND20/+4M2//2ZPL29gcwNtXUuPAn3y3hCvEBF/r5/jMUHhRI/ALQGDwT++UVEv4e/gK94PPn4/0J9v7ZPQAIGpvA8Q49qP3h5+ch+dwNMO3j8g7zHMvgTigrLw3XvA/oBe7sCFT91N7qAtgWEvuvHsO6ufr8GBP/QPjRCA7R"
+    }
+  },
+  {
+    "label": "Private Party",
+    "text": "Private celebration with friends and family",
+    "embedding": {
+      "model": "minilm-l6-v2-q8-128-i8-v1",
+      "textSha256": "ddf86b6a804baf92796c68fbe24b93ea571889b7913b2d007bbc4199c33494c3",
+      "vector": "EU4Q8/kNJ77701zk3wtN5/r/7eDhs+g+BQ098yL4V9YH+RcUJNAOJhjgPLwVGjMjBhROC/r8XQfKlPPw3gn2CLvaGTki+cgtdAfX0dTiuxIL0w7ZrBEHPOU2lR4YwcYF8fj6Y/ZbGvQCItny8P/UCv/Y5ytD4zy3DjsqG9ANHADqz+cbFSnYnOy+W8lCvCTe7kc07+j+yijDIE7qLOI1JA32IA0VrBQOx9TEHN9MNPoH8vsS7fLKEE/eGuQfEfX62Ajl1C+jJEnysypGLP8aCgv3AP0OEeArli3W+jUK7QAHItQAWsrY1fkXwSllChf5WVEKEch/BuTzB+3d9dzrBOXOPSDbDOHw/RS0QtR1q+jvV5Xa9ewQ9+Pm0fDv8OQaEOTYFh1IzA+mG9syFv03KMMT+KkNtF3ewicP/hz2IwA40eQNFMoQmwU+4dw0JeUYE+3p+/nR5CbLJCoH/frq3czoBe3g+j44+bT3F98v8ci4Iuze2u4WNwtVPPkSYdwE"
+    }
+  },
+  {
+    "label": "Private Party",
+    "text": "Social gathering or graduation party",
+    "embedding": {
+      "model": "minilm-l6-v2-q8-128-i8-v1",
+      "textSha256": "7c89b979963f59642fc137e39f35b794d32ab91718c8f396650fb8002924c2df",
+      "vector": "9BsPGBkYCszsFEYN2PxJ8h/gQ9+DttxPRhf38yAbND3wD+0bO+ANLNfrCvoV1/jv8R4vFwYCAQvbvfLqzNT3B/3k+39H+uwIHx4Z2+fMBgsREN3m2tHvG9Efg2Pn590v090jT7ptF/AM9usxQRXv+f3+LjInEi8AFC4ZHN7+7wBL1dZdOzG9xOjn+9dWE2S11jf17A3l5zYBAjMTVvcUJ+rdH/MMn/7H6wkcBA1II8r0CdXh6QXS3hHa97ojNOHZHw3iw3KbMDDi8zAsAu0NBwfA1ORaIxHF/xCv+ko95wBE8ALdTN31rBMP4/g+LjTeXP0CH+8WNAYe+++ryB0HFdzeAyO7/9bfHOXVPwg0rSrY97Hs/e4r7AvtsQ4cIBUUGcv2U9NOCUPOGArMFTwt/dwj69jjvjA58+gH6CGvCQAFFsH3DdHExz8gxgD4CAEE/8rW3/vF4kPbJA75EwDG7+nqaO7PxUML9LEs8wEoChWe+ODg2PcgBuo3Le1EPZ31"
+    }
+  },
+  {
+    "label": "Private Party",
+    "text": "Family celebration, reunion, cocktail party and dancing",
+    "embedding": {
+      "model": "minilm-l6-v2-q8-128-i8-v1",
+      "textSha256": "9034a51c7a6b748b874a5d851786cc552878bad5db6fd1a6a7e63e41354883ec",
+      "vector": "/vcT8t0zGrbytRgK8/ov6Bz9Au6/xP4yKyggFwkENhz1Cun1LeD3OvceNwMTDwfzJCwnOP/9MPrY4iD51CTpFsK08jk79rv2PAjJ8ev+ugD+teHM8f2+KcAKj94ft/Iw3+ozQfRkG+Xp6QgsFOjPDhsC+BRB6wfpGSw1JrcICQAJ2tZKMirbrwH3GesC2fzoxWH+2ssZ8TnZ/TEUE+TwIx4Y9QAWshEQ7fTi+wsEIwsaGeDnKu3A4Q7MHsg7Edje7w4X3yPkFBTq3jFOEtkY+wX/DhEW+ATdnyDE8GTwJgAmBfTPK9LtzB/k+/9L5+L7STEYLfVi/tbh+iHn3v798hPmFDru37/MDfvtVhY3gRz6E83K8fgpHyzbzPngG+ARFubcDe4i6A3PKe37AhQ5/8U51t7n/C37/PAyyyrfFABCHcDuCcgL+QwSCQkgAhn/CvzsCiTsFjbjHQ06HALl4rILv8D76gYL57DuAv4uEge3HdAG7ukoH+dcGfhSVujj"
+    }
+  },
+  {
+    "label": "Photoshoot",
+    "text": "Photography and portrait photo session",
+    "embedding": {
+      "model": "minilm-l6-v2-q8-128-i8-v1",
+      "textSha256": "03be2243753836403c0da269c122ed1a53fb34dea5875fefc60fb1d79b695282",
+      "vector": "6l0A3wz0L//o+QwYCCxOv/0rDGesx/bk+/cm3h7CCTn7BtUPJg7gCKv69QAj/AoJE/DTzxAaAQ8I8fMn5PHJDC4Yz8Ep4s4E57wDw/XJ/ttcHBbx+7fEGbriyPvowPMOx/4IOxXv6SAQB9fTEekH5sUJMOrk5wrSJfLz/8a/TwAAABlcOjHiKfvGU+sfPhEm4zn/HfOy8mEOFWT7CQrfF/70PwMw7CAE3XH6B+A56iDNRfD92yi9+PrT+vw5IbzT6freCukW1RL0zTgjJkTWd+M89wS61wMC2jvWFzFA3AAFINHIQORQAfEMGPDi9NvoAOmUQR8qHPzfPRoBCBoc6xgY/gvY8+U9Hvf9/Anatv7oMtUd5BPVyyMVGS8IB8fd4Qf2HSRT8QlGGyH2Jf4RzbKy6g8UIvqs6d/qBuzlQQDHxEwF5bwdABsFEtZC7BP/LyHZ1gzSCP79BhcF5u8NVgL4FsLO2/35uxYEJCgTfyEDAsHzPkT6J0TUEQwsBZP/"
+    }
+  },
+  {
+    "label": "Photoshoot",
+    "text": "Photo shoot for images of products or models",
+    "embedding": {
+      "model": "minilm-l6-v2-q8-128-i8-v1",
+      "textSha256": "e74546781cd0045b978c5bc7b9cded9be1fc86d8fff14945b6087583925de6c4",
+      "vector": "+gTl5DMCCBsm31IJT00oAQpV+vj4xyHnxt879drL5Nj/JDsHHN7nAAT24ttJEQ4LPRLIzdPZBcfXoCD8K+CgFx0Y9vb9t/Tz4/rK7UTj2vsT99bhFA/tEPHNk/XMysMCI+AaHOjWM7UIBOMfLxizBL4WKpTOvhCiE+7f4r/pCAAMMTg3NBXpFOcC2cvLNmgS6B8ZRLnCJFgcCzMj7P9MIfO4/QLRwz/vCEzwEvtDtyrRChHvAeHcLtizLA71Jx0G+yEiDgU13QAD0jgg+dzlf730+PXECun02xjpYMgj3QA15wn5Te8K/RQoG/8IBcsHSq3c/vBHEO/bPsks4/odzj0a2QwhCmIXM+wCH+CzLM4vCOEK6h/05AHNHzrr2u/8ze70Bu0oM2AmPri68Twd3gWz700jEt+8+xz5HAEvHwD8DWbu8M/69Tvf+dz6MPUOEUwGEd77LhsCwfPZNfT6G0QFJ8DuApTu6SnlAB84ZevUZsgeG+nBGCCkOhI1qgob"
+    }
+  },
+  {
+    "label": "Photoshoot",
+    "text": "Professional photography studio for a camera shoot",
+    "embedding": {
+      "model": "minilm-l6-v2-q8-128-i8-v1",
+      "textSha256": "7ece00b0096c02d0256589c940a3ad1645abb20c660c4e070c98cc2ab9cbb554",
+      "vector": "7P4P+OP5FyIHKenqJDr08/UGIe691y75KfMtDvrg5gEe9jYUFRQD/+kT+v8nABruGvbuue/c8vj3zgbID+vcDwwiGjRJx8z62h/20gPeBgtX1tsJ4uwHMAXV1vrOyOcP/d4LIf68FMz9/QIC+Q7qDcgBQiHfCwvr/P7ZEOUBBwA0O/o0KAAGU/bnLMTsKTgmAgf5Nb7JGVcC8yYnMeng8BflNwTZ2jYK00j67CM78yzUGhnw9jHrJQriAx4gU+El8DIPMSoEweIV5T4SsuAWf7MY0DXd8e0z3SzhCBAt0QAkAOAjTukR5T8ZHugKB/Tr8/HT90wOI+vaN+I45wEm2DYA2RYaBPQZCtj46eT8A93677IF9dnrxvHk9yTq3xUm1iUULOsxQCwGEOjmD/s86PfG5SkJOtvW9PQGB/nc3gDnF/j4+qb1/UYBDMoVBOT8B3LS5THs+/Xwv+7uCRAEESkOFLwM78oa1Q8MB/YJTPzq/uMjBwj4PBPd6ykBx8oH"
+    }
+  },
+  {
+    "label": "Workshop",
+    "text": "Training workshop or hands-on class",
+    "embedding": {
+      "model": "minilm-l6-v2-q8-128-i8-v1",
+      "textSha256": "1ba40a66d37c6cb9fdf26bf563946bc1111d5368ebc50c03bd7dbc24f03a20ff",
+      "vector": "yvXcHdAUEvfL7fwZ7Qfs1icCFgoNBgEb5goI7FHNtysVINxVMg7RFqne/Ok/7grA/NnurQfi6PIR9/bvAQOeAQLdHHlFpM32HhIo8PH3HuoBKSn87fPya/jo6SXG6+lI6fj1Owvtwcin9OL2KOzw25/bECn89g494fkW3Qbh1wBWDOM5KdAp4A8NWSUBNinSzBzN+gAFKiI5MRQLUhksFtnU/z3u+TDG//4w6xcfQPEABMr9BdH9FA8d1CYEaOg7wuTn5kXM1/4K/TPh9CCpH/brFAjb4O0BAEqz+fksEgAjO7Q9PDf1GL8u4gsBNuTK3Q0NEh1R9Pn57t4d7wH5yBkJnw839gJMP9Hb9fHLyxYc8wECBphK5Cud+ijn7uc0L97WPPc0AEc8z94FESf79Oqm51sQfzwr4hfLJCT09wAAHh3+3xzpMfpQ9/YfAQ726iq+62LaLzP4tv8z1eTeMvnMHfzm5vofyeUe9iYu5LLy/MoL/gMuUgXb+SzKFYct"
+    }
+  },
+  {
+    "label": "Workshop",
+    "text": "Interactive learning or instructional group session",
+    "embedding": {
+      "model": "minilm-l6-v2-q8-128-i8-v1",
+      "textSha256": "3261c84281c796796cbe6e6367d4466ff06a7a750dc30f4ffc9112f24f08cf7b",
+      "vector": "CO/nEOLsTfwaMTUt3RcTsvsPFsUE7wIg5SAO6WHc6REUy9MsJ/v68KMDAf4e0dLC4zgM1QUPzR/s4+DSv8vhQNkQFhhBu/brJ+4x3/DP+OIdIv3l9r/zIdni+1oIAvrlJO4TQgYz2uuc5gPTQtPG+uUFC/Mz9kMbPvM3JSvD7QBB8eIzIQwuMMvm+CsmLjjApE7W3/kCDv8CKAURXhv356kJCgcU6FXbJdxP8xctIN2xEaLq9LENEQk84RD4eN3iyjQP6meUywkO/RPhBC7eOx2H8SLe4f7h4Bb1J+tdGwA9FN42QyMw1/fe1RvmDNcc6fIwK/MP3RAsCg3/BHMduvbk3i4eGLFCNu7u4yQ93QfONNT07IES8SbP3wAb/P0Y7truWOIfCvwpkUMvAee5A/7mAibVWQtL1uPlExHm6wAFF3DwJ+fcH+w38+8sCype9vvk7kDN7/jj3gQg1NDaItIPK8vQ5AHyxO43Cic28MAA+9z29wNOLAAI4wH1PL3/"
+    }
+  },
+  {
+    "label": "Workshop",
+    "text": "Seminar or practical teaching session with participants",
+    "embedding": {
+      "model": "minilm-l6-v2-q8-128-i8-v1",
+      "textSha256": "631d32efdfbecf4620efbc0433111f755f5e01c9dbac4385a72892b3a3d6f5fc",
+      "vector": "AyXL+L34RB0UCAkm1Ccq4C4rIxPaDh488BAzwk3W3CwRAQE2Gx/r+r76FO4bvQAEGQLX2xjnBAz88PsP5umzAN7973A44M0LCRH2xeG64gAa/CO69/kEPe7i52K27vwOGfI7YCdgxdPA87blPPjXCK4kChhN/9rzLeM1/hPzFAAcENR0BjYK4gbAMzZSA/3HqT/l4fEdISkoDEcBcQUx+vbuOi0C3Cn07Oc/0vAhKPe58bn+/9UQz/AW2hDnJNElquvF7zzK2hLd7/TO8A7CTiCtHiP/BfPsAAnbAwxSQQA9TMkYYRg5/Mzn4QfgD+7DIPXzBQApteoz6vT+y/0V1wP24UhKAekCJdfg9woT1vziFeLX9Y8tyg3J9Q8s0SQsIsT3Z+wnLTH+/zMo5dXrFAPtAfEKNCcxuPDM3grxDwDy2goG5vfdFvw02OMQDjEO4e69yjj+8SMJAh9/8MjN9dgJHPXLCjIowc0cIQwnu/kEKtn1FN4GSgsO2fTnQJcd"
+    }
+  }
+]

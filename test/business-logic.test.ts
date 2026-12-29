@@ -652,3 +652,36 @@ test('operator client refuses nonadmin login, untrusted origins and automatic co
   assert.equal(calls[4].options.cache,'no-store');assert.equal(calls[4].options.credentials,'omit');assert.equal(calls[4].options.redirect,'error')
   assert.equal(calls.every(c=>c.url.startsWith('https://operator.example.test/api/v1/')),true)
 })
+
+test('independently qualified clauses retain confirmed requirements without turning optional lists into filters',async()=>{
+  const {parseCatalogueBrief}=await import('../src/business/catalogue-brief.ts')
+  const base='Board meeting in Austin, TX for 15 guests; a pool is required'
+  for(const suffix of ['', ' and parking is optional','; parking optional','; no parking','; either parking or kitchen','; projector required']){
+    const p=parseCatalogueBrief(base+suffix)
+    assert.equal(p.fields.event,'Corporate Event',suffix)
+    assert.deepEqual(p.fields.amenities,['Pool'],suffix)
+    assert.equal(p.fields.guests,'15')
+  }
+  for(const text of ['Pool and parking optional','No pool and parking','Pool or parking','Pool required; no pool','Not a pool','Pool and parking are preferred']){
+    assert.deepEqual(parseCatalogueBrief(text).fields.amenities,[],text)
+  }
+  const p=parseCatalogueBrief('Board meeting in Austin, TX for 15 guests; pool required; A/V equipment, projector, snacks, DJ and games')
+  assert.deepEqual(p.confirmationNeeds,['food or refreshments','DJ or live music','games or activities','A/V equipment or projector'])
+  assert.deepEqual(p.fields.amenities,['Pool'])
+})
+
+test('local model event suggestions are bounded and cannot override explicit or ambiguous intent',async()=>{
+  const {canSuggestEvent,eventFromScores,suggestEvent}=await import('../src/business/intent-suggestion.ts')
+  const p=(await import('../src/business/event-prototypes.json',{with:{type:'json'}})).default
+  const scores=p.map(x=>x.label==='Corporate Event'?0.6:0.2)
+  assert.equal(eventFromScores(scores),'Corporate Event')
+  assert.equal(eventFromScores(p.map(()=>0.6)),undefined)
+  assert.equal(eventFromScores([0.7]),undefined)
+  assert.equal(eventFromScores(p.map(()=>0.1)),undefined)
+  assert.equal(eventFromScores(p.map(()=>NaN)),undefined)
+  for(const text of ['Birthday or meeting','no party','optional workshop','undecided','', 'x'.repeat(601)])assert.equal(canSuggestEvent(text,''),false)
+  assert.equal(canSuggestEvent('A strategy day with executives','Corporate Event'),false)
+  const model={score:async()=>({scores,computedCandidates:0})} as unknown as import('../src/business/semantic-session.ts').SemanticSession
+  assert.equal(await suggestEvent(model,'Annual budget planning with department directors'),'Corporate Event')
+  assert.equal(await suggestEvent(model,'No workshop or meeting'),undefined)
+})
