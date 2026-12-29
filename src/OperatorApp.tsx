@@ -50,7 +50,7 @@ export default function OperatorApp(){
       {rows.length>0&&<ul className="operator-rows">{rows.map(v=><li key={v.id}><button disabled={busy} onClick={()=>{setId(v.id);clearEvidence();setMessage('')}}>{v.name} | {v.city}</button></li>)}</ul>}
       <div className="operator-buttons"><button disabled={busy||page===0} onClick={()=>void loadPage(page-1)}>Previous page</button><button disabled={busy||!hasNext||page>=1000} onClick={()=>void loadPage(page+1)}>Next page</button></div>
       <label>Venue UUID<input value={id} onChange={e=>{setId(e.target.value);clearEvidence()}} disabled={busy} maxLength={36}/></label>
-      <label>Evidence category<select value={kind} onChange={e=>{setKind(e.target.value as EvidenceKind);clearEvidence()}} disabled={busy}><option value="fit-facts">Capacity and catering</option><option value="budget-floor">Unconditional INR minimum</option></select></label>
+      <label>Evidence category<select value={kind} onChange={e=>{setKind(e.target.value as EvidenceKind);clearEvidence()}} disabled={busy}><option value="fit-facts">Capacity and catering</option><option value="budget-floor">Unconditional USD minimum</option></select></label>
       <button disabled={busy||!id.trim()} onClick={()=>{clearEvidence();void run(async signal=>{const s=await api.inspect(token,id.trim(),kind,signal);if(signal.aborted)return;show(s);setMessage('Current snapshot loaded. Review original sources and exact association.');})}}>Inspect exact listing</button>
     </section>
     {snapshot&&<section><h2>2. Review exact listing and evidence</h2>
@@ -68,8 +68,8 @@ export default function OperatorApp(){
             <label>Catering source (public HTTPS, no query)<input type="url" value={input.cateringSource} onChange={e=>edit('cateringSource',e.target.value)} maxLength={2048}/></label>
             <label>Catering conditions (if allowed)<textarea value={input.conditions} onChange={e=>edit('conditions',e.target.value)} maxLength={600}/></label>
           </>:<>
-            <p>Only a whole INR minimum for every event at this exact room. No hourly rates, date-specific packages, deposits, estimated totals or currency conversion.</p>
-            <label>Unconditional minimum INR<input inputMode="numeric" value={input.minimum} onChange={e=>edit('minimum',e.target.value)}/></label>
+            <p>Only a USD total lower bound for every event at this exact room. No hourly rates, date-specific packages, deposits, estimated totals or currency conversion.</p>
+            <label>Unconditional minimum USD<input inputMode="decimal" value={input.minimum} onChange={e=>edit('minimum',e.target.value)}/></label>
             <label>Budget source (public HTTPS, no query)<input type="url" value={input.budgetSource} onChange={e=>edit('budgetSource',e.target.value)} maxLength={2048}/></label>
           </>}
           <label>Source reviewed on<input type="date" value={input.date} onChange={e=>edit('date',e.target.value)}/></label>

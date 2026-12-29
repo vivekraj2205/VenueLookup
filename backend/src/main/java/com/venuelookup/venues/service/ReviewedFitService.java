@@ -79,12 +79,12 @@ public class ReviewedFitService {
         // On update lock the venue row first. This serializes initial inserts and
         // changes to the exact mapping with the invalidation trigger.
         return jdbc.query("""
-            SELECT v.name,v.street_address,v.city,v.state_code,v.capacity,v.updated_at,v.owner_profile_id,
+            SELECT v.name,v.street_address,v.city,v.state_code,v.country_code,v.capacity,v.updated_at,v.owner_profile_id,
               (SELECT g.id FROM enquiry_owner_verifications g WHERE g.venue_id=v.id AND g.owner_profile_id=v.owner_profile_id) recipient
             FROM venues v WHERE v.id=? AND v.status='APPROVED'
             """+(locked?" FOR UPDATE OF v":""),(rs,n)->new Listing(rs.getObject("owner_profile_id",UUID.class),
                 rs.getObject("recipient",UUID.class),rs.getString("name"),rs.getString("street_address"),
-                rs.getString("city"),rs.getString("state_code"),rs.getInt("capacity"),rs.getObject("updated_at",OffsetDateTime.class).toInstant().toString()),venue)
+                rs.getString("city"),rs.getString("state_code"),rs.getInt("capacity"),rs.getObject("updated_at",OffsetDateTime.class).toInstant().toString(),rs.getString("country_code")),venue)
                 .stream().findFirst().orElseThrow(ReviewedFitConflictException::new);
     }
 

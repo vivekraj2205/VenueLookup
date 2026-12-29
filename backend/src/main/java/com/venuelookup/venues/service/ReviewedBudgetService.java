@@ -28,6 +28,7 @@ public class ReviewedBudgetService {
         mapping.lockAdmin(admin);
         // Serialize on venue, then verification, then evidence (same FK order as revocation).
         var listing=mapping.readListing(venue,true);
+        if(!"US".equals(listing.country())) throw new ReviewedFitConflictException();
         var recipient=listing.verifiedRecipientId();
         if(recipient!=null && jdbc.queryForList("""
             SELECT g.id FROM enquiry_owner_verifications g JOIN venue_owner_profiles p ON p.id=g.owner_profile_id
@@ -38,21 +39,21 @@ public class ReviewedBudgetService {
         if (!current.listing().equals(request.expectedListing()) ||
                 !Objects.equals(current.revision(),request.expectedRevision())) throw new ReviewedFitConflictException();
         if (!Boolean.TRUE.equals(request.independentlyReviewed()))
-            throw invalid("independentlyReviewed","Confirm independent review of the exact listing and unconditional INR minimum.");
+            throw invalid("independentlyReviewed","Confirm independent review of the exact listing and unconditional USD minimum.");
         if (Boolean.TRUE.equals(request.withdraw())) {
             if (request.floor()!=null) throw invalid("floor","Do not include a floor when withdrawing.");
-            jdbc.update("DELETE FROM venue_budget_floors WHERE venue_id=?",venue);
+            jdbc.update("DELETE FROM venue_usd_budget_floors WHERE venue_id=?",venue);
         } else {
             if(recipient==null) throw new ReviewedFitConflictException();
             var f=request.floor();
             validate(f,jdbc.queryForObject("SELECT CURRENT_DATE",LocalDate.class));
             if(current.floor()!=null && f.reviewedOn().isBefore(current.floor().reviewedOn())) throw new ReviewedFitConflictException();
             if(!Objects.equals(current.floor(),f)) jdbc.update("""
-                INSERT INTO venue_budget_floors(venue_id,verification_id,minimum_total_inr,source_url,reviewed_on,revision,recorded_by)
+                INSERT INTO venue_usd_budget_floors(venue_id,verification_id,minimum_total_usd_cents,source_url,reviewed_on,revision,recorded_by)
                 VALUES(?,?,?,?,?,?,?) ON CONFLICT(venue_id) DO UPDATE SET verification_id=EXCLUDED.verification_id,
-                minimum_total_inr=EXCLUDED.minimum_total_inr,source_url=EXCLUDED.source_url,reviewed_on=EXCLUDED.reviewed_on,
+                minimum_total_usd_cents=EXCLUDED.minimum_total_usd_cents,source_url=EXCLUDED.source_url,reviewed_on=EXCLUDED.reviewed_on,
                 revision=EXCLUDED.revision,recorded_by=EXCLUDED.recorded_by,recorded_at=now()
-                """,venue,recipient,f.minimumTotalInr(),f.sourceUrl(),f.reviewedOn(),UUID.randomUUID(),admin);
+                """,venue,recipient,f.minimumTotalUsdCents().longValueExact(),f.sourceUrl(),f.reviewedOn(),UUID.randomUUID(),admin);
         }
         return read(venue,false);
     }
@@ -62,16 +63,17 @@ public class ReviewedBudgetService {
     }
 
     private Snapshot readFloor(UUID venue, com.venuelookup.venues.dto.ReviewedFitUpdate.Listing listing, boolean locked) {
+        if(!"US".equals(listing.country())) throw new ReviewedFitConflictException();
         return jdbc.query("""
-            SELECT revision,minimum_total_inr,source_url,reviewed_on FROM venue_budget_floors WHERE venue_id=?
+            SELECT revision,minimum_total_usd_cents,source_url,reviewed_on FROM venue_usd_budget_floors WHERE venue_id=?
             """+(locked?" FOR UPDATE":""),(rs,n)->new Snapshot(listing,rs.getObject("revision",UUID.class),
-                new VenueBudgetFloor(rs.getLong("minimum_total_inr"),rs.getString("source_url"),rs.getObject("reviewed_on",LocalDate.class))),venue)
+                new VenueBudgetFloor(java.math.BigDecimal.valueOf(rs.getLong("minimum_total_usd_cents")),"USD",rs.getString("source_url"),rs.getObject("reviewed_on",LocalDate.class))),venue)
                 .stream().findFirst().orElse(new Snapshot(listing,null,null));
     }
 
     static void validate(VenueBudgetFloor floor,LocalDate today) {
-        if(floor==null || floor.minimumTotalInr()==null || floor.minimumTotalInr()<1 || floor.minimumTotalInr()>1_000_000_000L)
-            throw invalid("floor.minimumTotalInr","Provide the unconditional whole-rupee minimum, not an hourly or conditional package price.");
+        if(floor==null || !"USD".equals(floor.currency()) || floor.minimumTotalUsdCents()==null || floor.minimumTotalUsdCents().stripTrailingZeros().scale()>0 || floor.minimumTotalUsdCents().compareTo(java.math.BigDecimal.ONE)<0 || floor.minimumTotalUsdCents().compareTo(java.math.BigDecimal.valueOf(1_000_000_000L))>0)
+            throw invalid("floor.minimumTotalUsdCents","Provide the unconditional USD-cent minimum, not an hourly or conditional package price.");
         if(floor.reviewedOn()==null || floor.reviewedOn().isBefore(today.minusDays(90)) || floor.reviewedOn().isAfter(today))
             throw invalid("floor.reviewedOn","Review date must be within the past 90 days.");
         if(!publicSource(floor.sourceUrl())) throw invalid("floor.sourceUrl","Provide a public credential-free HTTPS source without query parameters.");

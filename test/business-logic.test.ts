@@ -273,9 +273,9 @@ test('conditional catering is shown as text without turning it into a hard rejec
 
 test('catalogue text extraction is independent of the sample city list and does not imply verified price', async () => {
   const { parseCatalogueBrief } = await import('../src/business/catalogue-brief.ts')
-  const parsed = parseCatalogueBrief('Corporate conference in Hyderabad for 120 guests with banquet tables, outside catering, indoor space, Wi-Fi and parking, under ₹50,000.')
+  const parsed = parseCatalogueBrief('Corporate conference in Austin, TX for 120 guests with banquet tables, outside catering, indoor space, Wi-Fi and parking, under $500.')
   assert.deepEqual(parsed.fields, {
-    city: 'Hyderabad', guests: '120', budgetInr:'50000', layout: 'BANQUET', outsideCateringRequired: true,
+    city: 'Austin', state:'TX', guests: '120', budgetUsd:'500.00', layout: 'BANQUET', outsideCateringRequired: true,
     event: 'Corporate Event', space: 'indoor', amenities: ['Parking', 'Wi-Fi'],
   })
   assert.ok(parsed.notes.some(note => note.includes('final total remains unknown')))
@@ -557,31 +557,50 @@ test('semantic session bounds worker request count and absolute lifetime', async
   assert.equal(await another,undefined);assert.equal(ports[1].terminated,true)
 })
 
-test('explicit maximum INR is conservative; no implicit currency or alternative/per-person estimates', async () => {
+test('explicit maximum USD is conservative and integer cents preserve exact amounts', async () => {
   const {parseCatalogueBrief}=await import('../src/business/catalogue-brief.ts')
-  for(const [text,expected] of [['under ₹50,000','50000'],['budget INR 1.5 lakh','150000'],['within ₹1,00,000','100000'],['up to 25k rupees','25000'],['budget ₹50k','50000'],['under ₹50,000, with parking','50000']]){
-    assert.equal(parseCatalogueBrief('Event in Hyderabad for 120 guests, '+text).fields.budgetInr,expected,text)
+  const {usdCents}=await import('../src/business/us-market.ts')
+  for(const [text,expected] of [['under $500.11','500.11'],['budget USD 1.5k','1500.00'],['within $1,000','1000.00'],['up to 25k US dollars','25000.00'],['budget $500k','500000.00'],['under $500, with parking','500.00']]){
+    assert.equal(parseCatalogueBrief('Event in Austin, TX for 120 guests, '+text).fields.budgetUsd,expected,text)
   }
-  for(const text of ['under 50k','budget $500','under ₹50k or ₹60k','budget ₹500 per person','budget ₹10,00','budget ₹50–60k','budget ₹500/hour','budget ₹1.5','budget ₹0','not under ₹50000','budget ₹50 million','budget ₹50million','budget ₹50k+','budget ₹50k to 60k','budget ₹50,000 and 60k']){
-    assert.equal(parseCatalogueBrief('Event in Hyderabad for 120 guests, '+text).fields.budgetInr,'',text)
+  for(const text of ['under 50k','budget INR 500','budget CAD $500','budget AU$500','under $50k or $60k','budget $500 per person','budget $10,00','budget $50–60k','budget $500/hour','budget $1.555','budget $0','not under $50000','budget $50 million','budget $50million','budget $50k+','budget $50k to 60k','budget $50,000 and 60k']){
+    assert.equal(parseCatalogueBrief('Event in Austin, TX for 120 guests, '+text).fields.budgetUsd,'',text)
   }
+  assert.equal(usdCents('49.99'),4999);assert.equal(usdCents('0.01'),1)
+  for(const x of ['0.001','1e5','-1','10000000.01','12,34','₹50'])assert.equal(usdCents(x),null,x)
 })
 
-test('budget search sends only structured INR limit and rejects unconfirmed filter or contradictory rows', async () => {
-  const brief={city:'Hyderabad',guestCount:20,layout:'UNSPECIFIED' as const,outsideCateringRequired:false,budgetInr:50000}
-  const row={venueId:'abb17f32-8d19-4d15-9a90-2376b5f62cf0',name:'Room',city:'Hyderabad',state:'TG',generalCapacity:80,facts:null,needsConfirmation:false,budgetLimitInr:50000,budgetFloor:null}
-  assert.equal(catalogueSearchParams(brief).get('budgetInr'),'50000')
-  assert.throws(()=>catalogueSearchParams({...brief,budgetInr:0}),AccountApiError)
-  assert.throws(()=>catalogueSearchParams({...brief,budgetInr:1.5}),AccountApiError)
+test('exact customer Florida brief extracts state, members and business meeting with unresolved needs visible',async()=>{
+  const {parseCatalogueBrief}=await import('../src/business/catalogue-brief.ts')
+  const p=parseCatalogueBrief('a business meeting event for all the investors around 15 members in florida, having amenities like snacks, pool, lunch, dinner, DJ, and some games')
+  assert.deepEqual(p.fields,{city:'',state:'FL',guests:'15',budgetUsd:'',layout:'UNSPECIFIED',outsideCateringRequired:false,event:'Corporate Event',space:'',amenities:['Pool']})
+  assert.ok(p.notes.some(n=>n.includes('food or refreshments')&&n.includes('DJ or live music')&&n.includes('games or activities')))
+  assert.equal(parseCatalogueBrief('Meeting in Springfield for 15 attendees').fields.state,'')
+  assert.equal(parseCatalogueBrief('Meeting in Springfield, IL for 15 attendees').fields.state,'IL')
+  assert.equal(parseCatalogueBrief('Meeting in Springfield, MA for 15 attendees').fields.state,'MA')
+  assert.equal(parseCatalogueBrief('Meeting in Florida for 15–20 members').fields.guests,'')
+  assert.equal(parseCatalogueBrief('Meeting in Florida for 15 participants or 20 pax').fields.guests,'')
+  assert.deepEqual(parseCatalogueBrief('Meeting in Florida for 15 members without pool').fields.amenities,[])
+})
+
+test('budget search sends only structured USD cents and state limit and rejects unconfirmed filter or contradictory rows', async () => {
+  const brief={city:'',state:'FL' as const,guestCount:20,layout:'UNSPECIFIED' as const,outsideCateringRequired:false,budgetUsdCents:50000}
+  const row={venueId:'abb17f32-8d19-4d15-9a90-2376b5f62cf0',name:'Room',city:'Miami',state:'FL',country:'US',generalCapacity:80,facts:null,needsConfirmation:false,budgetLimitUsdCents:50000,budgetFloor:null}
+  assert.equal(catalogueSearchParams(brief).get('budgetUsdCents'),'50000')
+  assert.equal(catalogueSearchParams(brief).get('state'),'FL')
+  assert.throws(()=>catalogueSearchParams({...brief,state:undefined}),AccountApiError)
+  assert.throws(()=>catalogueSearchParams({...brief,budgetUsdCents:0}),AccountApiError)
+  assert.throws(()=>catalogueSearchParams({...brief,budgetUsdCents:1.5}),AccountApiError)
   let payload:unknown=[row]
   const api=createAccountEnquiryApi('https://example.test',async()=>new Response(JSON.stringify(payload),{status:200}))
   assert.deepEqual(await api.shortlist(brief),[row])
-  payload=[{...row,budgetLimitInr:undefined}]
+  for(const wrong of [{...row,state:'TX'},{...row,country:null},{...row,country:'IN'}]){payload=[wrong];await assert.rejects(api.shortlist(brief),AccountApiError)}
+  payload=[{...row,budgetLimitUsdCents:undefined}]
   await assert.rejects(api.shortlist(brief),AccountApiError)
-  const floor={minimumTotalInr:50000,sourceUrl:'https://example.test/guide',reviewedOn:'2026-12-28'}
+  const floor={minimumTotalUsdCents:50000,currency:'USD' as const,sourceUrl:'https://example.test/guide',reviewedOn:'2026-12-28'}
   payload=[{...row,budgetFloor:floor}]
-  assert.equal((await api.shortlist(brief))[0].budgetFloor?.minimumTotalInr,50000)
-  payload=[{...row,budgetFloor:{...floor,minimumTotalInr:50001}}]
+  assert.equal((await api.shortlist(brief))[0].budgetFloor?.minimumTotalUsdCents,50000)
+  payload=[{...row,budgetFloor:{...floor,minimumTotalUsdCents:50001}}]
   await assert.rejects(api.shortlist(brief),AccountApiError)
   payload=[{...row,budgetFloor:{...floor,sourceUrl:'https://example.test/private?token=x'}}]
   await assert.rejects(api.shortlist(brief),AccountApiError)
@@ -589,7 +608,7 @@ test('budget search sends only structured INR limit and rejects unconfirmed filt
 
 import { operatorOrigin, createOperatorApi, emptyReview, evidencePayload, publicSource, type Snapshot } from '../src/business/operator-catalogue.ts'
 const operatorId='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
-const operatorListing={ownerProfileId:'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',verifiedRecipientId:'cccccccc-cccc-cccc-cccc-cccccccccccc',name:'Synthetic Hall',address:'Test street',city:'Hyderabad',state:'TG',generalCapacity:80,updatedAt:'2026-12-28T00:00:00Z'}
+const operatorListing={ownerProfileId:'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',verifiedRecipientId:'cccccccc-cccc-cccc-cccc-cccccccccccc',name:'Synthetic Hall',address:'Test street',city:'Miami',state:'FL',country:'US',generalCapacity:80,updatedAt:'2026-12-28T00:00:00Z'}
 const operatorSnapshot:Snapshot={listing:operatorListing,revision:null,floor:null}
 test('operator accepts only configured exact HTTPS origin and safe source',()=>{
   assert.equal(operatorOrigin('https://operator.example.test','https://operator.example.test'),'https://operator.example.test')
@@ -598,13 +617,13 @@ test('operator accepts only configured exact HTTPS origin and safe source',()=>{
   assert.equal(publicSource('https://example.test/source#page=2'),'https://example.test/source#page=2')
 })
 test('operator sends exact current revision, confirmed review and strict bounded evidence',()=>{
-  const i={...emptyReview(),minimum:'50000',budgetSource:'https://example.test/source',date:'2026-12-28'}
-  assert.deepEqual(evidencePayload('budget-floor',operatorSnapshot,i,true,false),{expectedListing:operatorListing,expectedRevision:null,independentlyReviewed:true,withdraw:false,floor:{minimumTotalInr:50000,sourceUrl:i.budgetSource,reviewedOn:i.date}})
-  for(const value of ['0','-1','50.5','1000000001','5e4','₹50000'])assert.throws(()=>evidencePayload('budget-floor',operatorSnapshot,{...i,minimum:value},true,false))
+  const i={...emptyReview(),minimum:'500.00',budgetSource:'https://example.test/source',date:'2026-12-28'}
+  assert.deepEqual(evidencePayload('budget-floor',operatorSnapshot,i,true,false),{expectedListing:operatorListing,expectedRevision:null,independentlyReviewed:true,withdraw:false,floor:{minimumTotalUsdCents:50000,currency:'USD' as const,sourceUrl:i.budgetSource,reviewedOn:i.date}})
+  for(const value of ['0','-1','50.555','1000000001','5e4','₹50000'])assert.throws(()=>evidencePayload('budget-floor',operatorSnapshot,{...i,minimum:value},true,false))
   assert.throws(()=>evidencePayload('budget-floor',operatorSnapshot,i,false,false))
   assert.throws(()=>evidencePayload('budget-floor',{...operatorSnapshot,listing:{...operatorListing,verifiedRecipientId:null}},i,true,false))
   assert.throws(()=>evidencePayload('budget-floor',operatorSnapshot,i,true,true))
-  assert.deepEqual(evidencePayload('budget-floor',{...operatorSnapshot,revision:operatorId,floor:{minimumTotalInr:50000,sourceUrl:i.budgetSource,reviewedOn:i.date}},i,true,true),{expectedListing:operatorListing,expectedRevision:operatorId,independentlyReviewed:true,withdraw:true,floor:null})
+  assert.deepEqual(evidencePayload('budget-floor',{...operatorSnapshot,revision:operatorId,floor:{minimumTotalUsdCents:50000,currency:'USD' as const,sourceUrl:i.budgetSource,reviewedOn:i.date}},i,true,true),{expectedListing:operatorListing,expectedRevision:operatorId,independentlyReviewed:true,withdraw:true,floor:null})
   const fit:Snapshot={listing:operatorListing,revision:null,facts:null}
   const f={...emptyReview(),banquet:'60',capacitySource:'https://example.test/capacity',policy:'ALLOWED',cateringSource:'https://example.test/rules',conditions:'Insurance required',date:i.date}
   assert.deepEqual(evidencePayload('fit-facts',fit,f,true,false),{expectedListing:operatorListing,expectedRevision:null,independentlyReviewed:true,withdraw:false,facts:{banquetCapacity:60,standingCapacity:null,capacitySourceUrl:f.capacitySource,outsideCateringPolicy:'ALLOWED',cateringSourceUrl:f.cateringSource,cateringConditions:f.conditions,reviewedOn:f.date}})
@@ -626,7 +645,7 @@ test('operator client refuses nonadmin login, untrusted origins and automatic co
   role='OWNER';await assert.rejects(client.login('qa@example.test','test-only'),{status:403})
   role='ADMIN';const t=await client.login('qa@example.test','test-only')
   const s=await client.inspect(t,operatorId,'budget-floor')
-  await assert.rejects(client.update(t,operatorId,'budget-floor',s,{...emptyReview(),minimum:'50000',budgetSource:'https://example.test/source',date:'2026-12-28'},true,false),{status:409})
+  await assert.rejects(client.update(t,operatorId,'budget-floor',s,{...emptyReview(),minimum:'500.00',budgetSource:'https://example.test/source',date:'2026-12-28'},true,false),{status:409})
   assert.equal(calls.length,5)
   assert.equal(calls.filter(c=>c.options.method==='PUT').length,1)
   assert.equal(new Headers(calls[4].options.headers).get('authorization'),'Bearer synthetic-token')

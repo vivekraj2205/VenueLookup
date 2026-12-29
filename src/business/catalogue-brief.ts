@@ -1,11 +1,12 @@
 import type { EnquiryLayout } from './account-enquiry.ts'
+import { explicitState, usdCents, dollarsInput, type UsState } from './us-market.ts'
 
 // These are the public API's supported listing values, not sample venue data.
 const events = [
   ['Birthday', /\bbirthday\b/i],
   ['Wedding', /\bwedding\b/i],
   ['Baby Shower', /\bbaby shower\b/i],
-  ['Corporate Event', /\b(?:corporate event|corporate gathering|conference|(?:team|office|corporate) offsite)\b/i],
+  ['Corporate Event', /\b(?:corporate event|corporate gathering|conference|business meeting|investor(?:s[’']?)? meeting|board meeting|(?:team|office|corporate) offsite)\b/i],
   ['Engagement', /\bengagement\b/i],
   ['Private Party', /\bprivate party\b/i],
   ['Photoshoot', /\bphoto[ -]?shoot\b/i],
@@ -32,8 +33,9 @@ export const CATALOGUE_BRIEF_LIMIT = 600
 
 export type CatalogueBriefFields = {
   city: string
+  state: UsState | ''
   guests: string
-  budgetInr: string
+  budgetUsd: string
   layout: EnquiryLayout
   outsideCateringRequired: boolean
   event: string
@@ -42,7 +44,7 @@ export type CatalogueBriefFields = {
 }
 
 export const emptyCatalogueBrief = (): CatalogueBriefFields => ({
-  city: '', guests: '', budgetInr: '', layout: 'UNSPECIFIED', outsideCateringRequired: false,
+  city: '', state: '', guests: '', budgetUsd: '', layout: 'UNSPECIFIED', outsideCateringRequired: false,
   event: '', space: '', amenities: [],
 })
 
@@ -58,16 +60,29 @@ export function parseCatalogueBrief(raw: string): { fields: CatalogueBriefFields
     return { fields, notes: ['The description is too long. Shorten it or enter the filters manually.'] }
   }
   const text = raw.trim()
-  // City is not limited to the demo catalogue. Require an explicit “in …”
-  // phrase with clear boundaries; never assume a city from an unknown phrase.
-  const locations = [...text.matchAll(/\bin\s+([\p{L}\p{M}][\p{L}\p{M} .’'-]{0,99}?)(?=\s+(?:for|with|on|under|below|near|within|budget|seating|around|at)\b|[,;.!?\n]|$)/giu)]
-  const maybeCity = locations.length === 1 ? locations[0][1].trim() : ''
-  if (maybeCity && !/\b(?:or|and|between)\b/i.test(maybeCity)) fields.city = maybeCity
-  if (!fields.city) notes.push('Enter the exact catalogue city. Nearby/radius searches are not supported.')
+  // An explicit state is needed before a US search. Treat state names alone as
+  // state-wide, and do not infer state from city or silently resolve ambiguity.
+  const locations = [...text.matchAll(/\bin\s+([\p{L}\p{M}][\p{L}\p{M} .’'-]{0,99}?)(?=\s+(?:for|with|on|under|below|near|within|budget|seating|around|at|having|next|tomorrow|this)\b|[,;.!?\n]|$)/giu)]
+  const location = locations.length === 1 ? locations[0] : undefined
+  const phrase = location?.[1].trim() ?? ''
+  if (phrase && !/\b(?:or|and|between)\b/i.test(phrase)) {
+    const state = explicitState(phrase)
+    const following = text.slice((location?.index??0)+(location?.[0].length??0))
+    const commaState = /^,\s*([A-Za-z ]{2,25}?)(?=\s+(?:for|with|on|under|below|near|within|budget|seating|around|at|having|next|tomorrow|this)\b|[,;.!?\n]|$)/.exec(following)
+    const stateAfter = commaState ? explicitState(commaState[1]) : ''
+    const suffix = /^(.*?)\s+([A-Z]{2})$/.exec(phrase)
+    const stateSuffix = suffix ? explicitState(suffix[2]) : ''
+    if(stateAfter) { fields.city=phrase; fields.state=stateAfter }
+    else if(state) fields.state=state
+    else if(stateSuffix) { fields.city=suffix![1]; fields.state=stateSuffix }
+    else fields.city=phrase
+  }
+  if (!fields.state) notes.push('Select a US state to search. We will not guess a state from a city name.')
+  if (fields.state && !fields.city) notes.push('Searching the whole state; enter a city to narrow the results.')
   if (/\bnear\b/i.test(text)) notes.push('Distance and nearby-location requirements need confirmation.')
 
-  const counts = [...text.matchAll(/\b(\d+(?:,\d{3})*)\s*(?:guests?|people|attendees|persons?|friends and family)\b/gi)]
-  if (counts.length === 1 && !/\b\d[\d,]*\s*(?:[-–—]|to|or|and)\s*\d[\d,]*\s*(?:guests?|people|attendees|persons?|friends and family)\b/i.test(text)) {
+  const counts = [...text.matchAll(/\b(\d+(?:,\d{3})*)\s*(?:guests?|people|attendees|persons?|members?|participants?|pax|friends and family)\b/gi)]
+  if (counts.length === 1 && !/\b\d[\d,]*\s*(?:[-–—]|to|or|and)\s*\d[\d,]*\s*(?:guests?|people|attendees|persons?|members?|participants?|pax|friends and family)\b/i.test(text)) {
     const value = Number(counts[0][1].replaceAll(',', ''))
     const prefix = text.slice(0, counts[0].index)
     if (Number.isSafeInteger(value) && value >= 1 && value <= 10000 && !/[\d.,-]$/.test(prefix)) fields.guests = String(value)
@@ -76,7 +91,7 @@ export function parseCatalogueBrief(raw: string): { fields: CatalogueBriefFields
 
   // Scope of exclusions and alternatives is not reliable with simple keyword
   // rules. Prefer manual review to treating optional/negative features as hard filters.
-  const uncertain = /\b(?:no|not|without|optional|either|or|prefer(?:red)?|maybe)\b|don['’]t/i.test(text)
+  const uncertain = /\b(?:no|not|without|optional|either|or|prefer(?:red)?|maybe)\b|\bnice to have\b|\bif possible\b|\bwould be nice\b|don['’]t/i.test(text)
   if (uncertain) {
     notes.push('Exclusions, alternatives or optional preferences were detected. Select only the requirements you want to filter.')
   } else {
@@ -96,29 +111,32 @@ export function parseCatalogueBrief(raw: string): { fields: CatalogueBriefFields
     else if (indoor && outdoor) notes.push('Both indoor and outdoor were mentioned. Choose a setting if required.')
     fields.amenities = amenities.filter(([, pattern]) => pattern.test(text)).map(([label]) => label)
   }
-  // Only a clearly marked, single maximum total INR amount is extracted.
-  // Do not convert other currencies, per-person/hour rates, ranges or bare numbers.
-  const budgetMention = /[$₹€£]|\b(?:budget|price|cost|under|below|INR|USD|EUR|GBP|rupees?)\b|\b\d+(?:[.,]\d+)*\s*(?:k|lakhs?|lacs?|crores?)\b/i.test(text)
+  if (/\b(?:next|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\btomorrow\b|\b\d{4}-\d{2}-\d{2}\b/i.test(text)) notes.push('Event date needs confirmation; this search does not establish availability.')
+  // Extra requirements are never silently dropped or treated as verified.
+  const extras = [
+    ['food or refreshments', /\b(?:snacks?|refreshments?|lunch|dinner|breakfast|meals?|food|in-house catering)\b/i],
+    ['DJ or live music', /\b(?:djs?|live music|entertainment)\b/i],
+    ['games or activities', /\b(?:games?|activities|team building)\b/i],
+  ] as const
+  const mentioned = extras.filter(([,pattern])=>pattern.test(text)).map(([name])=>name)
+  if(mentioned.length) notes.push('Confirm separately (not verified search filters): '+mentioned.join(', ')+'.')
+  // US launch currency is explicit. Never convert foreign currencies or partial
+  // prices; do not treat hourly/per-person rates or ranges as total budgets.
+  const budgetMention = /[$₹€£]|\b(?:budget|price|cost|under|below|INR|USD|EUR|GBP|CAD|AUD|rupees?|dollars?)\b|\b\d+(?:[.,]\d+)*\s*(?:k|lakhs?|lacs?|crores?)\b/i.test(text)
   if (budgetMention) {
-    const money = /(?:₹|\bINR\b)\s*([0-9][0-9,]*(?:\.\d+)?)(?:\s*(k|lakhs?|lacs?|crores?)\b)?|\b([0-9][0-9,]*(?:\.\d+)?)(?:\s*(k|lakhs?|lacs?|crores?)\b)?\s*(?:rupees?|INR)\b/gi
+    const money = /(?:US\$|\$|\bUSD\b)\s*([0-9][0-9,]*(?:\.\d+)?)(?:\s*(k)\b)?|\b([0-9][0-9,]*(?:\.\d+)?)(?:\s*(k)\b)?\s*(?:USD|US dollars?)\b/gi
     const matches = [...text.matchAll(money)]
-    if (matches.length === 1 && !/[$€£]|\b(?:USD|EUR|GBP|or|between|per|hourly|daily|each|prefer|maybe|not|plus|taxes|excluding)\b/i.test(text)) {
-      const match = matches[0]
-      const before = text.slice(0, match.index).trimEnd()
-      const after = text.slice(match.index + match[0].length)
-      const rawAmount = (match[1] ?? match[3]).replace(/,$/,"")
-      const unit = (match[2] ?? match[4] ?? '').toLowerCase()
-      const validGrouping = /^\d+(?:\.\d+)?$|^\d{1,3}(?:,\d{3})+(?:\.\d+)?$|^\d{1,2}(?:,\d{2})+,\d{3}(?:\.\d+)?$/.test(rawAmount)
-      const multiplier = unit === 'k' ? 1000 : /^la[ck]/.test(unit) ? 100000 : unit.startsWith('crore') ? 10000000 : 1
-      const amount = Number(rawAmount.replaceAll(',', '')) * multiplier
-      if (validGrouping && /\b(?:under|below|within|up to|budget(?: of)?)\s*:?$/i.test(before) &&
-          // Reject unrecognized suffixes and ranges rather than treating a
-          // partial amount (e.g. "₹50 million") as fifty rupees.
-          /^(?:\s*(?:$|[,;.!?](?!\s*\d)|(?:with|for|on|in|including|total|max|maximum)\b))/i.test(after) &&
-          Number.isSafeInteger(amount) && amount >= 1 && amount <= 1000000000) fields.budgetInr=String(amount)
+    if(matches.length===1 && !/[₹€£]|\b(?:INR|EUR|GBP|CAD|AUD|NZD|MXN|rupees?|or|between|per|hourly|daily|each|prefer|maybe|not|plus|taxes|excluding)\b|\b(?:CA|AU|NZ|S)\$/i.test(text)){
+      const m=matches[0], before=text.slice(0,m.index).trimEnd(), after=text.slice(m.index+m[0].length)
+      const amount=(m[1]??m[3]).replace(/,$/,'')
+      const unit=(m[2]??m[4]??'').toLowerCase()
+      let cents=usdCents(amount)
+      if(cents!==null&&unit==='k')cents=usdCents(String(cents*10))
+      if(cents!==null && /\b(?:under|below|within|up to|budget(?: of)?)\s*:?$/i.test(before) &&
+          /^(?:\s*(?:$|[,;.!?](?!\s*\d)|(?:with|for|on|in|including|total|max|maximum)\b))/i.test(after))fields.budgetUsd=dollarsInput(cents)
     }
-    if (fields.budgetInr) notes.push('Review the maximum INR budget. Only venues with a current independently reviewed minimum above it are excluded; final total remains unknown.')
-    else notes.push('Budget is not filtered from this text. Enter one maximum total in INR below if intended; no currency conversion or estimated price is used.')
+    if(fields.budgetUsd)notes.push('Review the maximum USD budget. Only venues with a current independently reviewed minimum above it are excluded; final total remains unknown.')
+    else notes.push('Budget is not filtered from this text. Enter one maximum total in USD if intended; no currency conversion or estimated price is used.')
   }
   return { fields, notes }
 }

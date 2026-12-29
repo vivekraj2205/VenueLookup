@@ -16,6 +16,6 @@ public record ReviewedFitUpdate(
                           @NotBlank @Size(max=100) String city,
                           @NotBlank @Pattern(regexp="[A-Z]{2}") String state,
                           @Positive int generalCapacity,
-                          @NotBlank @Size(max=40) String updatedAt) {}
+                          @NotBlank @Size(max=40) String updatedAt, @Pattern(regexp="US") String country) {}
     public record Snapshot(Listing listing, UUID revision, VenueFitFacts facts) {}
 }

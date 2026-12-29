@@ -27,5 +27,6 @@ public record VenueWriteRequest(
 		@Min(1) int capacity,
 		@NotNull Boolean indoor,
 		@NotEmpty @Size(max = 8) List<@NotBlank @Size(max = 32) String> eventTypes,
-		@Size(max = 11) List<@NotBlank @Size(max = 100) String> amenities) {
+		@Size(max = 11) List<@NotBlank @Size(max = 100) String> amenities,
+        @Pattern(regexp = "US") String country) {
 }

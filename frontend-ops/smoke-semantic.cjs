@@ -33,7 +33,7 @@ const {chromium}=require('playwright');
         }
       } else {
         const descriptions=['Dance reception and loud music','Quiet room for strategic executive meetings','Party dance floor and cocktails','Conference space for lectures','Banquet wedding hall','Boardroom with strategy discussion'];
-        const candidates=descriptions.map((relevanceText,i)=>({relevanceText,match:{venueId:'00000000-0000-4000-8000-'+String(i).padStart(12,'0'),name:'Fixture '+i,city:'Hyderabad',state:'TG',generalCapacity:80,facts:null,needsConfirmation:i===5}}));
+        const candidates=descriptions.map((relevanceText,i)=>({relevanceText,match:{venueId:'00000000-0000-4000-8000-'+String(i).padStart(12,'0'),name:'Fixture '+i,city:'Austin',state:'TX',country:'US',generalCapacity:80,facts:null,needsConfirmation:i===5}}));
         payload=url.pathname.endsWith('/candidates')?{candidates,truncated:false}:candidates.slice(0,5).map(x=>x.match);
       }
       res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});return res.end(JSON.stringify(payload));
@@ -62,8 +62,8 @@ const {chromium}=require('playwright');
   }
   observe(page);
   await page.goto(origin+'/');
-  await page.getByLabel('Describe your event (optional)').fill('Quiet room in Hyderabad for 20 people to discuss strategy with executives');
-  await page.getByRole('button',{name:'Extract search filters'}).click();
+  await page.getByLabel('Describe your event (optional)').fill('Quiet room in Austin, TX for 20 people to discuss strategy with executives');
+  await page.getByRole('button',{name:'Reset filters from description'}).click();
   await page.getByText('Optional local AI ranking',{exact:false}).click();
   const started=Date.now();
   await page.getByRole('button',{name:'Search catalogue',exact:true}).click();
@@ -78,7 +78,7 @@ const {chromium}=require('playwright');
   assert.equal(received.get(modelPath),1);
   const worker=workers[0];assert(worker);
   const warm=Date.now();
-  await page.getByLabel('Describe your event (optional)').fill('Hyderabad for 20 people, quiet executive strategy meeting');
+  await page.getByLabel('Describe your event (optional)').fill('Quiet executive strategy meeting in Austin, TX for 20 people');
   await page.getByRole('button',{name:'Search catalogue',exact:true}).click();
   await page.getByText('Local AI and keyword relevance',{exact:false}).waitFor({timeout:60000});
   console.log('warm same-session search ms',Date.now()-warm);
@@ -116,8 +116,8 @@ const {chromium}=require('playwright');
   fresh=await chromium.launchPersistentContext(tmp+'/fresh',options)
   const fallback=await fresh.newPage();observe(fallback)
   await fallback.goto(origin+'/');
-  await fallback.getByLabel('Describe your event (optional)').fill('Quiet room in Hyderabad for 20 people to discuss strategy with executives');
-  await fallback.getByRole('button',{name:'Extract search filters'}).click();
+  await fallback.getByLabel('Describe your event (optional)').fill('Quiet room in Austin, TX for 20 people to discuss strategy with executives');
+  await fallback.getByRole('button',{name:'Reset filters from description'}).click();
   await fallback.getByText('Optional local AI ranking',{exact:false}).click();
   await fallback.getByRole('button',{name:'Search catalogue',exact:true}).click()
   await fallback.getByText('AI unavailable; keyword relevance',{exact:false}).waitFor({timeout:60000})

@@ -1,50 +1,65 @@
-// Disposable synthetic API only. No real venue or account data.
-const assert=require('node:assert/strict'), fs=require('fs'), path=require('path'), http=require('http');
+const assert=require('node:assert/strict'),fs=require('fs'),path=require('path'),https=require('https'),http=require('http'),crypto=require('crypto'),os=require('os'),{execFileSync}=require('child_process');
 const {chromium}=require('playwright');
 (async()=>{
- const api=process.env.REAL_SMOKE_API;
- if(!api || !/^http:\/\/127\.0\.0\.1:\d+$/.test(api))throw Error('Disposable loopback API required');
- const root=path.resolve(__dirname,'../dist');
- const header=fs.readFileSync(root+'/_headers','utf8').split('\n').find(s=>s.includes('Content-Security-Policy:')).split('Content-Security-Policy: ')[1];
- const server=http.createServer((req,res)=>{
-   const file=path.resolve(root,'.'+(req.url==='/'?'/index.html':req.url));
-   if(!file.startsWith(root+'/')||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);return res.end()}
-   const type={'.html':'text/html','.js':'text/javascript','.css':'text/css'}[path.extname(file)]||'application/octet-stream';
-   res.writeHead(200,{'Content-Type':type,'Content-Security-Policy':header,'Cache-Control':'no-store'});fs.createReadStream(file).pipe(res)
- });
- await new Promise(r=>server.listen(18765,'127.0.0.1',r));
- const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,args:['--no-sandbox'],headless:true});
- try {
-   const ctx=await browser.newContext({viewport:{width:390,height:844}}), page=await ctx.newPage();
-   const errors=[],offsite=[],budgets=[];
-   page.on('pageerror',e=>errors.push(e.message));
-   await ctx.route('**/*',async route=>{
-     const url=new URL(route.request().url());
-     if(url.origin==='http://127.0.0.1:18765')return route.continue();
-     if(url.origin!=='https://api.example.org' || !url.pathname.startsWith('/api/v1/venues/shortlist')){offsite.push(url.href);return route.abort()}
-     assert(!url.searchParams.has('description')&&!url.searchParams.has('q'));
-     budgets.push(url.searchParams.get('budgetInr'));
-     const response=await fetch(api+url.pathname+url.search);
-     return route.fulfill({status:response.status,headers:{'Access-Control-Allow-Origin':'*','Content-Type':'application/json'},body:await response.text()});
-   });
-   await page.goto('http://127.0.0.1:18765/');
-   await page.getByLabel('Describe your event (optional)').fill('Event in Hyderabad for 20 guests under ₹49,999');
-   await page.getByRole('button',{name:'Extract search filters'}).click();
-   assert.equal(await page.getByLabel('Maximum total budget (INR, optional)').inputValue(),'49999');
-   await page.getByRole('button',{name:'Search catalogue',exact:true}).click();
-   await page.getByText('No current reviewed INR minimum; budget fit is unknown.',{exact:true}).waitFor();
-   assert.equal(await page.locator('.catalogue-result').count(),1);
-   assert.equal(await page.locator('.catalogue-result h4').first().innerText(),'Synthetic Unknown Budget Hall');
-   await page.getByLabel('Maximum total budget (INR, optional)').fill('50000');
-   await page.getByRole('button',{name:'Search catalogue',exact:true}).click();
-   await page.getByText('Reviewed minimum spend: ₹50,000 (lower bound only, not an all-in quote).',{exact:true}).waitFor();
-   assert.equal(await page.locator('.catalogue-result').count(),2);
-   assert.equal(await page.getByRole('link',{name:'Minimum spend source'}).getAttribute('href'),'https://example.test/synthetic-budget');
-   await page.getByText('This minimum does not exceed your budget, but the final cost may exceed it.',{exact:true}).waitFor();
-   assert.deepEqual(budgets,['49999','50000']);
-   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-   assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);
-   assert.deepEqual(errors,[]);assert.deepEqual(offsite,[]);
-   console.log('PASS: real budget search UI, source, unknowns, exact boundary, mobile, no offsite/raw query/storage');
- }finally{await browser.close();server.close()}
+  const api=process.env.REAL_SMOKE_API;
+  if(!api||!/^http:\/\/127\.0\.0\.1:\d+$/.test(api))throw Error('Disposable loopback API required');
+  const origin='https://127.0.0.1:18765',root=path.resolve(__dirname,'../dist'),temp=fs.mkdtempSync(path.join(os.tmpdir(),'venue-budget-tls-'));
+  const header=fs.readFileSync(root+'/_headers','utf8').split('\n').find(s=>s.includes('Content-Security-Policy:')).split('Content-Security-Policy: ')[1];
+  assert(header.includes('connect-src https://127.0.0.1:18765;'));
+  execFileSync('openssl',['req','-x509','-nodes','-newkey','rsa:2048','-days','1','-subj','/CN=127.0.0.1','-addext','subjectAltName=IP:127.0.0.1','-keyout',temp+'/key.pem','-out',temp+'/cert.pem'],{stdio:'ignore'});
+  const cert=fs.readFileSync(temp+'/cert.pem'),spki=crypto.createHash('sha256').update(new crypto.X509Certificate(cert).publicKey.export({type:'spki',format:'der'})).digest('base64');
+  const server=https.createServer({key:fs.readFileSync(temp+'/key.pem'),cert},(req,res)=>{
+    if(req.url.startsWith('/api/v1/')){
+      const h={...req.headers,host:new URL(api).host};delete h.cookie;
+      const upstream=http.request(api+req.url,{method:req.method,headers:h},r=>{res.writeHead(r.statusCode,{...r.headers,'cache-control':'no-store'});r.pipe(res)});
+      upstream.on('error',()=>{res.writeHead(502);res.end()});req.pipe(upstream);return;
+    }
+    const file=path.resolve(root,'.'+(req.url==='/'?'/index.html':req.url));
+    if(!file.startsWith(root+'/')||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);return res.end()}
+    res.writeHead(200,{'Content-Type':{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[path.extname(file)]||'application/octet-stream','Content-Security-Policy':header,'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY'});fs.createReadStream(file).pipe(res)
+  });
+  await new Promise(r=>server.listen(18765,'127.0.0.1',r));
+  let browser;
+  try{
+    browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,headless:true,args:['--no-sandbox','--ignore-certificate-errors-spki-list='+spki]});
+    const ctx=await browser.newContext({viewport:{width:390,height:844}}),page=await ctx.newPage(),offsite=[],errors=[],writes=[],queries=[];
+    page.setDefaultTimeout(60000);
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('request',r=>{
+      if(r.method()==='PUT')writes.push(new URL(r.url()).pathname);
+      const u=new URL(r.url());
+      if(u.pathname.startsWith('/api/v1/venues/shortlist')){assert(!u.searchParams.has('description')&&!u.searchParams.has('q'));queries.push(u.searchParams);}
+    });
+    await ctx.route('**/*',r=>{if(new URL(r.request().url()).origin!==origin){offsite.push(r.request().url());return r.abort()}return r.continue()});
+    await page.goto(origin);
+    const description=page.getByLabel('Describe your event (optional)');
+    await description.fill('a business meeting event for all the investors around 15 members in florida, having amenities like snacks, pool, lunch, dinner, DJ, and some games');
+    assert.equal(await page.getByLabel('US state').inputValue(),'FL');
+    assert.equal(await page.getByLabel('City (optional)').inputValue(),'');
+    assert.equal(await page.getByLabel('Shortlist guest count').inputValue(),'15');
+    assert.equal(await page.getByLabel('Event type').inputValue(),'Corporate Event');
+    assert.equal(await page.getByLabel('Shortlist layout').inputValue(),'UNSPECIFIED');
+    assert.equal(await page.getByRole('checkbox',{name:'Pool',exact:true}).isChecked(),true);
+    await page.getByText(/Confirm separately .*food or refreshments.*DJ or live music.*games or activities/).waitFor();
+    await page.getByRole('button',{name:'Search catalogue',exact:true}).click();
+    await page.getByText('Showing 2 candidate venues for FL.',{exact:false}).waitFor();
+    assert.equal(await page.getByText('Synthetic legacy unclassified Hall').count(),0);
+    assert.equal(queries.at(-1).get('state'),'FL');assert.equal(queries.at(-1).get('city'),'');
+    await description.fill('Event in Miami, FL for 20 guests under $499.99');
+    assert.equal(await page.getByLabel('Maximum total budget (USD, optional)').inputValue(),'499.99');
+    await page.getByRole('button',{name:'Search catalogue',exact:true}).click();
+    await page.getByText('No current reviewed USD minimum; budget fit is unknown.',{exact:true}).waitFor();
+    assert.equal(await page.locator('.catalogue-result').count(),1);
+    assert.equal(await page.locator('.catalogue-result h4').first().innerText(),'Synthetic Unknown Budget Hall');
+    await page.getByLabel('Maximum total budget (USD, optional)').fill('500.00');
+    await page.getByRole('button',{name:'Search catalogue',exact:true}).click();
+    await page.getByText('Reviewed minimum spend: $500.00 (lower bound only, not an all-in quote).',{exact:true}).waitFor();
+    assert.equal(await page.locator('.catalogue-result').count(),2);
+    assert.equal(await page.getByRole('link',{name:'Minimum spend source'}).getAttribute('href'),'https://example.test/synthetic-budget');
+    assert.deepEqual(queries.slice(-2).map(q=>q.get('budgetUsdCents')),['49999','50000']);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);
+    assert.deepEqual(errors,[]);assert.deepEqual(offsite,[]);assert.deepEqual(writes,[]);
+    console.log('PASS: real HTTPS customer brief and US state scope, exact USD cents boundary, unknown price, no private query/offsite/browser storage');
+  }finally{if(browser)await browser.close();server.close();fs.rmSync(temp,{recursive:true,force:true})}
 })().catch(e=>{console.error(e);process.exit(1)});

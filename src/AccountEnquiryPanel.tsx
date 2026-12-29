@@ -7,6 +7,7 @@ import {
 } from './business/account-enquiry'
 import { formatLocalDate, getLocalDateString } from './business/local-date'
 import { createLocalSemanticSession, localSemanticEnabled, localSemanticScores } from './business/local-semantic'
+import { usStates, usdCents, isUsState, type UsState } from './business/us-market'
 import { rankCatalogueCandidates } from './business/catalogue-rank'
 import { CATALOGUE_BRIEF_LIMIT, catalogueAmenities, catalogueEvents, emptyCatalogueBrief, parseCatalogueBrief, type CatalogueBriefFields } from './business/catalogue-brief'
 
@@ -62,10 +63,10 @@ export function AccountEnquiryPanel() {
         : await client.login(email, password)
       created = hosted && registering
       if (created) setRegistering(false)
-      const [draft, venues, review] = await Promise.all([client.get(token), client.venues(), client.review(token)])
+      const [draft, venues, review] = await Promise.all([client.get(token), client.venues(0,hosted), client.review(token)])
       const preferred = draft?.venueId ?? review?.venueId ?? suggestion?.venueId
       const preferredVenue = preferred && !venues.content.some(venue => venue.id === preferred)
-        ? await client.venue(preferred).catch(() => null)
+        ? await client.venue(preferred,hosted).catch(() => null)
         : null
       setSession({
         token, draft, review, venues: preferredVenue ? [...venues.content, preferredVenue] : venues.content,
@@ -309,7 +310,7 @@ function SignedInDraft({ session, signOut }: { session: Session; signOut: (expir
         </select></label>
       </div>
       {hasNext && <button type="button" className="button-outline" disabled={busy} onClick={() => void handle(async () => {
-        const next = await client.venues(page + 1)
+        const next = await client.venues(page + 1,hosted)
         setVenues(prev => [...prev, ...next.content.filter(venue => !prev.some(existing => existing.id === venue.id))])
         setPage(page + 1)
         setHasNext(next.hasNext)
@@ -385,12 +386,13 @@ function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: Catalogu
   async function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy) return
+    if(!isUsState(fields.state)){setError('Choose a US state before searching.');return}
     onReset()
     const brief: CatalogueBrief = {
-      city: fields.city, guestCount: Number(fields.guests), layout: fields.layout,
+      city: fields.city, ...(fields.state ? {state:fields.state} : {}), guestCount: Number(fields.guests), layout: fields.layout,
       outsideCateringRequired: fields.outsideCateringRequired,
       event: fields.event, space: fields.space, amenities: fields.amenities,
-      ...(fields.budgetInr ? {budgetInr:Number(fields.budgetInr)} : {}),
+      ...(fields.budgetUsd ? {budgetUsdCents:usdCents(fields.budgetUsd)??0} : {}),
     }
     setBusy(true)
     setError('')
@@ -426,11 +428,11 @@ function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: Catalogu
     <p>No sign-in required. {hosted ? 'Search approved catalogue records.' : 'Search actual approved backend records, not sample IDs.'} Known conflicts are excluded; missing details and availability stay unconfirmed.</p>
     <label className="catalogue-description">Describe your event (optional)
       <textarea rows={3} maxLength={CATALOGUE_BRIEF_LIMIT} value={description} disabled={busy}
-        onChange={event => { onReset(); setDescription(event.target.value); setNotes([]); setResult(null) }}
-        placeholder="Corporate event in Hyderabad for 80 guests with banquet tables, outside catering and Wi-Fi" />
+        onChange={event => { onReset(); const value=event.target.value; setDescription(value); const parsed=parseCatalogueBrief(value); setFields(parsed.fields); setNotes(parsed.notes); setResult(null); setError('') }}
+        placeholder="Corporate event in Austin, TX for 80 guests with banquet tables, outside catering and Wi-Fi" />
     </label>
-    <button className="button-outline" type="button" onClick={parseDescription} disabled={busy || !description.trim()}>Extract search filters</button>
-    <p>Extraction uses local keyword rules; no AI service receives the description. Avoid personal information. Review or enter the filters below before searching.</p>
+    <button className="button-outline" type="button" onClick={parseDescription} disabled={busy || !description.trim()}>Reset filters from description</button>
+    <p>We fill in the filters as you type using local keyword rules. No AI service receives your description. Avoid personal information. Review the interpreted fields before searching.</p>
     {localSemanticEnabled && <label className="catalogue-description"><input type="checkbox" checked={useSemantic} disabled={busy}
       onChange={event => { if (!event.target.checked) semanticSession.current?.dispose(); setUseSemantic(event.target.checked); setResult(null); onReset() }} /> Optional local AI ranking (English; first use downloads about 39 MB; event description stays on your device)</label>}
     {notes.length > 0 && <ul aria-label="Details to review">{notes.map(note => <li key={note}>{note}</li>)}</ul>}
@@ -438,9 +440,10 @@ function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: Catalogu
       <fieldset className="catalogue-filter-fields" disabled={busy}>
         <legend>Review search filters</legend>
         <div className="preferences-grid">
-          <label>Catalogue city<input name="shortlistCity" maxLength={100} required value={fields.city} onChange={event => updateFields({ city: event.target.value })} /></label>
+          <label>US state<select name="shortlistState" required value={fields.state} onChange={event=>updateFields({state:event.target.value as UsState|''})}><option value="">Select state</option>{Object.entries(usStates).map(([code,name])=><option key={code} value={code}>{name} ({code})</option>)}</select></label>
+          <label>City (optional)<input name="shortlistCity" maxLength={100} value={fields.city} onChange={event => updateFields({ city: event.target.value })} /></label>
           <label>Shortlist guest count<input name="shortlistGuests" type="number" min={1} max={10000} required value={fields.guests} onChange={event => updateFields({ guests: event.target.value })} /></label>
-          <label>Maximum total budget (INR, optional)<input name="shortlistBudgetInr" type="number" min={1} max={1000000000} step={1} value={fields.budgetInr} onChange={event => updateFields({ budgetInr: event.target.value })} /></label>
+          <label>Maximum total budget (USD, optional)<input name="shortlistBudgetUsd" type="number" min={0.01} max={10000000} step={0.01} value={fields.budgetUsd} onChange={event => updateFields({ budgetUsd: event.target.value })} /></label>
           <label>Shortlist layout<select name="shortlistLayout" value={fields.layout} onChange={event => updateFields({ layout: event.target.value as EnquiryLayout })}>
             <option value="UNSPECIFIED">Not specified</option><option value="STANDING">Standing</option><option value="BANQUET">Banquet tables</option>
           </select></label>
@@ -453,18 +456,18 @@ function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: Catalogu
         </div>
         <div className="planner-amenities"><label><input type="checkbox" name="shortlistCatering" checked={fields.outsideCateringRequired} onChange={event => updateFields({ outsideCateringRequired: event.target.checked })} /> Search for outside catering</label></div>
         <div className="planner-amenities" role="group" aria-label="Required listed amenities">{catalogueAmenities.map(item => <label key={item}><input type="checkbox" checked={fields.amenities.includes(item)} onChange={event => updateFields({ amenities: event.target.checked ? [...fields.amenities, item] : fields.amenities.filter(value => value !== item) })} /> {item}</label>)}</div>
-        <p>These filters determine eligibility. Event description may affect soft keyword relevance only. An INR budget excludes only current verified minimum spend above it. Unknown minimums remain; final total, exact dates and availability require venue confirmation.</p>
+        <p>These filters determine eligibility. Event description may affect soft keyword relevance only. A USD budget excludes only current verified minimum spend above it. Unknown minimums remain; final total, exact dates and availability require venue confirmation.</p>
         <button className="button-primary" disabled={busy} type="submit">{busy ? 'Searching…' : 'Search catalogue'}</button>
       </fieldset>
     </form>
     {error && <p role="alert">{error}</p>}
     {result && <div aria-live="polite">
-      <p>{result.rows.length ? `Showing ${result.rows.length} candidate venues for ${result.brief.city.trim()}. Published fit details rank ahead of unresolved or conditional ones.` : 'No approved venue matches the selected search filters.'}</p>
+      <p>{result.rows.length ? `Showing ${result.rows.length} candidate venues for ${[result.brief.city.trim(),result.brief.state].filter(Boolean).join(', ')}. Published fit details rank ahead of unresolved or conditional ones.` : 'No approved venue matches the selected search filters.'}</p>
       {result.rankingNote && <p>{result.rankingNote}</p>}
       {result.rows.map(row => <article key={row.venueId} className="catalogue-result">
         <h4>{row.name}</h4>
         <p>{row.city}, {row.state} · General capacity {row.generalCapacity}</p>
-        <p><b>{row.needsConfirmation ? 'Requested details need confirmation' : 'No known mismatch for these requirements'}</b></p>
+        <p><b>{row.needsConfirmation ? 'Requested details need confirmation' : 'No known mismatch for the applied filters'}</b></p>
         <ul>{[...catalogueListingNotes(row), ...draftFitNotes(result.brief, row.facts)].map(note => <li key={note}>{note}</li>)}</ul>
         <FitSources facts={row.facts} />
         {row.budgetFloor && httpsSource(row.budgetFloor.sourceUrl) && <p>Minimum reviewed {formatLocalDate(row.budgetFloor.reviewedOn)}. <a href={httpsSource(row.budgetFloor.sourceUrl)!} target="_blank" rel="noreferrer">Minimum spend source</a>.</p>}

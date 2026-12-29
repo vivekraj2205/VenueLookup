@@ -58,22 +58,21 @@ notes, not deployable catalogue records. Do not use them as bulk imports.
   access require fresh evidence as before. Neither a published source nor an
   operator attestation confirms inventory, availability, price or reservation.
 
-### Optional independently reviewed INR minimum spend (V18)
+### Optional independently reviewed USD minimum spend (V19)
 
 Do not copy legacy hourly/day prices, ambiguous “starts at” marketing, minimum
 guest packages, date-specific rates, deposit amounts, or conditional offers.
-Record only a source-backed whole-rupee lower bound that applies to **every**
+Record only a source-backed USD lower bound, in exact integer cents that applies to **every**
 event for this exact listing (including discounted/off-peak bookings). If the
 source is conditional, expired, contradictory, private or unavailable, leave
 the floor unknown. This is not a quote, currency conversion, total-cost
-estimate or promise of availability. If a minimum includes fractional rupees,
-round down to a conservative whole rupee, not up; do not publish zero.
+estimate or promise of availability. Do not use fractional cents or publish zero. Only approved explicitly US-classified listings are eligible; old V18 INR rows are isolated and never converted.
 
 - After independently verifying the exact owner/room association, inspect
   `GET /api/v1/admin/venues/{venueId}/budget-floor`. Copy its `listing` and
   `revision` into `expectedListing` and `expectedRevision` for a `PUT` to
   the same path. Include `"independentlyReviewed":true,"withdraw":false`,
-  and `"floor":{"minimumTotalInr":50000,"sourceUrl":"https://example.test/guide","reviewedOn":"YYYY-MM-DD"}`
+  and `"floor":{"minimumTotalUsdCents":50000,"currency":"USD","sourceUrl":"https://example.test/guide","reviewedOn":"YYYY-MM-DD"}`
   (synthetic example only). The public HTTPS source must have no credentials,
   query parameters, private URLs or access tokens. Review must be within 90 days.
   If the listing timestamp, verification or revision changes, reload before
@@ -215,7 +214,7 @@ V15 intentionally invalidates all JWTs issued before the migration.
 ## Private browser console (optional)
 
 The separate admin-only catalogue console replaces manual JSON entry for
-**approved venue fit facts and unconditional INR budget floors**. Build it
+**approved venue fit facts and unconditional USD budget floors**. Build it
 separately, never into the customer demo or public site:
 
 ```bash
@@ -236,7 +235,7 @@ listing snapshots or input persist in browser storage. Use a dedicated trusted
 admin browser session; sign out when finished.
 
 1. Sign in with your authorized admin account. Load approved listings and select
-   the exact room, or enter its UUID. Inspect capacity/catering or INR minimum.
+   the exact room, or enter its UUID. Inspect capacity/catering or USD minimum.
 2. Compare the displayed room/address, owner and verified recipient IDs,
    timestamp and revision against independently authorized evidence. Use the
    original public source separately; the console never fetches it. Publishing

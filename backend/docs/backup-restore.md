@@ -125,7 +125,7 @@ backup restoration is a production guarantee or an automated disaster
 recovery service.
 
 Before any restored catalogue becomes searchable, clear the restored budget
-floors (`DELETE FROM venue_budget_floors;`) in quarantined restore state.
+floors (`DELETE FROM venue_budget_floors; DELETE FROM venue_usd_budget_floors;`) in quarantined restore state.
 A backup may predate a price correction or revocation; independently re-review
 the current exact venue/recipient and source before publishing a new floor.
 
@@ -148,6 +148,6 @@ with `VITE_PUBLIC_BASE=/ VITE_PILOT_MODE=1
 VITE_ENQUIRY_API_ORIGIN=https://api.example.org npm run build`, then run
 the rehearsal with `BUDGET_BROWSER_SMOKE=1` and separately installed
 Playwright/Chromium (set `CHROMIUM_EXECUTABLE` if needed). It verifies the
-49,999/50,000 INR boundary and unknown-budget venue through the real
+499.99/500.00 USD boundary and unknown-budget venue through the real
 disposable API before backup, checks price evidence was captured in the
 encrypted archive, and clears it in quarantine before restarting.

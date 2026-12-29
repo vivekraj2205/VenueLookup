@@ -86,7 +86,8 @@ public class OwnerVenueService {
 				request.capacity(),
 				request.indoor(),
 				parseEvents(request.eventTypes()));
-		venueRepository.save(venue);
+		setMarket(venue,request);
+        venueRepository.save(venue);
 		saveAmenities(venue, parseAmenities(request.amenities()));
 		return response(venue);
 	}
@@ -109,11 +110,19 @@ public class OwnerVenueService {
 				request.capacity(),
 				request.indoor(),
 				parseEvents(request.eventTypes()));
-		amenityRepository.deleteAllByVenue_Id(venueId);
+		setMarket(venue,request);
+        amenityRepository.deleteAllByVenue_Id(venueId);
 		saveAmenities(venue, parseAmenities(request.amenities()));
 		recordTransition(venue, ownerProfile, previousStatus);
 		return response(venue);
 	}
+
+    private static void setMarket(Venue venue, VenueWriteRequest request) {
+        String country=request.country()==null ? venue.getCountryCode() : request.country();
+        if (country!=null && (!"US".equals(country)||!UsMarket.isState(venue.getStateCode())))
+            throw new VenueInputException("state","invalid_value","US listings require a valid US state or DC.");
+        venue.setCountryCode(country);
+    }
 
 	@Transactional
 	public List<OwnerVenueResponse> listMine(UUID userId) {

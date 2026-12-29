@@ -687,7 +687,7 @@ class EnquiryDraftIT {
     }
 
     @Test
-    void reviewedInrFloorOnlyExcludesKnownOverBudgetAndRevokesOnEvidenceChanges() throws Exception {
+    void reviewedUsdFloorOnlyExcludesKnownOverBudgetAndRevokesOnEvidenceChanges() throws Exception {
         String email=UUID.randomUUID()+"@example.test";
         UUID adminId=UUID.randomUUID();
         jdbc.update("INSERT INTO users(id,email,display_name,role,password_hash) VALUES (?,?,?,'ADMIN',?)",
@@ -697,14 +697,14 @@ class EnquiryDraftIT {
         String customer=register(UUID.randomUUID()+"@example.test");
         UUID venue=seedVenue("APPROVED"), unknown=seedVenue("APPROVED"), pending=seedVenue("PENDING");
         String city="Budget"+UUID.randomUUID().toString().substring(0,8);
-        for(UUID id:new UUID[]{venue,unknown,pending}) jdbc.update("UPDATE venues SET city=? WHERE id=?",city,id);
+        for(UUID id:new UUID[]{venue,unknown,pending}) jdbc.update("UPDATE venues SET city=?,state_code='FL',country_code='US' WHERE id=?",city,id);
         var owner=jdbc.queryForObject("SELECT owner_profile_id FROM venues WHERE id=?",UUID.class,venue);
         LocalDate today=jdbc.queryForObject("SELECT CURRENT_DATE",LocalDate.class);
         String base="/api/v1/admin/venues/"+venue+"/budget-floor";
         String verify="/api/v1/admin/venues/"+venue+"/enquiry-owner-verification";
         String verification="{\"expectedOwnerProfileId\":\""+owner+"\",\"independentlyVerified\":true}";
         String floor="""
-            {"minimumTotalInr":50000,"sourceUrl":"https://example.test/room-guide","reviewedOn":"%s"}
+            {"minimumTotalUsdCents":50000,"currency":"USD","sourceUrl":"https://example.test/room-guide","reviewedOn":"%s"}
             """.formatted(today);
         assertEquals(401,call("GET",base,null,null).statusCode());
         assertEquals(403,call("GET",base,customer,null).statusCode());
@@ -715,8 +715,10 @@ class EnquiryDraftIT {
         var current=json.readTree(call("GET",base,admin,null).body());
         String payload=budgetUpdate(current,floor,false);
         assertEquals(403,call("PUT",base,customer,payload).statusCode());
-        assertEquals(400,call("PUT",base,admin,payload.replace("\"minimumTotalInr\":50000","\"minimumTotalInr\":0")).statusCode());
+        assertEquals(400,call("PUT",base,admin,payload.replace("\"minimumTotalUsdCents\":50000","\"minimumTotalUsdCents\":0")).statusCode());
         assertEquals(400,call("PUT",base,admin,payload.replace("room-guide","room-guide?token=secret")).statusCode());
+        assertEquals(400,call("PUT",base,admin,payload.replace("\"currency\":\"USD\"","\"currency\":\"INR\"")).statusCode());
+        assertEquals(400,call("PUT",base,admin,payload.replace("\"minimumTotalUsdCents\":50000","\"minimumTotalUsdCents\":50000.5")).statusCode());
         assertEquals(400,call("PUT",base,admin,payload.replace("\"reviewedOn\":\""+today+"\"","\"reviewedOn\":\""+today.minusDays(91)+"\"")).statusCode());
         assertEquals(400,call("PUT",base,admin,payload.replace("\"reviewedOn\":\""+today+"\"","\"reviewedOn\":\""+today.plusDays(1)+"\"")).statusCode());
         assertEquals(400,call("PUT",base,admin,payload.replace("\"independentlyReviewed\":true","\"independentlyReviewed\":false")).statusCode());
@@ -724,29 +726,30 @@ class EnquiryDraftIT {
         var published=call("PUT",base,admin,payload);
         assertEquals(200,published.statusCode(),published.body());
         assertEquals(409,call("PUT",base,admin,payload).statusCode());
-        assertEquals(adminId,jdbc.queryForObject("SELECT recorded_by FROM venue_budget_floors WHERE venue_id=?",UUID.class,venue));
-        String path="/api/v1/venues/shortlist?city="+city+"&guestCount=20";
-        var below=json.readTree(call("GET",path+"&budgetInr=49999",null,null).body());
+        assertEquals(adminId,jdbc.queryForObject("SELECT recorded_by FROM venue_usd_budget_floors WHERE venue_id=?",UUID.class,venue));
+        String path="/api/v1/venues/shortlist?city="+city+"&state=FL&guestCount=20";
+        var below=json.readTree(call("GET",path+"&budgetUsdCents=49999",null,null).body());
         assertEquals(1,below.size());assertEquals(unknown.toString(),below.get(0).get("venueId").asText());
-        assertEquals(49999,below.get(0).get("budgetLimitInr").asInt());assertTrue(below.get(0).get("budgetFloor").isNull());
-        var at=json.readTree(call("GET",path+"&budgetInr=50000",null,null).body());
-        assertEquals(2,at.size());assertTrue(at.toString().contains("minimumTotalInr"));
+        assertEquals(49999,below.get(0).get("budgetLimitUsdCents").asInt());assertTrue(below.get(0).get("budgetFloor").isNull());
+        var at=json.readTree(call("GET",path+"&budgetUsdCents=50000",null,null).body());
+        assertEquals(2,at.size());assertTrue(at.toString().contains("minimumTotalUsdCents"));
         assertTrue(at.toString().contains("https://example.test/room-guide"));
         assertTrue(!at.toString().contains("recordedBy") && !at.toString().contains("verificationId") && !at.toString().contains("ownerProfileId"));
-        var pool=json.readTree(call("GET",path.replace("shortlist?","shortlist/candidates?")+"&budgetInr=49999",null,null).body());
+        var pool=json.readTree(call("GET",path.replace("shortlist?","shortlist/candidates?")+"&budgetUsdCents=49999",null,null).body());
         assertEquals(1,pool.get("candidates").size());assertEquals(unknown.toString(),pool.get("candidates").get(0).get("match").get("venueId").asText());
-        assertEquals(400,call("GET",path+"&budgetInr=0",null,null).statusCode());
-        assertEquals(400,call("GET",path+"&budgetInr=1000000001",null,null).statusCode());
-        assertEquals(400,call("GET",path+"&budgetInr=1.5",null,null).statusCode());
+        assertEquals(400,call("GET",path+"&budgetInr=50000",null,null).statusCode());
+        assertEquals(400,call("GET",path+"&budgetUsdCents=0",null,null).statusCode());
+        assertEquals(400,call("GET",path+"&budgetUsdCents=1000000001",null,null).statusCode());
+        assertEquals(400,call("GET",path+"&budgetUsdCents=1.5",null,null).statusCode());
         // A stale floor cannot exclude the venue, nor can a legacy USD/hour price.
-        jdbc.update("UPDATE venue_budget_floors SET reviewed_on=CURRENT_DATE-91 WHERE venue_id=?",venue);
-        var expired=json.readTree(call("GET",path+"&budgetInr=1",null,null).body());
+        jdbc.update("UPDATE venue_usd_budget_floors SET reviewed_on=CURRENT_DATE-91 WHERE venue_id=?",venue);
+        var expired=json.readTree(call("GET",path+"&budgetUsdCents=1",null,null).body());
         assertEquals(2,expired.size());assertTrue(expired.get(0).get("budgetFloor").isNull()&&expired.get(1).get("budgetFloor").isNull());
         var stale=json.readTree(call("GET",base,admin,null).body());
         assertEquals(200,call("PUT",base,admin,budgetUpdate(stale,floor,false)).statusCode());
         // Owner edits invalidate evidence; a fresh inspection and review are required.
         jdbc.update("UPDATE venues SET price=price+1 WHERE id=?",venue);
-        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM venue_budget_floors WHERE venue_id=?",Integer.class,venue));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM venue_usd_budget_floors WHERE venue_id=?",Integer.class,venue));
         var edited=json.readTree(call("GET",base,admin,null).body());
         assertEquals(200,call("PUT",base,admin,budgetUpdate(edited,floor,false)).statusCode());
         var fresh=json.readTree(call("GET",base,admin,null).body());
@@ -761,12 +764,39 @@ class EnquiryDraftIT {
         assertEquals(java.util.Set.of(200,409),java.util.Set.of(x.get(),y.get()));
         var latest=json.readTree(call("GET",base,admin,null).body());
         assertEquals(200,call("PUT",base,admin,budgetUpdate(latest,"null",true)).statusCode());
-        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM venue_budget_floors WHERE venue_id=?",Integer.class,venue));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM venue_usd_budget_floors WHERE venue_id=?",Integer.class,venue));
         var removed=json.readTree(call("GET",base,admin,null).body());
         assertEquals(200,call("PUT",base,admin,budgetUpdate(removed,floor,false)).statusCode());
         assertEquals(204,call("DELETE",verify,admin,null).statusCode());
-        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM venue_budget_floors WHERE venue_id=?",Integer.class,venue));
-        assertEquals(2,json.readTree(call("GET",path+"&budgetInr=1",null,null).body()).size());
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM venue_usd_budget_floors WHERE venue_id=?",Integer.class,venue));
+        assertEquals(2,json.readTree(call("GET",path+"&budgetUsdCents=1",null,null).body()).size());
+    }
+
+    @Test
+    void explicitUsStateScopeExcludesLegacyAndOtherStates() throws Exception {
+        UUID florida=seedVenue("APPROVED"), anotherCity=seedVenue("APPROVED"),
+            otherState=seedVenue("APPROVED"), legacy=seedVenue("APPROVED"), pending=seedVenue("PENDING");
+        String city="Springfield"+UUID.randomUUID().toString().substring(0,8);
+        jdbc.update("UPDATE venues SET city=?,state_code='FL',country_code='US' WHERE id=?",city,florida);
+        jdbc.update("UPDATE venues SET city='SyntheticMiami',state_code='FL',country_code='US' WHERE id=?",anotherCity);
+        jdbc.update("UPDATE venues SET city=?,state_code='MA',country_code='US' WHERE id=?",city,otherState);
+        jdbc.update("UPDATE venues SET city=?,state_code='FL' WHERE id=?",city,legacy);
+        jdbc.update("UPDATE venues SET city=?,state_code='FL',country_code='US' WHERE id=?",city,pending);
+        String query="/api/v1/venues/shortlist?city="+city+"&guestCount=15";
+        var fl=json.readTree(call("GET",query+"&state=FL",null,null).body());
+        assertEquals(1,fl.size());assertEquals(florida.toString(),fl.get(0).get("venueId").asText());
+        assertEquals("US",fl.get(0).get("country").asText());assertEquals("FL",fl.get(0).get("state").asText());
+        var ma=json.readTree(call("GET",query+"&state=MA",null,null).body());
+        assertEquals(1,ma.size());assertEquals(otherState.toString(),ma.get(0).get("venueId").asText());
+        var statewide=json.readTree(call("GET","/api/v1/venues/shortlist/candidates?state=FL&guestCount=15",null,null).body()).get("candidates");
+        assertTrue(statewide.toString().contains(florida.toString())&&statewide.toString().contains(anotherCity.toString()));
+        assertTrue(!statewide.toString().contains(legacy.toString())&&!statewide.toString().contains(otherState.toString())&&!statewide.toString().contains(pending.toString()));
+        assertEquals(400,call("GET",query+"&state=TG",null,null).statusCode());
+        assertEquals(400,call("GET",query+"&budgetUsdCents=50000",null,null).statusCode());
+        assertEquals(404,call("GET","/api/v1/venues/"+legacy+"?country=US",null,null).statusCode());
+        var browse=json.readTree(call("GET","/api/v1/venues?country=US&city="+city,null,null).body()).get("content");
+        assertEquals(2,browse.size());assertTrue(!browse.toString().contains(legacy.toString()));
+        assertEquals(200,call("GET","/api/v1/venues/"+florida+"?country=US",null,null).statusCode());
     }
 
     private String budgetUpdate(tools.jackson.databind.JsonNode snapshot,String floor,boolean withdraw) {

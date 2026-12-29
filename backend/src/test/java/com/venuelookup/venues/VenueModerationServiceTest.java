@@ -126,6 +126,6 @@ class VenueModerationServiceTest {
 				BigDecimal.ZERO,
 				true,
 				java.util.Set.of("Birthday"),
-				null);
+				null, null);
 	}
 }

@@ -31,5 +31,5 @@ public record VenueResponse(
 		BigDecimal discount,
 		boolean indoor,
 		Set<String> eventTypes,
-		PricingEstimate priceEstimate) {
+		PricingEstimate priceEstimate, String country) {
 }

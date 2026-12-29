@@ -1,3 +1,4 @@
+import { isUsState, formatUsdCents, MAX_USD_CENTS, type UsState } from './us-market.ts'
 import { catalogueAmenities, catalogueEvents } from './catalogue-brief.ts'
 
 export type EnquiryLayout = 'UNSPECIFIED' | 'STANDING' | 'BANQUET'
@@ -24,7 +25,7 @@ export function reviewStatusText(status: AccountReview['status']): string {
   }
 }
 export type OwnerRecipient = { verificationId: string; venueName: string; businessName: string; sharedAt: string | null }
-export type AccountVenue = { id: string; name: string; city: string; capacity: number }
+export type AccountVenue = { id: string; name: string; city: string; capacity: number; country?: string | null }
 
 const isUuid = (id: string) => /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)
 
@@ -86,20 +87,20 @@ export function httpsSource(value?: string | null): string | null {
   }
 }
 
-export type CatalogueBrief = { city: string; event?: string; space?: '' | 'indoor' | 'outdoor'; amenities?: string[]; budgetInr?: number } & Pick<AccountDraftInput, 'guestCount' | 'layout' | 'outsideCateringRequired'>
+export type CatalogueBrief = { city: string; state?: UsState; event?: string; space?: '' | 'indoor' | 'outdoor'; amenities?: string[]; budgetUsdCents?: number } & Pick<AccountDraftInput, 'guestCount' | 'layout' | 'outsideCateringRequired'>
 export type CatalogueMatch = {
-  venueId: string; name: string; city: string; state: string; generalCapacity: number
+  venueId: string; name: string; city: string; state: string; country?: string | null; generalCapacity: number
   facts: VenueFitFacts | null; needsConfirmation: boolean
   matchedEvent?: string | null; matchedSpace?: string | null; matchedAmenities?: string[]
-  budgetLimitInr?: number | null; budgetFloor?: { minimumTotalInr: number; sourceUrl: string; reviewedOn: string } | null
+  budgetLimitUsdCents?: number | null; budgetFloor?: { minimumTotalUsdCents: number; currency: 'USD'; sourceUrl: string; reviewedOn: string } | null
 }
 
 export type CatalogueCandidate = { match: CatalogueMatch; relevanceText: string; embedding?: unknown }
 export type CatalogueCandidatePool = { candidates: CatalogueCandidate[]; truncated: boolean }
 
 function validBudgetFloor(floor: NonNullable<CatalogueMatch['budgetFloor']>): boolean {
-  if (!floor || !Number.isSafeInteger(floor.minimumTotalInr) ||
-      floor.minimumTotalInr < 1 || floor.minimumTotalInr > 1000000000 ||
+  if (!floor || floor.currency!=='USD' || !Number.isSafeInteger(floor.minimumTotalUsdCents) ||
+      floor.minimumTotalUsdCents < 1 || floor.minimumTotalUsdCents > MAX_USD_CENTS ||
       typeof floor.sourceUrl !== 'string' || !httpsSource(floor.sourceUrl) ||
       typeof floor.reviewedOn !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(floor.reviewedOn)) return false
   try { return !new URL(floor.sourceUrl).search } catch { return false }
@@ -107,15 +108,16 @@ function validBudgetFloor(floor: NonNullable<CatalogueMatch['budgetFloor']>): bo
 
 function checkCatalogueMatch(brief: CatalogueBrief, row: CatalogueMatch): boolean {
   return !!row && typeof row.venueId === 'string' && isUuid(row.venueId) &&
-    typeof row.city === 'string' && row.city.toLowerCase() === brief.city.trim().toLowerCase() &&
+    typeof row.city === 'string' && (!brief.city.trim() || row.city.toLowerCase() === brief.city.trim().toLowerCase()) &&
+    (brief.state ? row.country==='US' && row.state===brief.state : row.country==null) &&
     typeof row.name === 'string' && typeof row.state === 'string' &&
     Number.isSafeInteger(row.generalCapacity) && row.generalCapacity >= brief.guestCount &&
     typeof row.needsConfirmation === 'boolean' && !knownFitConflict({
       ...brief, venueId: row.venueId, eventDate: '',
     }, row.facts) &&
-    (brief.budgetInr === undefined ? row.budgetLimitInr == null : row.budgetLimitInr === brief.budgetInr) &&
+    (brief.budgetUsdCents === undefined ? row.budgetLimitUsdCents == null : row.budgetLimitUsdCents === brief.budgetUsdCents) &&
     (row.budgetFloor == null || (validBudgetFloor(row.budgetFloor) &&
-      (brief.budgetInr === undefined || row.budgetFloor.minimumTotalInr <= brief.budgetInr))) &&
+      (brief.budgetUsdCents === undefined || row.budgetFloor.minimumTotalUsdCents <= brief.budgetUsdCents))) &&
     (!brief.event || row.matchedEvent === brief.event) &&
     (!brief.space || row.matchedSpace === brief.space) &&
     (!brief.amenities?.length || (Array.isArray(row.matchedAmenities) && brief.amenities.every(item => row.matchedAmenities!.includes(item))))
@@ -123,10 +125,10 @@ function checkCatalogueMatch(brief: CatalogueBrief, row: CatalogueMatch): boolea
 
 export function catalogueSearchParams(brief: CatalogueBrief): URLSearchParams {
   const city = brief.city.trim()
-  if (!city || city.length > 100 || !Number.isSafeInteger(brief.guestCount) ||
+  if ((!brief.state && !city) || (brief.state!==undefined&&!isUsState(brief.state)) || city.length > 100 || !Number.isSafeInteger(brief.guestCount) ||
       brief.guestCount < 1 || brief.guestCount > 10000 ||
       !['UNSPECIFIED', 'BANQUET', 'STANDING'].includes(brief.layout) ||
-      (brief.budgetInr !== undefined && (!Number.isSafeInteger(brief.budgetInr) || brief.budgetInr < 1 || brief.budgetInr > 1000000000)) ||
+      (brief.budgetUsdCents !== undefined && (!brief.state || !Number.isSafeInteger(brief.budgetUsdCents) || brief.budgetUsdCents < 1 || brief.budgetUsdCents > MAX_USD_CENTS)) ||
       (brief.event && !catalogueEvents.some(event => event === brief.event)) ||
       (brief.space && !['indoor', 'outdoor'].includes(brief.space)) ||
       (brief.amenities && (brief.amenities.length > 11 || brief.amenities.some(item => !catalogueAmenities.some(amenity => amenity === item))))) throw new AccountApiError(400)
@@ -134,7 +136,8 @@ export function catalogueSearchParams(brief: CatalogueBrief): URLSearchParams {
     city, guestCount: String(brief.guestCount), layout: brief.layout,
     outsideCateringRequired: String(brief.outsideCateringRequired),
   })
-  if (brief.budgetInr !== undefined) params.set('budgetInr',String(brief.budgetInr))
+  if (brief.state) params.set('state',brief.state)
+  if (brief.budgetUsdCents !== undefined) params.set('budgetUsdCents',String(brief.budgetUsdCents))
   if (brief.event) params.set('event', brief.event)
   if (brief.space) params.set('space', brief.space)
   for (const item of new Set(brief.amenities ?? [])) params.append('amenities', item)
@@ -143,14 +146,14 @@ export function catalogueSearchParams(brief: CatalogueBrief): URLSearchParams {
 
 export function catalogueListingNotes(row: CatalogueMatch): string[] {
   return [
-    `Catalogue city: ${row.city}. Listed general maximum: ${row.generalCapacity} (not layout-specific).`,
+    `Catalogue location: ${row.city}, ${row.state}. Listed general maximum: ${row.generalCapacity} (not layout-specific).`,
     ...(row.matchedEvent ? [`Listed for: ${row.matchedEvent}.`] : []),
     ...(row.matchedSpace ? [`Listed setting: ${row.matchedSpace}.`] : []),
     ...(row.matchedAmenities?.length ? [`Listed amenities: ${row.matchedAmenities.join(', ')}.`] : []),
     ...(row.budgetFloor ? [
-      `Reviewed minimum spend: ₹${row.budgetFloor.minimumTotalInr.toLocaleString('en-IN')} (lower bound only, not an all-in quote).`,
-      ...(row.budgetLimitInr != null ? ['This minimum does not exceed your budget, but the final cost may exceed it.'] : []),
-    ] : row.budgetLimitInr != null ? ['No current reviewed INR minimum; budget fit is unknown.'] : []),
+      `Reviewed minimum spend: ${formatUsdCents(row.budgetFloor.minimumTotalUsdCents)} (lower bound only, not an all-in quote).`,
+      ...(row.budgetLimitUsdCents != null ? ['This minimum does not exceed your budget, but the final cost may exceed it.'] : []),
+    ] : row.budgetLimitUsdCents != null ? ['No current reviewed USD minimum; budget fit is unknown.'] : []),
     'Listing attributes are not independently verified. Total price and availability must be confirmed with the venue.',
   ]
 }
@@ -227,21 +230,22 @@ export function createAccountEnquiryApi(origin: string, request = globalThis.fet
       const response = await call('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) })
       return customerToken(response)
     },
-    async venues(page = 0): Promise<{ content: AccountVenue[]; hasNext: boolean }> {
-      const response = await call(`/venues?size=25&page=${page}`)
+    async venues(page = 0, usOnly = false): Promise<{ content: AccountVenue[]; hasNext: boolean }> {
+      const response = await call(`/venues?size=25&page=${page}${usOnly ? '&country=US' : ''}`)
       requireOk(response)
       const payload = await response.json()
       return {
-        content: (payload.content as AccountVenue[]).filter(venue => isUuid(venue.id)),
+        content: (payload.content as AccountVenue[]).filter(venue => isUuid(venue.id) && (!usOnly||venue.country==='US')),
         hasNext: payload.hasNext === true,
       }
     },
-    async venue(id: string): Promise<AccountVenue | null> {
+    async venue(id: string, usOnly = false): Promise<AccountVenue | null> {
       if (!isUuid(id)) return null
-      const response = await call(`/venues/${id}`)
+      const response = await call(`/venues/${id}${usOnly?'?country=US':''}`)
       if (response.status === 404) return null
       requireOk(response)
-      return response.json()
+      const venue=await response.json() as AccountVenue
+      return usOnly&&venue.country!=='US'?null:venue
     },
     async fitFacts(id: string): Promise<VenueFitFacts | null> {
       if (!isUuid(id)) return null

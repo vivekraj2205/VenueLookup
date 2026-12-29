@@ -1,10 +1,11 @@
+import { dollarsInput, usdCents, MAX_USD_CENTS } from './us-market.ts'
 import { hostedPilotOrigin } from './api-origin.ts'
 import { AccountApiError } from './account-enquiry.ts'
 
 const uuid = (s: unknown): s is string => typeof s === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(s)
-export type Listing = {ownerProfileId:string; verifiedRecipientId:string|null; name:string; address:string; city:string; state:string; generalCapacity:number; updatedAt:string}
+export type Listing = {ownerProfileId:string; verifiedRecipientId:string|null; name:string; address:string; city:string; state:string; country?:string|null; generalCapacity:number; updatedAt:string}
 export type Fit = {banquetCapacity:number|null; standingCapacity:number|null; capacitySourceUrl:string|null; outsideCateringPolicy:'ALLOWED'|'NOT_ALLOWED'|null; cateringSourceUrl:string|null; cateringConditions:string|null; reviewedOn:string}
-export type Floor = {minimumTotalInr:number; sourceUrl:string; reviewedOn:string}
+export type Floor = {minimumTotalUsdCents:number; currency:'USD'; sourceUrl:string; reviewedOn:string}
 export type Snapshot = {listing:Listing; revision:string|null; facts:Fit|null} | {listing:Listing; revision:string|null; floor:Floor|null}
 export type EvidenceKind = 'fit-facts'|'budget-floor'
 export type VenueRow = {id:string;name:string;city:string;status:string}
@@ -44,7 +45,7 @@ function snapshotValid(kind:EvidenceKind,s:Snapshot):boolean{
   }
   if(kind==='budget-floor'&&'floor' in s){
     const f=s.floor
-    return f===null?s.revision===null:!!f&&s.revision!==null&&optionalPositive(f.minimumTotalInr)&&f.minimumTotalInr!=null&&f.minimumTotalInr<=1000000000&&typeof f.sourceUrl==='string'&&dateText(f.reviewedOn)
+    return f===null?s.revision===null:!!f&&s.revision!==null&&f.currency==='USD'&&optionalPositive(f.minimumTotalUsdCents)&&f.minimumTotalUsdCents!=null&&f.minimumTotalUsdCents<=MAX_USD_CENTS&&typeof f.sourceUrl==='string'&&dateText(f.reviewedOn)
   }
   return false
 }
@@ -54,7 +55,7 @@ export function inputsFrom(s:Snapshot):ReviewInput{
     const f=s.facts
     return {...i,banquet:f.banquetCapacity==null?'':String(f.banquetCapacity),standing:f.standingCapacity==null?'':String(f.standingCapacity),capacitySource:f.capacitySourceUrl??'',policy:f.outsideCateringPolicy??'',cateringSource:f.cateringSourceUrl??'',conditions:f.cateringConditions??'',date:f.reviewedOn}
   }
-  if ('floor' in s && s.floor) return {...i,minimum:String(s.floor.minimumTotalInr),budgetSource:s.floor.sourceUrl,date:s.floor.reviewedOn}
+  if ('floor' in s && s.floor) return {...i,minimum:dollarsInput(s.floor.minimumTotalUsdCents),budgetSource:s.floor.sourceUrl,date:s.floor.reviewedOn}
   return i
 }
 export function evidencePayload(kind:EvidenceKind,s:Snapshot,i:ReviewInput,confirmed:boolean,withdraw:boolean){
@@ -63,9 +64,9 @@ export function evidencePayload(kind:EvidenceKind,s:Snapshot,i:ReviewInput,confi
   if (withdraw) return kind==='fit-facts'?{...base,facts:null}:{...base,floor:null}
   if (!/^\d{4}-\d{2}-\d{2}$/.test(i.date)) return invalid()
   if (kind==='budget-floor'){
-    const minimum=whole(i.minimum,1000000000),source=publicSource(i.budgetSource.trim())
-    if (!source) return invalid()
-    return {...base,floor:{minimumTotalInr:minimum,sourceUrl:source,reviewedOn:i.date}}
+    const minimum=usdCents(i.minimum),source=publicSource(i.budgetSource.trim())
+    if (!source || minimum===null || s.listing.country!=='US') return invalid()
+    return {...base,floor:{minimumTotalUsdCents:minimum,currency:'USD',sourceUrl:source,reviewedOn:i.date}}
   }
   const banquet=whole(i.banquet,s.listing.generalCapacity,true),standing=whole(i.standing,s.listing.generalCapacity,true)
   const policy=i.policy===''?null:i.policy

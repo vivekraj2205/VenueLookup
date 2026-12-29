@@ -1,0 +1,557 @@
+[
+  {
+    "id": "US-01",
+    "text": "a business meeting event for all the investors around 15 members in florida, having amenities like snacks, pool, lunch, dinner, DJ, and some games",
+    "expected": {
+      "state": "FL",
+      "city": "",
+      "guests": "15",
+      "event": "Corporate Event",
+      "amenities": [
+        "Pool"
+      ],
+      "layout": "UNSPECIFIED"
+    }
+  },
+  {
+    "id": "US-02",
+    "text": "Board meeting in Austin, TX for 14 people with Wi-Fi, under $500.50",
+    "expected": {
+      "state": "TX",
+      "city": "Austin",
+      "guests": "14",
+      "event": "Corporate Event",
+      "amenities": [
+        "Wi-Fi"
+      ],
+      "budgetUsd": "500.50"
+    }
+  },
+  {
+    "id": "US-03",
+    "text": "Birthday in Miami, FL for 30 guests with pool and parking",
+    "expected": {
+      "state": "FL",
+      "city": "Miami",
+      "guests": "30",
+      "event": "Birthday",
+      "amenities": [
+        "Pool",
+        "Parking"
+      ]
+    }
+  },
+  {
+    "id": "US-04",
+    "text": "Wedding in New York, NY for 120 attendees with banquet tables",
+    "expected": {
+      "state": "NY",
+      "city": "New York",
+      "guests": "120",
+      "event": "Wedding",
+      "layout": "BANQUET"
+    }
+  },
+  {
+    "id": "US-05",
+    "text": "Workshop in Boston MA for 24 participants with Wi-Fi",
+    "expected": {
+      "state": "MA",
+      "city": "Boston",
+      "guests": "24",
+      "event": "Workshop",
+      "amenities": [
+        "Wi-Fi"
+      ]
+    }
+  },
+  {
+    "id": "US-06",
+    "text": "Photoshoot in Los Angeles, California for 6 people, outdoor space",
+    "expected": {
+      "state": "CA",
+      "city": "Los Angeles",
+      "guests": "6",
+      "event": "Photoshoot",
+      "amenities": [
+        "Outdoor space"
+      ]
+    }
+  },
+  {
+    "id": "US-07",
+    "text": "Baby shower in Florida for 40 guests with parking",
+    "expected": {
+      "state": "FL",
+      "city": "",
+      "guests": "40",
+      "event": "Baby Shower",
+      "amenities": [
+        "Parking"
+      ]
+    }
+  },
+  {
+    "id": "US-08",
+    "text": "Engagement in Seattle, WA for 75 guests with outside catering",
+    "expected": {
+      "state": "WA",
+      "city": "Seattle",
+      "guests": "75",
+      "event": "Engagement",
+      "outsideCateringRequired": true
+    }
+  },
+  {
+    "id": "US-09",
+    "text": "Private party in Nevada for 100 pax with a sound system",
+    "expected": {
+      "state": "NV",
+      "city": "",
+      "guests": "100",
+      "event": "Private Party",
+      "amenities": [
+        "Sound system"
+      ]
+    }
+  },
+  {
+    "id": "US-10",
+    "text": "Conference in Chicago, IL for 500 attendees with wheelchair access",
+    "expected": {
+      "state": "IL",
+      "city": "Chicago",
+      "guests": "500",
+      "event": "Corporate Event",
+      "amenities": [
+        "Wheelchair access"
+      ]
+    }
+  },
+  {
+    "id": "US-11",
+    "text": "Meeting in Springfield for 20 people",
+    "expected": {
+      "state": "",
+      "city": "Springfield",
+      "guests": "20",
+      "event": "Corporate Event"
+    }
+  },
+  {
+    "id": "US-12",
+    "text": "Meeting in Springfield, MA for 20 people",
+    "expected": {
+      "state": "MA",
+      "city": "Springfield",
+      "guests": "20",
+      "event": "Corporate Event"
+    }
+  },
+  {
+    "id": "US-13",
+    "text": "Workshop in Washington, DC for 35 participants",
+    "expected": {
+      "state": "DC",
+      "city": "Washington",
+      "guests": "35",
+      "event": "Workshop"
+    }
+  },
+  {
+    "id": "US-14",
+    "text": "Wedding in O'Fallon, IL for 1,200 guests",
+    "expected": {
+      "state": "IL",
+      "city": "O'Fallon",
+      "guests": "1200",
+      "event": "Wedding"
+    }
+  },
+  {
+    "id": "US-15",
+    "text": "Corporate event in Florida for 15 to 25 members",
+    "expected": {
+      "state": "FL",
+      "guests": "",
+      "event": "Corporate Event"
+    }
+  },
+  {
+    "id": "US-16",
+    "text": "Conference in Florida for 10 guests or 20 participants",
+    "expected": {
+      "state": "FL",
+      "guests": "",
+      "event": ""
+    }
+  },
+  {
+    "id": "US-17",
+    "text": "Birthday in Florida for 10.5 guests",
+    "expected": {
+      "state": "FL",
+      "guests": ""
+    }
+  },
+  {
+    "id": "US-18",
+    "text": "Party in Florida for 10001 guests",
+    "expected": {
+      "state": "FL",
+      "guests": ""
+    }
+  },
+  {
+    "id": "US-19",
+    "text": "Reception in Florida for 20 people without pool",
+    "expected": {
+      "state": "FL",
+      "guests": "20",
+      "amenities": []
+    }
+  },
+  {
+    "id": "US-20",
+    "text": "Wedding in Dallas, TX for 60 guests, parking optional",
+    "expected": {
+      "state": "TX",
+      "guests": "60",
+      "amenities": []
+    }
+  },
+  {
+    "id": "US-21",
+    "text": "Party in Florida or Georgia for 40 guests",
+    "expected": {
+      "state": "",
+      "guests": "40"
+    }
+  },
+  {
+    "id": "US-22",
+    "text": "Workshop in Dallas, TX for 25 people with classroom seating",
+    "expected": {
+      "state": "TX",
+      "layout": "UNSPECIFIED"
+    }
+  },
+  {
+    "id": "US-23",
+    "text": "Reception in Austin, TX for 90 guests with standing reception",
+    "expected": {
+      "state": "TX",
+      "layout": "STANDING"
+    }
+  },
+  {
+    "id": "US-24",
+    "text": "Reception in Austin, TX for 90 guests with seated dinner",
+    "expected": {
+      "state": "TX",
+      "layout": "BANQUET"
+    }
+  },
+  {
+    "id": "US-25",
+    "text": "Dinner in Austin, TX for 35 friends and family",
+    "expected": {
+      "state": "TX",
+      "guests": "35",
+      "layout": "UNSPECIFIED"
+    }
+  },
+  {
+    "id": "US-26",
+    "text": "Birthday in Florida for 25 guests, budget USD 1.5k",
+    "expected": {
+      "state": "FL",
+      "budgetUsd": "1500.00"
+    }
+  },
+  {
+    "id": "US-27",
+    "text": "Birthday in Florida for 25 guests, budget $1,200",
+    "expected": {
+      "state": "FL",
+      "budgetUsd": "1200.00"
+    }
+  },
+  {
+    "id": "US-28",
+    "text": "Birthday in Florida for 25 guests, under $600 per person",
+    "expected": {
+      "state": "FL",
+      "budgetUsd": ""
+    }
+  },
+  {
+    "id": "US-29",
+    "text": "Birthday in Florida for 25 guests, budget CAD $600",
+    "expected": {
+      "state": "FL",
+      "budgetUsd": ""
+    }
+  },
+  {
+    "id": "US-30",
+    "text": "Birthday in Florida for 25 guests, budget \u20b950000",
+    "expected": {
+      "state": "FL",
+      "budgetUsd": ""
+    }
+  },
+  {
+    "id": "US-31",
+    "text": "Birthday in Florida for 25 guests, budget $1,200\u20131,500",
+    "expected": {
+      "state": "FL",
+      "budgetUsd": ""
+    }
+  },
+  {
+    "id": "US-32",
+    "text": "Birthday in Florida for 25 guests, budget 50k",
+    "expected": {
+      "state": "FL",
+      "budgetUsd": ""
+    }
+  },
+  {
+    "id": "US-33",
+    "text": "Birthday in Florida for 25 guests, budget $1,000 excluding taxes",
+    "expected": {
+      "state": "FL",
+      "budgetUsd": ""
+    }
+  },
+  {
+    "id": "US-34",
+    "text": "Birthday in Florida for 25 guests, budget $2,000 maximum",
+    "expected": {
+      "state": "FL",
+      "budgetUsd": "2000.00"
+    }
+  },
+  {
+    "id": "US-35",
+    "text": "Birthday in Florida for 25 guests, under $499.99",
+    "expected": {
+      "state": "FL",
+      "budgetUsd": "499.99"
+    }
+  },
+  {
+    "id": "US-36",
+    "text": "Our venture capital partners need a quiet space to discuss quarterly results in Tampa, FL for twelve people",
+    "expected": {
+      "state": "FL",
+      "city": "Tampa",
+      "guests": "12",
+      "event": "Corporate Event"
+    }
+  },
+  {
+    "id": "US-37",
+    "text": "Austin, TX: our strategy day has 18 attendees and needs reliable internet",
+    "expected": {
+      "state": "TX",
+      "city": "Austin",
+      "guests": "18",
+      "event": "Corporate Event",
+      "amenities": [
+        "Wi-Fi"
+      ]
+    }
+  },
+  {
+    "id": "US-38",
+    "text": "Looking for a space in Orlando, FL for 24 guests to celebrate a graduation",
+    "expected": {
+      "state": "FL",
+      "city": "Orlando",
+      "guests": "24",
+      "event": "Private Party"
+    }
+  },
+  {
+    "id": "US-39",
+    "text": "Team retreat in Denver, CO for 22 staff with an internet connection",
+    "expected": {
+      "state": "CO",
+      "city": "Denver",
+      "guests": "22",
+      "event": "Corporate Event",
+      "amenities": [
+        "Wi-Fi"
+      ]
+    }
+  },
+  {
+    "id": "US-40",
+    "text": "A place in San Diego, CA for a photography session with 5 people",
+    "expected": {
+      "state": "CA",
+      "city": "San Diego",
+      "event": "Photoshoot",
+      "guests": "5"
+    }
+  },
+  {
+    "id": "US-41",
+    "text": "Need a location in Portland, OR for 15 colleagues to present a roadmap",
+    "expected": {
+      "state": "OR",
+      "city": "Portland",
+      "event": "Corporate Event",
+      "guests": "15"
+    }
+  },
+  {
+    "id": "US-42",
+    "text": "Twenty people for a cooking class in Nashville, TN with a kitchen",
+    "expected": {
+      "state": "TN",
+      "city": "Nashville",
+      "guests": "20",
+      "event": "Workshop",
+      "amenities": [
+        "Kitchen"
+      ]
+    }
+  },
+  {
+    "id": "US-43",
+    "text": "I want a quiet boardroom in Austin, Texas for 12 investors",
+    "expected": {
+      "state": "TX",
+      "city": "Austin",
+      "event": "Corporate Event",
+      "guests": "12",
+      "layout": "UNSPECIFIED"
+    }
+  },
+  {
+    "id": "US-44",
+    "text": "We need a room in Phoenix, AZ for 8 wheelchair users",
+    "expected": {
+      "state": "AZ",
+      "city": "Phoenix",
+      "guests": "8",
+      "amenities": [
+        "Wheelchair access"
+      ]
+    }
+  },
+  {
+    "id": "US-45",
+    "text": "Group of 25 in San Francisco, CA with a pet-friendly venue",
+    "expected": {
+      "state": "CA",
+      "city": "San Francisco",
+      "guests": "25",
+      "amenities": [
+        "Pet friendly"
+      ]
+    }
+  },
+  {
+    "id": "US-46",
+    "text": "Business meeting in Orlando, FL for 15 members, no DJ, pool please",
+    "expected": {
+      "state": "FL",
+      "city": "Orlando",
+      "guests": "15",
+      "event": "Corporate Event",
+      "amenities": [
+        "Pool"
+      ]
+    }
+  },
+  {
+    "id": "US-47",
+    "text": "Miami Florida venue for 15 guests, snacks and dinner",
+    "expected": {
+      "state": "FL",
+      "city": "Miami",
+      "guests": "15"
+    }
+  },
+  {
+    "id": "US-48",
+    "text": "In Boston, MA, a business meeting for around 15 members, outside catering preferred",
+    "expected": {
+      "state": "MA",
+      "city": "Boston",
+      "guests": "15",
+      "event": "Corporate Event",
+      "outsideCateringRequired": false
+    }
+  },
+  {
+    "id": "US-49",
+    "text": "Conference in Florida, 15 attendees, must have Wi-Fi and parking; pool is nice to have",
+    "expected": {
+      "state": "FL",
+      "guests": "15",
+      "event": "Corporate Event",
+      "amenities": [
+        "Wi-Fi",
+        "Parking"
+      ]
+    }
+  },
+  {
+    "id": "US-50",
+    "text": "Wedding in Florida next Saturday for 25 guests, pool not needed",
+    "expected": {
+      "state": "FL",
+      "guests": "25",
+      "event": "Wedding",
+      "amenities": []
+    }
+  },
+  {
+    "id": "US-51",
+    "text": "Party in Florida for 20 guests, under US$500",
+    "expected": {
+      "state": "FL",
+      "budgetUsd": "500.00"
+    }
+  },
+  {
+    "id": "US-52",
+    "text": "Party in Florida for 20 guests, under $500/hour",
+    "expected": {
+      "state": "FL",
+      "budgetUsd": ""
+    }
+  },
+  {
+    "id": "US-53",
+    "text": "Indoor workshop in Austin TX for 10 participants, outdoor space too",
+    "expected": {
+      "state": "TX",
+      "city": "Austin",
+      "guests": "10",
+      "event": "Workshop",
+      "space": "indoor",
+      "amenities": [
+        "Outdoor space"
+      ]
+    }
+  },
+  {
+    "id": "US-54",
+    "text": "Corporate gathering in California for 100 guests with tables and chairs",
+    "expected": {
+      "state": "CA",
+      "city": "",
+      "guests": "100",
+      "event": "Corporate Event",
+      "amenities": [
+        "Tables & chairs"
+      ]
+    }
+  }
+]

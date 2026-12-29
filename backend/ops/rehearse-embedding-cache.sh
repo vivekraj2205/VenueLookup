@@ -46,8 +46,8 @@ BEGIN
   INSERT INTO users(id,email,display_name,role) VALUES(u,'cache-owner@example.test','Synthetic owner','OWNER');
   INSERT INTO venue_owner_profiles(id,user_id,business_name) VALUES(o,u,'Synthetic cache fixtures');
   FOR i IN 0..31 LOOP
-    INSERT INTO venues(id,owner_profile_id,name,venue_type,street_address,city,state_code,description,pricing_unit,price,capacity,indoor,status)
-    VALUES(gen_random_uuid(),o,'Cache Fixture '||lpad(i::text,2,'0'),'Hall','Synthetic address','Hyderabad','TG',
+    INSERT INTO venues(id,owner_profile_id,name,venue_type,street_address,city,state_code,country_code,description,pricing_unit,price,capacity,indoor,status)
+    VALUES(gen_random_uuid(),o,'Cache Fixture '||lpad(i::text,2,'0'),'Hall','Synthetic address','Austin','TX','US',
       CASE WHEN i=1 THEN 'Quiet room for strategic executive discussions and board meetings'
            ELSE 'Dance party celebration and formal wedding reception hall with music '||i::text END,
       'HOUR',100,CASE WHEN i=31 THEN 10 ELSE 80 END,true,CASE WHEN i=30 THEN 'PENDING' ELSE 'APPROVED' END);
@@ -62,7 +62,7 @@ python3 - "$ROOT/dry.json" <<'PY'
 import json,sys
 r=json.load(open(sys.argv[1]));assert r['already_current']==31 and r['prepared']==0 and r['written']==0
 PY
-curl --noproxy '*' -fsS 'http://127.0.0.1:18081/api/v1/venues/shortlist/candidates?city=Hyderabad&guestCount=20' > "$ROOT/results.json"
+curl --noproxy '*' -fsS 'http://127.0.0.1:18081/api/v1/venues/shortlist/candidates?city=Austin&state=TX&guestCount=20' > "$ROOT/results.json"
 python3 - "$ROOT/results.json" <<'PY'
 import json,sys
 r=json.load(open(sys.argv[1]));assert len(r['candidates'])==30 and not r['truncated']

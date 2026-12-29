@@ -91,6 +91,7 @@ class AdminVenueModerationIT {
 				  "address":"123 Main St",
 				  "city":"Austin",
 				  "state":"TX",
+				  "country":"US",
 				  "description":"A listing created for the moderation integration test.",
 				  "pricing":"HOUR",
 				  "price":125.00,
@@ -104,6 +105,8 @@ class AdminVenueModerationIT {
 		assertEquals(201, creation.statusCode(), creation.body());
 		UUID venueId = UUID.fromString(jsonString(creation.body(), "id"));
 		assertEquals(VenueStatus.PENDING.name(), jsonString(creation.body(), "status"));
+        assertEquals("US",jsonString(creation.body(),"country"));
+        assertEquals(404,get("/api/v1/venues/"+venueId+"?country=US",null).statusCode());
 
 		HttpResponse<String> imageUpload = uploadImage(venueId, ownerToken);
 		assertEquals(201, imageUpload.statusCode(), imageUpload.body());
@@ -123,9 +126,10 @@ class AdminVenueModerationIT {
 		assertEquals(VenueStatus.APPROVED.name(), jsonString(approval.body(), "status"));
 		assertEquals(1, moderationEventRepository.findAllByVenue_IdOrderByCreatedAtAsc(venueId).size());
 
-		HttpResponse<String> publicSearch = get("/api/v1/venues?city=Austin", null);
+		HttpResponse<String> publicSearch = get("/api/v1/venues?city=Austin&country=US", null);
 		assertEquals(200, publicSearch.statusCode(), publicSearch.body());
 		assertTrue(publicSearch.body().contains("Moderation flow"));
+        assertTrue(get("/api/v1/venues/shortlist?city=Austin&state=TX&guestCount=20",null).body().contains(venueId.toString()));
 
 		HttpResponse<String> invalidTransition = post(
 				"/api/v1/admin/venues/" + venueId + "/reject",
