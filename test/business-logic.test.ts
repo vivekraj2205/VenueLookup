@@ -586,3 +586,50 @@ test('budget search sends only structured INR limit and rejects unconfirmed filt
   payload=[{...row,budgetFloor:{...floor,sourceUrl:'https://example.test/private?token=x'}}]
   await assert.rejects(api.shortlist(brief),AccountApiError)
 })
+
+import { operatorOrigin, createOperatorApi, emptyReview, evidencePayload, publicSource, type Snapshot } from '../src/business/operator-catalogue.ts'
+const operatorId='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+const operatorListing={ownerProfileId:'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',verifiedRecipientId:'cccccccc-cccc-cccc-cccc-cccccccccccc',name:'Synthetic Hall',address:'Test street',city:'Hyderabad',state:'TG',generalCapacity:80,updatedAt:'2026-12-28T00:00:00Z'}
+const operatorSnapshot:Snapshot={listing:operatorListing,revision:null,floor:null}
+test('operator accepts only configured exact HTTPS origin and safe source',()=>{
+  assert.equal(operatorOrigin('https://operator.example.test','https://operator.example.test'),'https://operator.example.test')
+  for(const origin of ['http://operator.example.test','https://evil.example.test','https://operator.example.test:8443'])assert.equal(operatorOrigin('https://operator.example.test',origin),null)
+  for(const u of ['http://example.test','https://someone:secret@example.test','https://example.test/?token=secret','javascript:alert(1)'])assert.equal(publicSource(u),null)
+  assert.equal(publicSource('https://example.test/source#page=2'),'https://example.test/source#page=2')
+})
+test('operator sends exact current revision, confirmed review and strict bounded evidence',()=>{
+  const i={...emptyReview(),minimum:'50000',budgetSource:'https://example.test/source',date:'2026-12-28'}
+  assert.deepEqual(evidencePayload('budget-floor',operatorSnapshot,i,true,false),{expectedListing:operatorListing,expectedRevision:null,independentlyReviewed:true,withdraw:false,floor:{minimumTotalInr:50000,sourceUrl:i.budgetSource,reviewedOn:i.date}})
+  for(const value of ['0','-1','50.5','1000000001','5e4','₹50000'])assert.throws(()=>evidencePayload('budget-floor',operatorSnapshot,{...i,minimum:value},true,false))
+  assert.throws(()=>evidencePayload('budget-floor',operatorSnapshot,i,false,false))
+  assert.throws(()=>evidencePayload('budget-floor',{...operatorSnapshot,listing:{...operatorListing,verifiedRecipientId:null}},i,true,false))
+  assert.throws(()=>evidencePayload('budget-floor',operatorSnapshot,i,true,true))
+  assert.deepEqual(evidencePayload('budget-floor',{...operatorSnapshot,revision:operatorId,floor:{minimumTotalInr:50000,sourceUrl:i.budgetSource,reviewedOn:i.date}},i,true,true),{expectedListing:operatorListing,expectedRevision:operatorId,independentlyReviewed:true,withdraw:true,floor:null})
+  const fit:Snapshot={listing:operatorListing,revision:null,facts:null}
+  const f={...emptyReview(),banquet:'60',capacitySource:'https://example.test/capacity',policy:'ALLOWED',cateringSource:'https://example.test/rules',conditions:'Insurance required',date:i.date}
+  assert.deepEqual(evidencePayload('fit-facts',fit,f,true,false),{expectedListing:operatorListing,expectedRevision:null,independentlyReviewed:true,withdraw:false,facts:{banquetCapacity:60,standingCapacity:null,capacitySourceUrl:f.capacitySource,outsideCateringPolicy:'ALLOWED',cateringSourceUrl:f.cateringSource,cateringConditions:f.conditions,reviewedOn:f.date}})
+  assert.throws(()=>evidencePayload('fit-facts',fit,{...f,banquet:'81'},true,false))
+  assert.throws(()=>evidencePayload('fit-facts',fit,{...f,policy:'NOT_ALLOWED'},true,false))
+})
+test('operator client refuses nonadmin login, untrusted origins and automatic conflict retries',async()=>{
+  let calls:{url:string,options:RequestInit}[]=[]
+  let role='CUSTOMER'
+  const request=async(url:RequestInfo|URL,options?:RequestInit)=>{
+    calls.push({url:String(url),options:options!})
+    if(String(url).endsWith('/login'))return Response.json({user:{role},accessToken:'synthetic-token'})
+    if(options?.method==='PUT')return Response.json({}, {status:409})
+    return Response.json(operatorSnapshot)
+  }
+  assert.throws(()=>createOperatorApi('https://operator.example.test','https://wrong.example.test',request))
+  const client=createOperatorApi('https://operator.example.test','https://operator.example.test',request)
+  await assert.rejects(client.login('qa@example.test','test-only'),{status:403})
+  role='OWNER';await assert.rejects(client.login('qa@example.test','test-only'),{status:403})
+  role='ADMIN';const t=await client.login('qa@example.test','test-only')
+  const s=await client.inspect(t,operatorId,'budget-floor')
+  await assert.rejects(client.update(t,operatorId,'budget-floor',s,{...emptyReview(),minimum:'50000',budgetSource:'https://example.test/source',date:'2026-12-28'},true,false),{status:409})
+  assert.equal(calls.length,5)
+  assert.equal(calls.filter(c=>c.options.method==='PUT').length,1)
+  assert.equal(new Headers(calls[4].options.headers).get('authorization'),'Bearer synthetic-token')
+  assert.equal(calls[4].options.cache,'no-store');assert.equal(calls[4].options.credentials,'omit');assert.equal(calls[4].options.redirect,'error')
+  assert.equal(calls.every(c=>c.url.startsWith('https://operator.example.test/api/v1/')),true)
+})

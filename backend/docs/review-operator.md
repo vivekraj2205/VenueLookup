@@ -211,3 +211,50 @@ verify identity and revoke the existing credential generation and owner shares
 through the restricted incident process before issuing a code. Admin/owner
 recovery is a separate offline, independently verified operator process.
 V15 intentionally invalidates all JWTs issued before the migration.
+
+## Private browser console (optional)
+
+The separate admin-only catalogue console replaces manual JSON entry for
+**approved venue fit facts and unconditional INR budget floors**. Build it
+separately, never into the customer demo or public site:
+
+```bash
+VITE_OPERATOR_MODE=1 VITE_PUBLIC_BASE=/ \
+  VITE_ENQUIRY_API_ORIGIN=https://private-operator.example.test npm run build
+```
+
+Serve only `dist-operator/` on an independently access-controlled private HTTPS
+origin with the same-origin `/api/v1` reverse proxy to the pilot backend.
+Use the exact host in the pilot CORS configuration and apply the emitted
+`_headers` at the actual HTTP edge (CSP, no-store, no-referrer, noindex).
+Static hosting alone is not an access-control boundary. Do not add this
+artifact to GitHub Pages, the customer pilot or the active UAT. The console
+refuses authentication if the configured origin differs from the browser
+origin; customer and owner logins cannot open an operator session. The server
+still enforces ADMIN permissions on every call. No credentials, tokens,
+listing snapshots or input persist in browser storage. Use a dedicated trusted
+admin browser session; sign out when finished.
+
+1. Sign in with your authorized admin account. Load approved listings and select
+   the exact room, or enter its UUID. Inspect capacity/catering or INR minimum.
+2. Compare the displayed room/address, owner and verified recipient IDs,
+   timestamp and revision against independently authorized evidence. Use the
+   original public source separately; the console never fetches it. Publishing
+   is disabled without an independently verified recipient. Listing moderation
+   and owner verification remain the separate API procedures above.
+3. Enter only supported facts; blanks remain unknown. Confirm independent
+   review explicitly. Save sends the exact inspected listing and revision.
+   Editing any field clears the confirmation. The API validates date, source,
+   constraints and role. On a conflict or uncertain write, the console clears
+   the snapshot and requires a fresh inspection; it never retries a mutation.
+4. Withdraw requires an existing revision and a separate explicit confirmation.
+   Fit-fact changes/withdrawal may revoke existing customer shares. Budget floor
+   never asserts total price or availability. No enquiry decision, owner share,
+   external message or owner verification happens through this console yet.
+
+Test only with disposable synthetic data using
+`OPERATOR_BROWSER_SMOKE=1` with the existing TLS PostgreSQL backup rehearsal
+after building the operator for `https://127.0.0.1:18765`. The script tests
+role denial, exact snapshot, stale write conflict, publish/withdraw and budget
+boundary through the real API, plus mobile overflow, signout and no web storage
+or offsite traffic. Operator UI is not public deployment approval.
