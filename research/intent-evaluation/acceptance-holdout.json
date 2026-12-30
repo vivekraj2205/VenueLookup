@@ -1,0 +1,22 @@
+[
+ {"id":"H01","text":"A corporate offsite in Denver, CO for thirty-two colleagues; under $1200; preferably parking","expected":{"city":"Denver","state":"CO","guests":"32","event":"Corporate Event","budgetUsd":"1200.00","amenities":[]}},
+ {"id":"H02","text":"Wedding in Boston, MA for 100 people, banquet tables; no live music; no special rate needed","expected":{"city":"Boston","state":"MA","guests":"100","event":"Wedding","layout":"BANQUET","confirmationNeeds":[]}},
+ {"id":"H03","text":"Product launch in Seattle, WA for 14 members; 14 minutes; lunch and dinner","expected":{"state":"WA","guests":"14","event":"Corporate Event","confirmationNeeds":["food or refreshments","event duration"]}},
+ {"id":"H04","text":"Lunch in Chicago, IL for twenty guests on March 6, 2027","expected":{"city":"Chicago","state":"IL","guests":"20","event":"","eventDateHint":"2027-03-06","confirmationNeeds":["food or refreshments","event date or date range"]}},
+ {"id":"H05","text":"Photoshoot in Phoenix, AZ for 12 adults; outdoor space required; parking optional","expected":{"state":"AZ","guests":"12","event":"Photoshoot","amenities":["Outdoor space"]}},
+ {"id":"H06","text":"Workshop in Austin, TX for 15 people; under $2,500; prefer parking","expected":{"state":"TX","guests":"15","event":"Workshop","budgetUsd":"2500.00","amenities":[]}},
+ {"id":"H07","text":"An event in Florida for 14 days and 30 guests; pool required","expected":{"state":"FL","city":"","guests":"30","amenities":["Pool"],"confirmationNeeds":["event duration"]}},
+ {"id":"H08","text":"Birthday in Miami, FL for 40 guests; no DJ but snacks needed","expected":{"state":"FL","guests":"40","event":"Birthday","confirmationNeeds":["food or refreshments"]}},
+ {"id":"H09","text":"Engagement in Portland, OR for 45 people; budget $500 per person","expected":{"state":"OR","guests":"45","budgetUsd":"","event":"Engagement"}},
+ {"id":"H10","text":"Workshop in San Diego, CA for either 30 or 40 participants","expected":{"state":"CA","guests":"","event":""}},
+ {"id":"H11","text":"Private party in Nashville, TN for 35 people; no parking","expected":{"state":"TN","guests":"35","event":"Private Party","amenities":[]}},
+ {"id":"H12","text":"Looking in Austin, TX for twenty guests on February 29, 2027","expected":{"state":"TX","guests":"20","eventDateHint":null,"confirmationNeeds":["event date or date range"]}},
+ {"id":"H13","text":"Board meeting in New York, NY for 16 attendees; budget CAD $700","expected":{"state":"NY","guests":"16","event":"Corporate Event","budgetUsd":""}},
+ {"id":"H14","text":"Conference in Houston, TX for 14 minutes","expected":{"state":"TX","guests":"","event":"Corporate Event","confirmationNeeds":["event duration"]}},
+ {"id":"H15","text":"Baby shower in Sacramento, CA for 25 guests on 03/14/2027; projector required","expected":{"state":"CA","guests":"25","event":"Baby Shower","eventDateHint":"2027-03-14","confirmationNeeds":["event date or date range","A/V equipment or projector"]}},
+ {"id":"H16","text":"Team offsite in Austin, TX for 20 people; wheelchair access mandatory and parking optional","expected":{"state":"TX","guests":"20","event":"Corporate Event","amenities":["Wheelchair access"]}},
+ {"id":"H17","text":"Workshop in Seattle, WA for one hundred and fourteen guests","expected":{"state":"WA","guests":"114","event":"Workshop"}},
+ {"id":"H18","text":"Need a gorgeous rustic room in New Orleans, LA for 50 people; no discount needed","expected":{"state":"LA","guests":"50","confirmationNeeds":["decor or venue style"]}},
+ {"id":"H19","text":"Birthday in Atlanta, GA for 70 people; under $1000 or $1500","expected":{"state":"GA","guests":"70","budgetUsd":"","event":"Birthday"}},
+ {"id":"H20","text":"A confernce in Dallas, TX for 40 guests; Wi-Fi required","expected":{"state":"TX","guests":"40","event":"Corporate Event","amenities":["Wi-Fi"]}}
+]

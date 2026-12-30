@@ -347,3 +347,7 @@ exact-snapshot moderation, guarded recipient verification/revocation, reviewed
 source evidence and internal enquiry dispositions in the existing isolated
 operator build. See [administrator integration](backend/docs/frontend-integration.md#private-administrator-workflow).
 This is distinct from a verified live three-role deployment.
+
+See [connected synthetic browser UAT and search diagnostics](research/intent-evaluation/INTEGRATED-UAT.md)
+for the verified three-role workflow and its remaining candidate-coverage,
+unsupported-needs and deployment limitations.

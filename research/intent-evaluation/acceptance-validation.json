@@ -1,0 +1,79 @@
+[
+  {
+    "id": "V01",
+    "text": "Private party in Salem, OR for thirty guests; prefer a pool.",
+    "expected": {
+      "city": "Salem",
+      "state": "OR",
+      "event": "Private Party",
+      "guests": "30",
+      "amenities": []
+    }
+  },
+  {
+    "id": "V02",
+    "text": "A workshop in Tucson, AZ for 18 people; $900 is not a total budget; no projector.",
+    "expected": {
+      "city": "Tucson",
+      "state": "AZ",
+      "guests": "18",
+      "budgetUsd": "",
+      "confirmationNeeds": []
+    }
+  },
+  {
+    "id": "V03",
+    "text": "Product launch in Raleigh, NC for 28 employees; under $2,400; preferably kitchen; snacks requested",
+    "expected": {
+      "state": "NC",
+      "event": "Corporate Event",
+      "guests": "28",
+      "budgetUsd": "2400.00",
+      "amenities": [],
+      "confirmationNeeds": [
+        "food or refreshments"
+      ]
+    }
+  },
+  {
+    "id": "V04",
+    "text": "Wedding in Boise, ID for fifty-five guests on April 10, 2027; no discount needed.",
+    "expected": {
+      "state": "ID",
+      "event": "Wedding",
+      "guests": "55",
+      "eventDateHint": "2027-04-10",
+      "confirmationNeeds": [
+        "event date or date range"
+      ]
+    }
+  },
+  {
+    "id": "V05",
+    "text": "Engagement in Tampa, FL for 20 guests; banquet seating; outside catering required and pool optional",
+    "expected": {
+      "state": "FL",
+      "guests": "20",
+      "event": "Engagement",
+      "layout": "BANQUET",
+      "outsideCateringRequired": true,
+      "amenities": []
+    }
+  },
+  {
+    "id": "V06",
+    "text": "Dinner in Albany, NY for twelve people; tomorrow; 45 minutes; no DJ but projector requested.",
+    "expected": {
+      "state": "NY",
+      "guests": "12",
+      "event": "",
+      "eventDateHint": null,
+      "confirmationNeeds": [
+        "food or refreshments",
+        "event date or date range",
+        "event duration",
+        "A/V equipment or projector"
+      ]
+    }
+  }
+]

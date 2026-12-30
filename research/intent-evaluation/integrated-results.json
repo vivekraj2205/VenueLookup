@@ -1,0 +1,138 @@
+{
+  "sourceBackendCommit": "c4ad057b6f141dadf248135d0290f8df9cf24dce",
+  "backendJarSha256": "7ff7f9f717eeaddf39f5547a922e6763005344f20d03b65b614d7d49713c842a",
+  "fixtures": "synthetic locally created",
+  "browserViewport": "390x844",
+  "searches": [
+    {
+      "q": "Board meeting in Austin, TX for 14 guests on 2027-02-14; under $2,500.; prefer parking.",
+      "filters": {
+        "city": "Austin",
+        "guestCount": "14",
+        "layout": "UNSPECIFIED",
+        "outsideCateringRequired": "false",
+        "state": "TX",
+        "budgetUsdCents": "250000",
+        "event": "Corporate Event"
+      },
+      "pool": [
+        "Synthetic Austin Unknown Budget"
+      ],
+      "truncated": false,
+      "rows": [
+        "Synthetic Austin Unknown Budget"
+      ],
+      "ms": 2164
+    },
+    {
+      "q": "Board meeting in Austin, TX for 14 guests on 2027-02-14; under $2,500.; prefer parking.; no DJ; no discount needed; no meals needed",
+      "filters": {
+        "city": "Austin",
+        "guestCount": "14",
+        "layout": "UNSPECIFIED",
+        "outsideCateringRequired": "false",
+        "state": "TX",
+        "budgetUsdCents": "250000",
+        "event": "Corporate Event"
+      },
+      "pool": [
+        "Synthetic Austin Unknown Budget",
+        "Synthetic Connected Business Hall"
+      ],
+      "truncated": false,
+      "rows": [
+        "Synthetic Austin Unknown Budget",
+        "Synthetic Connected Business Hall"
+      ],
+      "ms": 2325
+    },
+    {
+      "q": "Event in Boulder, CO for 20 guests; astrophotography rooftop telescopes",
+      "filters": {
+        "city": "Boulder",
+        "guestCount": "20",
+        "layout": "UNSPECIFIED",
+        "outsideCateringRequired": "false",
+        "state": "CO"
+      },
+      "pool": [
+        "Synthetic Boulder Room 01",
+        "Synthetic Boulder Room 02",
+        "Synthetic Boulder Room 03",
+        "Synthetic Boulder Room 04",
+        "Synthetic Boulder Room 05",
+        "Synthetic Boulder Room 06",
+        "Synthetic Boulder Room 07",
+        "Synthetic Boulder Room 08",
+        "Synthetic Boulder Room 09",
+        "Synthetic Boulder Room 10",
+        "Synthetic Boulder Room 11",
+        "Synthetic Boulder Room 12",
+        "Synthetic Boulder Room 13",
+        "Synthetic Boulder Room 14",
+        "Synthetic Boulder Room 15",
+        "Synthetic Boulder Room 16",
+        "Synthetic Boulder Room 17",
+        "Synthetic Boulder Room 18",
+        "Synthetic Boulder Room 19",
+        "Synthetic Boulder Room 20",
+        "Synthetic Boulder Room 21",
+        "Synthetic Boulder Room 22",
+        "Synthetic Boulder Room 23",
+        "Synthetic Boulder Room 24",
+        "Synthetic Boulder Room 25",
+        "Synthetic Boulder Room 26",
+        "Synthetic Boulder Room 27",
+        "Synthetic Boulder Room 28",
+        "Synthetic Boulder Room 29",
+        "Synthetic Boulder Room 30"
+      ],
+      "truncated": true,
+      "rows": [
+        "Synthetic Boulder Room 01",
+        "Synthetic Boulder Room 02",
+        "Synthetic Boulder Room 03",
+        "Synthetic Boulder Room 04",
+        "Synthetic Boulder Room 05"
+      ],
+      "ms": 1968
+    },
+    {
+      "q": "Event in Austin, TX for 1000 guests",
+      "filters": {
+        "city": "Austin",
+        "guestCount": "1000",
+        "layout": "UNSPECIFIED",
+        "outsideCateringRequired": "false",
+        "state": "TX"
+      },
+      "pool": [],
+      "truncated": false,
+      "rows": [],
+      "ms": 813
+    },
+    {
+      "q": "Product launch in Austin, TX for fourteen guests on 2027-01-29; banquet seating; outside catering; under $2,500.; modern decor; lunch; no DJ",
+      "filters": {
+        "city": "Austin",
+        "guestCount": "14",
+        "layout": "BANQUET",
+        "outsideCateringRequired": "true",
+        "state": "TX",
+        "budgetUsdCents": "250000",
+        "event": "Corporate Event"
+      },
+      "pool": [
+        "Synthetic Connected Business Hall",
+        "Synthetic Austin Unknown Budget"
+      ],
+      "truncated": false,
+      "rows": [
+        "Synthetic Connected Business Hall",
+        "Synthetic Austin Unknown Budget"
+      ],
+      "ms": 3672
+    }
+  ],
+  "result": "PASS: connected owner/admin/customer flow, consent/revoke, local AI and fallback"
+}

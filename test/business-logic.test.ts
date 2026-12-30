@@ -773,3 +773,30 @@ test('operator enquiry queue strips private draft metadata and requires explicit
  await api.decide('test-token',row,'CHECKED',true)
  assert.equal(calls.length,2)
 })
+
+test('independent parking preference cannot erase confirmed USD cap and date',async()=>{
+ const {parseCatalogueBrief:p}=await import('../src/business/catalogue-brief.ts')
+ const base='Board meeting in Austin, TX for 14 guests on 2027-02-14; under $2,500.'
+ for(const suffix of ['', '; prefer parking.', '; parking is optional.', '; no DJ; no discount needed.']){
+  const r=p(base+suffix);assert.equal(r.fields.budgetUsd,'2500.00');assert.equal(r.fields.guests,'14');assert.equal(r.eventDateHint,'2027-02-14');assert.deepEqual(r.fields.amenities,[])
+ }
+ for(const x of ['; budget maybe flexible', '; or $3,000', '; per person', '; plus taxes'])assert.equal(p(base+x).fields.budgetUsd,'')
+})
+test('negative extras do not become positive venue questions; written counts and dates are bounded',async()=>{
+ const {parseCatalogueBrief:p}=await import('../src/business/catalogue-brief.ts')
+ assert.deepEqual(p('No DJ; no discount needed; no meals needed').confirmationNeeds,[])
+ assert.deepEqual(p('No DJ but lunch required; discount requested').confirmationNeeds,['food or refreshments','discount or promotional terms'])
+ assert.equal(p('Fourteen guests on February 14, 2027').fields.guests,'14')
+ assert.equal(p('Fourteen guests on February 14, 2027').eventDateHint,'2027-02-14')
+ for(const x of ['one hundred and fourteen guests','between fourteen and fifteen guests','not fourteen guests','14 days','14 minutes','twenty to thirty guests'])assert.equal(p(x).fields.guests,'',x)
+ assert.equal(p('twenty-five guests').fields.guests,'25')
+ assert.equal(p('February 29, 2027').eventDateHint,undefined)
+ assert.equal(p('February 14–15, 2027').eventDateHint,undefined)
+})
+test('preferably is optional and the explicit Oregon postal code is not a disjunction',async()=>{
+ const {parseCatalogueBrief:p}=await import('../src/business/catalogue-brief.ts')
+ assert.deepEqual(p('Workshop in Denver, CO for 20 people; preferably parking').fields.amenities,[])
+ const x=p('Engagement in Portland, OR for 45 people; under $700')
+ assert.equal(x.fields.event,'Engagement');assert.equal(x.fields.state,'OR');assert.equal(x.fields.budgetUsd,'700.00')
+ assert.equal(p('Wedding or engagement in Portland, OR for 45 people').fields.event,'')
+})

@@ -81,21 +81,35 @@ export function parseCatalogueBrief(raw: string): { fields: CatalogueBriefFields
   if (fields.state && !fields.city) notes.push('Searching the whole state; enter a city to narrow the results.')
   if (/\bnear\b/i.test(text)) notes.push('Distance and nearby-location requirements need confirmation.')
 
-  const counts = [...text.matchAll(/\b(\d+(?:,\d{3})*)\s*(?:guests?|people|attendees|persons?|members?|participants?|pax|adults?|colleagues?|employees?|staff members?|friends and family)\b/gi)]
-  if (counts.length === 1 && !/\b\d[\d,]*\s*(?:[-–—]|to|or|and)\s*\d[\d,]*\s*(?:guests?|people|attendees|persons?|members?|participants?|pax|adults?|colleagues?|employees?|staff members?|friends and family)\b/i.test(text)) {
-    const value = Number(counts[0][1].replaceAll(',', ''))
-    const prefix = text.slice(0, counts[0].index)
-    if (Number.isSafeInteger(value) && value >= 1 && value <= 10000 && !/[\d.,-]$/.test(prefix)) fields.guests = String(value)
+  // Numeric and bounded written headcounts. Refuse partial matches from
+  // hundreds, ranges, alternatives, decimals or explicitly negated counts.
+  const ones = ['one','two','three','four','five','six','seven','eight','nine']
+  const teens = ['ten','eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen','nineteen']
+  const tens = ['twenty','thirty','forty','fifty','sixty','seventy','eighty','ninety']
+  const words = [...ones,...teens,...tens].join('|')
+  const written = '(?:'+tens.join('|')+')(?:[- ](?:'+ones.join('|')+'))?|(?:'+[...ones,...teens].join('|')+')'
+  const unitPattern = 'guests?|people|attendees|persons?|members?|participants?|pax|adults?|colleagues?|employees?|staff members?|friends and family'
+  const countPattern = new RegExp('\\b(\\d+(?:,\\d{3})*|'+written+')\\s*(?:'+unitPattern+')\\b','gi')
+  const counts = [...text.matchAll(countPattern)]
+  if(counts.length===1){
+    const m=counts[0], before=text.slice(0,m.index), after=text.slice(m.index+m[0].length)
+    const count=m[1].toLowerCase(), parts=count.split(/[- ]/), digit=/^\d/.test(count)
+    const n=digit?Number(count.replaceAll(',','')):ones.includes(parts[0])?ones.indexOf(parts[0])+1:teens.includes(parts[0])?teens.indexOf(parts[0])+10:(tens.indexOf(parts[0])+2)*10+(parts.length===2?ones.indexOf(parts[1])+1:0)
+    const earlier=new RegExp('(?:\\d[\\d,]*|\\b(?:'+words+'|hundred|thousand|million))\\s*(?:[-–—]|to|or|and)?\\s*$','i')
+    const uncertainCount=/\b(?:no|not|without|except|rather than|instead of|less than|more than|up to|between|either|at least|at most)\s*$/i
+    if(Number.isSafeInteger(n)&&n>=1&&n<=10000&&!/[\d.,-]$/.test(before)&&!earlier.test(before)&&!uncertainCount.test(before)&&!/^\s*(?:or|to|[-–—])\s*\d/i.test(after))fields.guests=String(n)
   }
-  if (!fields.guests) notes.push('Enter one guest count between 1 and 10,000.')
+  if(!fields.guests)notes.push('Enter one guest count between 1 and 10,000.')
 
   // Do not discard established requirements because an independently scoped
   // clause contains an optional or negative requirement. Lists with unclear
   // scope remain conservative; a conflicting mention always wins over a match.
   const clauses = text.split(/[;\n]+|\.(?=\s+[A-Z])|(?<=\brequired)\s+and\s+|(?<=\bmandatory)\s+and\s+|,\s*(?=(?:no|without|not|prefer|maybe)\b)/i)
-  const uncertain = /\b(?:no|not|without|optional|either|or|prefer(?:red)?|maybe|unless|except)\b|\bnice to have\b|\bif possible\b|\bwould be nice\b|don['’]t/i
-  const definite = clauses.filter(clause => !uncertain.test(clause))
-  const ambiguous = clauses.filter(clause => uncertain.test(clause))
+  const uncertain = /\b(?:no|not|without|optional|either|or|prefer(?:red|ably)?|maybe|unless|except)\b|\bnice to have\b|\bif possible\b|\bwould be nice\b|don['’]t/i
+  // Oregon's explicit USPS code is not an alternative conjunction.
+  const uncertaintyText=(clause:string)=>fields.state==='OR'&&fields.city?clause.replace(/,\s*OR(?=\s|[,;.!?]|$)/g,', Oregon'):clause
+  const definite = clauses.filter(clause => !uncertain.test(uncertaintyText(clause)))
+  const ambiguous = clauses.filter(clause => uncertain.test(uncertaintyText(clause)))
   const allMatches = (pattern: RegExp) => clauses.some(clause => pattern.test(clause))
   const confirmed = (pattern: RegExp) => definite.some(clause => pattern.test(clause)) && !ambiguous.some(clause => pattern.test(clause))
   if (ambiguous.length) notes.push('Exclusions, alternatives or optional preferences need review. Only independently clear requirements are selected.')
@@ -127,15 +141,25 @@ export function parseCatalogueBrief(raw: string): { fields: CatalogueBriefFields
     ['discount or promotional terms', /\b(?:discounts?|promotions?|deals?|offers?|coupon|special rate)\b/i],
     ['A/V equipment or projector', /\b(?:a\/v|av equipment|audio[ -]visual|projectors?|presentation screens?)\b/i],
   ] as const
-  const mentioned = extras.filter(([,pattern])=>pattern.test(text)).map(([name])=>name)
+  // Positive or optional unverified needs only. An explicit negation
+  // must not become a positive "ask the venue" prompt. Mixed lists with
+  // unclear scope abstain, separate clauses preserve independent needs.
+  const extraClauses = clauses.flatMap(c=>c.split(/\bbut\b|\band\s+(?=(?:no|not|without)\b)/i))
+  const negativeExtra = /\b(?:no|not|without|exclude|excluded|unneeded|unnecessary|skip|never|neither)\b|don['’]t|doesn['’]t/i
+  const mentioned = extras.filter(([,pattern])=>extraClauses.some(c=>pattern.test(c)&&!negativeExtra.test(c))).map(([name])=>name)
   if(mentioned.length) notes.push('Confirm separately (not verified search filters): '+mentioned.join(', ')+'.')
   // US launch currency is explicit. Never convert foreign currencies or partial
   // prices; do not treat hourly/per-person rates or ranges as total budgets.
-  const budgetMention = /[$₹€£]|\b(?:budget|price|cost|under|below|INR|USD|EUR|GBP|CAD|AUD|rupees?|dollars?)\b|\b\d+(?:[.,]\d+)*\s*(?:k|lakhs?|lacs?|crores?)\b/i.test(text)
-  if (budgetMention) {
+  const budgetMention = /[$₹€£]|\b(?:budget|price|cost|under|below|INR|USD|EUR|GBP|CAD|AUD|rupees?|dollars?)\b|\b\d+(?:[.,]\d+)*\s*(?:k|lakhs?|lacs?|crores?)\b/i
+  if (budgetMention.test(text)) {
     const money = /(?:US\$|\$|\bUSD\b)\s*([0-9][0-9,]*(?:\.\d+)?)(?:\s*(k)\b)?|\b([0-9][0-9,]*(?:\.\d+)?)(?:\s*(k)\b)?\s*(?:USD|US dollars?)\b/gi
     const matches = [...text.matchAll(money)]
-    if(matches.length===1 && !/[₹€£]|\b(?:INR|EUR|GBP|CAD|AUD|NZD|MXN|rupees?|or|between|per|hourly|daily|each|prefer|maybe|not|plus|taxes|excluding)\b|\b(?:CA|AU|NZ|S)\$/i.test(text)){
+    // Keep independent preferences out of budget ambiguity. Foreign
+    // currencies, multiple amounts, unit prices and conditional total
+    // qualifications remain unsafe, even if stated in another clause.
+    const globalUnsafe=/[₹€£]|\b(?:INR|EUR|GBP|CAD|AUD|NZD|MXN|rupees?|per|hourly|daily|each|plus|taxes|excluding)\b|\b(?:CA|AU|NZ|S)\$/i
+    const budgetAmbiguous=clauses.some(c=>budgetMention.test(c)&&/\b(?:or|between|prefer(?:red|ably)?|maybe|not|no|without|optional|either)\b/i.test(uncertaintyText(c)))
+    if(matches.length===1&&!globalUnsafe.test(text)&&!budgetAmbiguous){
       const m=matches[0], before=text.slice(0,m.index).trimEnd(), after=text.slice(m.index+m[0].length)
       const amount=(m[1]??m[3]).replace(/,$/,'')
       const unit=(m[2]??m[4]??'').toLowerCase()
@@ -149,10 +173,12 @@ export function parseCatalogueBrief(raw: string): { fields: CatalogueBriefFields
   }
   // A single explicitly dated calendar day can prefill the draft for review.
   // Never use it as a venue-availability filter or resolve relative dates/ranges.
-  const dates = [...text.matchAll(/\b(\d{4})-(\d{2})-(\d{2})\b|\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/gi)]
+  const datePattern = /\b(\d{4})-(\d{2})-(\d{2})\b|\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b|\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(\d{1,2}),?\s+(\d{4})\b/gi
+  const dates=[...text.matchAll(datePattern)]
+  const dateAmbiguous=clauses.some(c=>{datePattern.lastIndex=0;return datePattern.test(c)&&/\b(?:or|between|through|until|from|maybe|not|before|after|within)\b/i.test(c)})
   let eventDateHint: string | undefined
-  if(dates.length===1 && !/\b\d{4}-\d{2}-\d{2}\s*[-–—]\s*\d|\b\d{1,2}\/\d{1,2}\/\d{4}\s*[-–—]\s*\d/i.test(text) && !/\b(?:or|between|through|until|from|next|tomorrow|maybe|not|before|after|within)\b|\d\s*[-–—]\s*\d{1,2}\/\d{1,2}/i.test(text)){
-    const m=dates[0], year=Number(m[1]??m[6]), month=Number(m[2]??m[4]), day=Number(m[3]??m[5])
+  if(dates.length===1 && !/\b\d{4}-\d{2}-\d{2}\s*[-–—]\s*\d|\b\d{1,2}\/\d{1,2}\/\d{4}\s*[-–—]\s*\d/i.test(text) && !dateAmbiguous && !/\b(?:next|tomorrow)\b|\d\s*[-–—]\s*\d{1,2}\/\d{1,2}/i.test(text)){
+    const m=dates[0], year=Number(m[1]??m[6]??m[9]), month=m[7]?['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'].indexOf(m[7].slice(0,3).toLowerCase())+1:Number(m[2]??m[4]), day=Number(m[3]??m[5]??m[8])
     const d=new Date(Date.UTC(year,month-1,day))
     if(year>=2000&&year<=2100&&d.getUTCFullYear()===year&&d.getUTCMonth()===month-1&&d.getUTCDate()===day)eventDateHint=d.toISOString().slice(0,10)
   }

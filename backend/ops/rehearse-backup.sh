@@ -24,6 +24,7 @@ keytool -importcert -noprompt -alias local -file "$ROOT/cert.pem" -keystore "$RO
 createdb source
 export SPRING_PROFILES_ACTIVE=pilot PORT=18089 SERVER_ADDRESS=127.0.0.1 IMAGE_STORAGE_PROVIDER=local DB_USERNAME=pilot DB_PASSWORD=local-only JWT_SECRET_BASE64=$(openssl rand -base64 32) INITIAL_ADMIN_EMAIL=qa-admin@example.test INITIAL_ADMIN_PASSWORD=local-only-admin-123 CORS_ALLOWED_ORIGINS=https://localhost:5173
 if [ "${OPERATOR_BROWSER_SMOKE:-0}" = 1 ] || [ "${BUDGET_BROWSER_SMOKE:-0}" = 1 ] || [ "${OWNER_BROWSER_SMOKE:-0}" = 1 ] || [ "${ADMIN_BROWSER_SMOKE:-0}" = 1 ]; then export CORS_ALLOWED_ORIGINS=https://127.0.0.1:18765; fi
+if [ "${INTEGRATED_BROWSER_SMOKE:-0}" = 1 ]; then export CORS_ALLOWED_ORIGINS=https://127.0.0.1:18765,https://127.0.0.1:18766,https://127.0.0.1:18767; fi
 start_app() {
  export DB_URL="jdbc:postgresql://localhost:15441/$1?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory" IMAGE_STORAGE_LOCAL_PATH="$2"
  java -Djavax.net.ssl.trustStore="$ROOT/trust.jks" -Djavax.net.ssl.trustStorePassword=localtest -jar backend/target/venuelookup-backend-0.0.1-SNAPSHOT.jar > "$ROOT/app.log" 2>&1 &
@@ -86,6 +87,25 @@ SQL
 fi
 if [ "${ADMIN_BROWSER_SMOKE:-0}" = 1 ]; then
   REAL_SMOKE_API=http://127.0.0.1:18089 node frontend-ops/smoke-admin.cjs
+  exit 0
+fi
+if [ "${INTEGRATED_BROWSER_SMOKE:-0}" = 1 ]; then
+  psql -X -v ON_ERROR_STOP=1 <<'SQL'
+INSERT INTO venues(id,owner_profile_id,name,venue_type,street_address,city,state_code,country_code,description,pricing_unit,price,capacity,indoor,status)
+VALUES ('a1000000-0000-4000-8000-000000000001','44444444-4444-4444-4444-444444444444','Synthetic Austin Over Budget','Meeting room','Test address 1','Austin','TX','US','Business meeting','HOUR',100,50,true,'APPROVED'),
+('a1000000-0000-4000-8000-000000000002','44444444-4444-4444-4444-444444444444','Synthetic Austin Unknown Budget','Meeting room','Test address 2','Austin','TX','US','Business meeting','HOUR',100,50,true,'APPROVED');
+INSERT INTO venue_event_types(venue_id,event_type) VALUES ('a1000000-0000-4000-8000-000000000001','Corporate Event'),('a1000000-0000-4000-8000-000000000002','Corporate Event');
+INSERT INTO enquiry_owner_verifications(id,venue_id,owner_profile_id) VALUES ('a2000000-0000-4000-8000-000000000001','a1000000-0000-4000-8000-000000000001','44444444-4444-4444-4444-444444444444');
+INSERT INTO venue_usd_budget_floors(venue_id,verification_id,minimum_total_usd_cents,source_url,reviewed_on) VALUES ('a1000000-0000-4000-8000-000000000001','a2000000-0000-4000-8000-000000000001',250100,'https://example.test/over-budget',current_date);
+INSERT INTO venues(id,owner_profile_id,name,venue_type,street_address,city,state_code,country_code,description,pricing_unit,price,capacity,indoor,status)
+SELECT gen_random_uuid(),'44444444-4444-4444-4444-444444444444',
+  CASE WHEN n=31 THEN 'Synthetic Z Telescope Terrace' ELSE 'Synthetic Boulder Room '||lpad(n::text,2,'0') END,
+  'Event space','Synthetic address '||n,'Boulder','CO','US',
+  CASE WHEN n=31 THEN 'Astrophotography rooftop telescopes' ELSE 'General event room' END,
+  'HOUR',100,60,true,'APPROVED' FROM generate_series(1,31) n;
+INSERT INTO venue_event_types(venue_id,event_type) SELECT id,'Workshop' FROM venues WHERE city='Boulder' AND state_code='CO' AND country_code='US';
+SQL
+  REAL_SMOKE_API=http://127.0.0.1:18089 node frontend-ops/smoke-integrated.cjs
   exit 0
 fi
 OLD=$(login qa-customer@example.test)

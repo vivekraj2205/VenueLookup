@@ -24,6 +24,10 @@ jobs:
         run: npm ci
       - name: Run frontend tests
         run: npm test
+      - name: Check synthetic intent acceptance fields
+        run: |
+          node research/intent-evaluation/evaluate-acceptance.mjs
+          node research/intent-evaluation/evaluate-acceptance.mjs ./acceptance-validation.json
       - name: Lint
         run: npm run lint
       - name: Build sample demo
