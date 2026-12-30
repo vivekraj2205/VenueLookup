@@ -1,3 +1,5 @@
+import { CATALOGUE_CANDIDATE_LIMIT } from './account-enquiry.ts'
+
 // One bounded, in-memory worker per mounted search panel. No storage or query cache.
 export type SemanticInput = { text: string; embedding?: unknown | null }
 export type LocalSemanticResult = { scores: number[]; computedCandidates: number }
@@ -36,7 +38,7 @@ export class SemanticSession {
   }
 
   score(query: string, candidates: SemanticInput[]): Promise<LocalSemanticResult | undefined> {
-    if (!query.trim() || query.length > 600 || !candidates.length || candidates.length > 30) return Promise.resolve(undefined)
+    if (!query.trim() || query.length > 600 || !candidates.length || candidates.length > CATALOGUE_CANDIDATE_LIMIT) return Promise.resolve(undefined)
     // At most one request in flight. Superseding a request kills its worker.
     if (this.pending || this.runs >= this.limits.maxRuns) this.dispose()
     clearTimeout(this.idle)
@@ -59,7 +61,7 @@ export class SemanticSession {
         const scores = data?.scores
         if (!Array.isArray(scores) || scores.length !== count ||
             !scores.every(item => typeof item === 'number' && Number.isFinite(item) && item >= -1 && item <= 1) ||
-            !Number.isSafeInteger(data.computedCandidates) || data.computedCandidates < 0 || data.computedCandidates > count) {
+            !Number.isSafeInteger(data.computedCandidates) || data.computedCandidates < 0 || data.computedCandidates > Math.min(count, 30)) {
           fail()
           return
         }

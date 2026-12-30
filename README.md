@@ -211,6 +211,8 @@ sign-in, but never saves automatically or replaces an existing draft.
 `GET /api/v1/venues/shortlist?city=Austin&state=TX&guestCount=30&layout=BANQUET&outsideCateringRequired=true`
 is read-only and returns public catalogue information. Optional parameters are `event=Corporate%20Event`, `space=indoor`, and repeated `amenities=Parking&amenities=Wi-Fi` (canonical listing labels). Only the reviewed structured filters are sent. Optional `budgetUsdCents=50000` ($500.00, exact integer cents, 1–1,000,000,000) is echoed as `budgetLimitUsdCents`; a fresh reviewed lower bound appears as `budgetFloor` with explicit currency USD, source and review date. The API echoes applied event, setting and amenity matches; the client refuses to label results from an older backend as matching filters it ignored. There is no automatic saving, actual availability, confirmed price, external AI cost, or automatic switch to demo results if the API fails. The default public demo stays sample-only.
 
+A natural-language brief uses the expanded candidate endpoint with the same hard constraints and at most 90 eligible rows (one extra row probes truncation). The browser ranks the whole returned pool, shows up to five matches, and explicitly warns if more rows exist. Optional local AI can score the entire pool using current precomputed vectors and at most 30 uncached venue embeddings; excess misses or worker failure use keyword relevance for the whole pool. This is bounded retrieval, not a guaranteed global top five. No raw brief or query embedding is transmitted.
+
 ### Hosted preview preparation
 
 Use the [zero-cost hosted pilot guide](backend/docs/hosted-pilot.md) for the

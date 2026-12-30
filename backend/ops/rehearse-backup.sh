@@ -99,11 +99,23 @@ INSERT INTO enquiry_owner_verifications(id,venue_id,owner_profile_id) VALUES ('a
 INSERT INTO venue_usd_budget_floors(venue_id,verification_id,minimum_total_usd_cents,source_url,reviewed_on) VALUES ('a1000000-0000-4000-8000-000000000001','a2000000-0000-4000-8000-000000000001',250100,'https://example.test/over-budget',current_date);
 INSERT INTO venues(id,owner_profile_id,name,venue_type,street_address,city,state_code,country_code,description,pricing_unit,price,capacity,indoor,status)
 SELECT gen_random_uuid(),'44444444-4444-4444-4444-444444444444',
-  CASE WHEN n=31 THEN 'Synthetic Z Telescope Terrace' ELSE 'Synthetic Boulder Room '||lpad(n::text,2,'0') END,
+  CASE WHEN n=90 THEN 'Synthetic Z Telescope Terrace' ELSE 'Synthetic Boulder Room '||lpad(n::text,2,'0') END,
   'Event space','Synthetic address '||n,'Boulder','CO','US',
-  CASE WHEN n=31 THEN 'Astrophotography rooftop telescopes' ELSE 'General event room' END,
-  'HOUR',100,60,true,'APPROVED' FROM generate_series(1,31) n;
+  CASE WHEN n=90 THEN 'Astrophotography rooftop telescopes' ELSE 'General event room' END,
+  'HOUR',100,60,true,'APPROVED' FROM generate_series(1,90) n;
 INSERT INTO venue_event_types(venue_id,event_type) SELECT id,'Workshop' FROM venues WHERE city='Boulder' AND state_code='CO' AND country_code='US';
+SQL
+  # Real pinned vectors for the large bounded pool, using only disposable approved public text.
+  : "${MODEL_DIR:?set pinned model assets directory for integrated coverage smoke}"
+  "${EMBED_PYTHON:-python3}" backend/ops/precompute_search_embeddings.py "$MODEL_DIR" --limit 200 --apply
+  # Distinct city with >90 eligible and no cached vectors. Prove fallback and visible truncation.
+  psql -X -v ON_ERROR_STOP=1 <<'SQL'
+INSERT INTO venues(id,owner_profile_id,name,venue_type,street_address,city,state_code,country_code,description,pricing_unit,price,capacity,indoor,status)
+SELECT gen_random_uuid(),'44444444-4444-4444-4444-444444444444','Synthetic Denver Room '||lpad(n::text,2,'0'),
+  'Event space','Synthetic address '||n,'Denver','CO','US',
+  CASE WHEN n=75 THEN 'Vintage jazz saxophone performance' ELSE 'General event room '||n END,
+  'HOUR',100,60,true,'APPROVED' FROM generate_series(1,91) n;
+INSERT INTO venue_event_types(venue_id,event_type) SELECT id,'Workshop' FROM venues WHERE city='Denver' AND state_code='CO' AND country_code='US';
 SQL
   REAL_SMOKE_API=http://127.0.0.1:18089 node frontend-ops/smoke-integrated.cjs
   exit 0

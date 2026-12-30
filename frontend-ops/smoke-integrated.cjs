@@ -58,7 +58,7 @@ const {chromium}=require('playwright');
     const u=new URL(res.url());assert(!u.searchParams.has('description')&&!u.searchParams.has('q')&&!u.searchParams.has('eventDateHint'));
     await customer.getByText(/Showing \d+ candidate venues|No approved venue matches/).waitFor();
     const rows=await customer.locator('.catalogue-result h4').allTextContents();
-    const item={q,filters:Object.fromEntries(u.searchParams),pool:body.candidates.map(x=>x.match.name),truncated:body.truncated,rows,ms:Math.round(performance.now()-started)};
+    const item={q,filters:Object.fromEntries(u.searchParams),pool:body.candidates.map(x=>x.match.name),truncated:body.truncated,cached:body.candidates.filter(x=>x.embedding).length,responseBytes:Buffer.byteLength(JSON.stringify(body)),rows,ms:Math.round(performance.now()-started)};
     report.push(item);queries.push(u);return item
   }
   const base='Board meeting in Austin, TX for 14 guests on 2027-02-14; under $2,500.; prefer parking.';
@@ -82,7 +82,16 @@ const {chromium}=require('playwright');
   assert(row.pool.includes('Synthetic Connected Business Hall'));assert(!row.pool.includes('Synthetic Austin Over Budget'));assert(!row.filters.amenity);
   assert.equal(await customer.getByRole('complementary',{name:'Ask the venue'}).getByText('DJ or live music',{exact:true}).count(),0);
   const coverage=await search('Event in Boulder, CO for 20 guests; astrophotography rooftop telescopes');
-  assert.equal(coverage.pool.length,30);assert.equal(coverage.truncated,true);assert(!coverage.pool.includes('Synthetic Z Telescope Terrace'));await customer.getByText(/More eligible venues exist/).waitFor();
+  assert.equal(coverage.pool.length,90);assert.equal(coverage.truncated,false);assert.equal(coverage.pool[89],'Synthetic Z Telescope Terrace');assert.equal(coverage.rows[0],'Synthetic Z Telescope Terrace');assert.equal(coverage.cached,90);
+  await customer.getByText('Optional local AI ranking',{exact:false}).click();
+  const coverageAi=await search('Event in Boulder, CO for 20 guests; stargazing and night sky photography');
+  await customer.getByText('Local AI and keyword relevance',{exact:false}).waitFor();
+  assert.equal(coverageAi.pool.length,90);assert.equal(coverageAi.rows[0],'Synthetic Z Telescope Terrace');
+  await customer.getByText('Reused 90 cached venue embeddings.',{exact:false}).waitFor();
+  const overflow=await search('Event in Denver, CO for 20 guests; vintage jazz saxophone performance');
+  assert.equal(overflow.pool.length,90);assert.equal(overflow.truncated,true);assert.equal(overflow.cached,0);assert.equal(overflow.rows[0],'Synthetic Denver Room 75');
+  await customer.getByText(/AI unavailable; keyword relevance/).waitFor();await customer.getByText(/More eligible venues exist/).waitFor();
+  await customer.getByText('Optional local AI ranking',{exact:false}).click();
   const zero=await search('Event in Austin, TX for 1000 guests');assert.equal(zero.pool.length,0);
   // Real optional model on same customer origin, compare ranked fit to expected.
   await customer.getByText('Optional local AI ranking',{exact:false}).click();

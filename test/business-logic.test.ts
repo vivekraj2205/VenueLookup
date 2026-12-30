@@ -469,9 +469,14 @@ test('expanded candidate pool validates bounds, eligibility, and private request
     return Response.json(valid)
   })
   assert.deepEqual(await api.candidates(brief), valid)
+  const wider = Array.from({length:90},(_,i)=>({...candidate,match:{...match,venueId:'00000000-0000-4000-8000-'+String(i).padStart(12,'0')}}))
+  for (const truncated of [false,true]) {
+    const result = await createAccountEnquiryApi('https://venue.example', async()=>Response.json({candidates:wider,truncated})).candidates(brief)
+    assert.equal(result.candidates.length,90)
+  }
   for (const bad of [
     {...valid,truncated:true}, {...valid,candidates:[candidate,candidate]},
-    {...valid,candidates:Array(31).fill(candidate)}, {...valid,candidates:[{...candidate,relevanceText:'x'.repeat(2163)}]},
+    {...valid,candidates:[...wider,{...candidate,match:{...match,venueId:"11111111-1111-4111-8111-111111111111"}}]}, {...valid,candidates:[{...candidate,relevanceText:'x'.repeat(2163)}]},
     {...valid,candidates:[{...candidate,match:{...match,generalCapacity:59}}]},
     {...valid,candidates:[{...candidate,match:{...match,city:'Mumbai'}}]},
   ]) {
@@ -799,4 +804,23 @@ test('preferably is optional and the explicit Oregon postal code is not a disjun
  const x=p('Engagement in Portland, OR for 45 people; under $700')
  assert.equal(x.fields.event,'Engagement');assert.equal(x.fields.state,'OR');assert.equal(x.fields.budgetUsd,'700.00')
  assert.equal(p('Wedding or engagement in Portland, OR for 45 people').fields.event,'')
+})
+
+test('wide pool ranking accepts a whole vector but rejects inference count beyond budget', async () => {
+  const { SemanticSession } = await import('../src/business/semantic-session.ts')
+  const ports: any[] = []
+  const session = new SemanticSession(()=>{
+    const p={onmessage:null,onerror:null,onmessageerror:null,last:null,postMessage(data:unknown){this.last=data},terminate(){}}
+    ports.push(p);return p as unknown as Worker
+  })
+  const inputs=Array.from({length:90},(_,i)=>({text:'space '+i}))
+  assert.equal(await session.score('brief',[...inputs,{text:'extra'}]),undefined)
+  assert.equal(ports.length,0)
+  const accepted=session.score('brief',inputs)
+  ports[0].onmessage({data:{requestId:ports[0].last.requestId,scores:Array(90).fill(.5),computedCandidates:30}})
+  assert.equal((await accepted)?.scores.length,90)
+  const rejected=session.score('brief',inputs)
+  ports[0].onmessage({data:{requestId:ports[0].last.requestId,scores:Array(90).fill(.5),computedCandidates:31}})
+  assert.equal(await rejected,undefined)
+  session.dispose()
 })

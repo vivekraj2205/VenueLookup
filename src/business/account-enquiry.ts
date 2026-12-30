@@ -112,6 +112,7 @@ export type CatalogueMatch = {
 }
 
 export type CatalogueCandidate = { match: CatalogueMatch; relevanceText: string; embedding?: unknown }
+export const CATALOGUE_CANDIDATE_LIMIT = 90
 export type CatalogueCandidatePool = { candidates: CatalogueCandidate[]; truncated: boolean }
 
 function validBudgetFloor(floor: NonNullable<CatalogueMatch['budgetFloor']>): boolean {
@@ -233,8 +234,8 @@ export function createAccountEnquiryApi(origin: string, request = globalThis.fet
       const response = await call(`/venues/shortlist/candidates?${catalogueSearchParams(brief)}`)
       requireOk(response)
       const data = await response.json() as CatalogueCandidatePool
-      if (!data || !Array.isArray(data.candidates) || data.candidates.length > 30 ||
-        typeof data.truncated !== 'boolean' || (data.truncated && data.candidates.length !== 30) ||
+      if (!data || !Array.isArray(data.candidates) || data.candidates.length > CATALOGUE_CANDIDATE_LIMIT ||
+        typeof data.truncated !== 'boolean' || (data.truncated && data.candidates.length !== CATALOGUE_CANDIDATE_LIMIT) ||
         data.candidates.some(candidate => !candidate || !checkCatalogueMatch(brief, candidate.match) ||
           typeof candidate.relevanceText !== 'string' || candidate.relevanceText.length > 2162) ||
         new Set(data.candidates.map(candidate => candidate.match.venueId)).size !== data.candidates.length) {

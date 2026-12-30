@@ -12,7 +12,7 @@ const {chromium}=require('playwright');
  const received=new Map(), errors=[], offsite=[], queries=[];
  let failModel=false, cacheMode='normal';
  const manifest=JSON.parse(fs.readFileSync(path.resolve(__dirname,'semantic-assets.json'),'utf8'));
- const immutable=new Set([...Object.keys(manifest),'semantic-worker-v3.mjs'].map(n=>'/semantic-v1/'+n));
+ const immutable=new Set([...Object.keys(manifest),'semantic-worker-v4.mjs'].map(n=>'/semantic-v1/'+n));
  const builtHeaders=fs.readFileSync(root+'/_headers','utf8');
  const cachePaths=[...builtHeaders.matchAll(/^([^\s]+)\n  Cache-Control: public, max-age=31536000, immutable$/gm)].map(m=>m[1]);
  assert.deepEqual(new Set(cachePaths),immutable,'only exact pinned static paths may be cached');

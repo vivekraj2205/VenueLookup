@@ -103,7 +103,7 @@ The hosted pilot can now use the same pinned quantized MiniLM locally in a
 dedicated browser worker. The default demo and the default hosted build ship
 no weights or WASM runtime; both remain usable without a model. The authorized
 API endpoint GET /api/v1/venues/shortlist/candidates uses the same hard filters
-and evidence rules as the standard five-result endpoint. It returns at most 30
+and evidence rules as the standard five-result endpoint. It returns at most 90
 approved candidates (plus a truncation boolean determined by probing one extra
 row), each with public listing type and at most 1000 characters of its already
 public description. Prices, addresses, owner IDs and private notes are excluded
@@ -127,8 +127,7 @@ of unlimited free transfer. Use versioned assets and respect host bandwidth
 limits. Avoid logging model input or output; do not send private data.
 
 The opt-in checkbox requests local AI ranking only after the user reviews
-structured constraints. The worker caps each input to 128 tokens, at most 30
-candidates, one WASM thread and a 45-second per-request deadline. The app falls back
+structured constraints. The worker caps each input to 128 tokens, at most 90 candidates with at most 30 uncached embeddings, one WASM thread and a 45-second per-request deadline. The app falls back
 to keyword relevance on failure, invalid scores or timeout, and to the
 standard shortlist if the candidate API is unavailable. AI similarity never
 overrides eligibility or known/unknown evidence tiers. We use the original
@@ -169,15 +168,13 @@ audit of bundled native code or all model training data.
 The same opt-in browser search now supports revision-bound, operator-computed
 venue vectors. PostgreSQL V17 stores only a 384-byte signed integer vector,
 exact SHA-256 of the public listing text projection, fixed model revision and
-timestamp per venue. A 384-byte vector is 512 base64 characters, at most ~15 KiB
-of vector data per 30-candidate response (plus field names/model/digest).
+timestamp per venue. A 384-byte vector is 512 base64 characters, at most ~45 KiB of vector data per 90-candidate response (plus field names/model/digest).
 No pgvector extension, model runtime or inference service is required on the Java
 host. The model stays lazy and optional in the browser. Regular shortlist still
 returns five unchanged match objects; the expanded endpoint has an optional
 embedding per eligible row. Server and worker independently check exact text and
-revision; zero, malformed, stale and mismatched vectors are ignored. The worker
-computes only missing candidates in its existing bounded local budget; if it
-cannot finish, the complete keyword fallback remains usable. Ranking never
+revision; zero, malformed, stale and mismatched vectors are ignored. The worker validates the entire pool before inference and
+computes at most 30 missing candidates; more misses cause complete keyword fallback, never partial scoring. A timeout or other failure also uses complete keyword fallback. Ranking never
 overrides eligibility, approval, uncertain fact tiers or the five-result cap.
 
 ### Operator workflow (authorized database only)

@@ -51,13 +51,12 @@ diagnostic, not a service SLA or measured production accuracy.
 
 ## Remaining gates
 
-The 31-venue same-tier Boulder fixture demonstrates the current limitation:
+The original Dec 30 31-venue same-tier Boulder fixture demonstrated the earlier limit:
 SQL returns 30 names before local relevance scoring. The deliberately most
 relevant alphabetically 31st venue is missing, and only five of those 30 are
 displayed. Candidate inclusion is separate from ranking quality. The UI
 reports a truncated pool; this is **not** full-catalogue semantic retrieval.
-Improve candidate coverage and independently assess useful shortlist recall
-and ranking before launch. Unsupported needs such as decor, meal/DJ requests,
+The next increment expands that pool; see [coverage results](COVERAGE-UAT.md) for the new bounds and actual tests. Independently assess useful shortlist recall and ranking before launch. Unsupported needs such as decor, meal/DJ requests,
 duration and discount are visible for confirmation; they are not currently
 persisted or shared, as the interface states. Written hundreds, misspellings,
 ambiguous dates/preferences and unsupported amenities still need review.
@@ -68,7 +67,9 @@ To reproduce: build customer pilot (semantic assets pinned) for
 `https://127.0.0.1:18765`, owner workspace for `https://127.0.0.1:18766`,
 operator workspace for `https://127.0.0.1:18767`. Use the disposable rehearsal
 prerequisites in the backend docs and run `INTEGRATED_BROWSER_SMOKE=1` with
-`backend/ops/rehearse-backup.sh`. It exits before the separate backup check
+`backend/ops/rehearse-backup.sh` (the updated coverage rehearsal also requires
+`MODEL_DIR` and an offline precompute Python environment as documented in
+[coverage results](COVERAGE-UAT.md)). It exits before the separate backup check
 because it changes synthetic fixture counts. The harness uses a role-specific
 edge allowlist; real hosting must enforce equivalent origin, TLS and
 authorization boundaries.

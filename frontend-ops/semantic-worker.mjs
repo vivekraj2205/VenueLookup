@@ -37,9 +37,8 @@ self.onmessage = async ({data}) => {
   const {requestId, query, candidates} = data
   try {
     if (!Number.isSafeInteger(requestId) || typeof query !== 'string' || !query.trim() || query.length > 600 ||
-        !Array.isArray(candidates) || candidates.length < 1 || candidates.length > 30 ||
+        !Array.isArray(candidates) || candidates.length < 1 || candidates.length > 90 ||
         candidates.some(c => !c || typeof c.text !== 'string' || c.text.length > 2162)) throw Error('Invalid input')
-    await initialize()
     async function embed(text) {
       // The pinned BERT model uses [CLS]/[SEP]. Preserve SEP on right truncation.
       const ids = [101, ...tokenizer.encode(text,{add_special_tokens:false}).ids.slice(0,126),102]
@@ -76,12 +75,17 @@ self.onmessage = async ({data}) => {
       if (!Number.isFinite(norm) || norm===0) return undefined
       return Float64Array.from(bytes,x=>x/norm)
     }
+    // Check every cache entry before starting inference. Either score the entire
+    // eligible pool on the same scale, or fall back to keyword ranking for all of it.
+    // Never quietly score only the alphabetically first 30, nor run >30 uncached models.
+    const vectors = await Promise.all(candidates.map(cached))
+    const computedCandidates = vectors.filter(v => !v).length
+    if (computedCandidates > 30) throw Error('Candidate cache incomplete')
+    await initialize()
     const q = await embed(query)
     const scores=[]
-    let computedCandidates=0
-    for (const candidate of candidates) {
-      let v = await cached(candidate)
-      if (!v) { v=await embed(candidate.text); computedCandidates++ }
+    for (const [index, candidate] of candidates.entries()) {
+      const v = vectors[index] ?? await embed(candidate.text)
       const score=q.reduce((sum,x,i)=>sum+x*v[i],0)
       if (!Number.isFinite(score)) throw Error('Invalid score')
       scores.push(Math.max(-1,Math.min(1,score)))

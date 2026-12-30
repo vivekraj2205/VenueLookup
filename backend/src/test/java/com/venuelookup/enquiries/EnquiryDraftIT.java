@@ -217,7 +217,7 @@ class EnquiryDraftIT {
     @Test
     void expandedCandidatePoolUsesSameEligibilityAndBoundedPublicProjection() throws Exception {
         String city = "Pool" + UUID.randomUUID().toString().substring(0, 8);
-        for (int i = 0; i < 32; i++) {
+        for (int i = 0; i < 92; i++) {
             UUID id = seedVenue("APPROVED");
             jdbc.update("UPDATE venues SET city=?,name=?,description=? WHERE id=?",
                     city, "Room %02d".formatted(i), "Public listing " + i, id);
@@ -233,11 +233,12 @@ class EnquiryDraftIT {
         assertEquals(200, response.statusCode(), response.body());
         var pool = json.readTree(response.body());
         assertEquals(true, pool.get("truncated").asBoolean());
-        assertEquals(30, pool.get("candidates").size());
+        assertEquals(90, pool.get("candidates").size());
         assertEquals(original.get(0), pool.get("candidates").get(0).get("match"));
         assertEquals("Loft. Public listing 0", pool.get("candidates").get(0).get("relevanceText").asText());
         assertEquals(true, pool.get("candidates").get(0).get("match").get("needsConfirmation").asBoolean());
-        assertEquals("Room 29", pool.get("candidates").get(29).get("match").get("name").asText());
+        assertEquals("Room 89", pool.get("candidates").get(89).get("match").get("name").asText());
+        assertEquals("Room 30", pool.get("candidates").get(30).get("match").get("name").asText());
         assertTrue(!response.body().contains("PRIVATE_PENDING"));
         assertTrue(!response.body().contains("AAA too small"));
         assertTrue(!response.body().contains("ownerProfileId"));

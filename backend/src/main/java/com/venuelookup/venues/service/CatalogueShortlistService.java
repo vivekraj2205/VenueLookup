@@ -18,6 +18,7 @@ public class CatalogueShortlistService {
 
 	public enum Layout { UNSPECIFIED, BANQUET, STANDING }
 
+	private static final int CANDIDATE_LIMIT = 90;
 	private final JdbcTemplate jdbc;
 
 	public CatalogueShortlistService(JdbcTemplate jdbc) {
@@ -32,8 +33,8 @@ public class CatalogueShortlistService {
 
     public CatalogueCandidatePool candidates(String city, String state, int guestCount, Layout layout, boolean outsideCateringRequired,
             String event, String space, List<String> amenities, Long budgetUsdCents) {
-        var rows = query(city, state, guestCount, layout, outsideCateringRequired, event, space, amenities, budgetUsdCents, 31);
-        return new CatalogueCandidatePool(rows.stream().limit(30).toList(), rows.size() > 30);
+        var rows = query(city, state, guestCount, layout, outsideCateringRequired, event, space, amenities, budgetUsdCents, CANDIDATE_LIMIT + 1);
+        return new CatalogueCandidatePool(rows.stream().limit(CANDIDATE_LIMIT).toList(), rows.size() > CANDIDATE_LIMIT);
     }
 
     private List<CatalogueCandidatePool.Candidate> query(String city, String state, int guestCount, Layout layout, boolean outsideCateringRequired,

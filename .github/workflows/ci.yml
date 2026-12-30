@@ -66,7 +66,7 @@ jobs:
           grep -q "connect-src 'self';" dist-operator/_headers
           grep -q 'Cache-Control: no-store' dist-operator/_headers
           grep -q 'Private catalogue operator' dist-operator/index.html
-          ! grep -r -E 'alex@demo.com|venue-lookup-bookings|images.unsplash.com|semantic-worker-v3' dist-operator/assets
+          ! grep -r -E 'alex@demo.com|venue-lookup-bookings|images.unsplash.com|semantic-worker-v[0-9]' dist-operator/assets
           ! grep -r 'Catalogue evidence' dist/assets
           if VITE_PILOT_MODE=1 npm run build; then exit 1; fi
           if VITE_ENQUIRY_API_ORIGIN=http://operator.example.test npm run build; then exit 1; fi
@@ -82,7 +82,7 @@ jobs:
           grep -q "connect-src 'self';" dist-owner/_headers
           grep -q 'Cache-Control: no-store' dist-owner/_headers
           grep -q 'Private owner workspace' dist-owner/index.html
-          ! grep -r -E 'alex@demo.com|venue-lookup-bookings|images.unsplash.com|semantic-worker-v3|Catalogue evidence' dist-owner/assets
+          ! grep -r -E 'alex@demo.com|venue-lookup-bookings|images.unsplash.com|semantic-worker-v[0-9]|Catalogue evidence' dist-owner/assets
           ! grep -r 'Manage your venues' dist/assets
           if VITE_OPERATOR_MODE=1 npm run build; then exit 1; fi
           if VITE_PILOT_MODE=1 npm run build; then exit 1; fi

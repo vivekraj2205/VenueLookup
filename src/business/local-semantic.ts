@@ -4,7 +4,7 @@ import { SemanticSession } from './semantic-session.ts'
 
 export const localSemanticEnabled = import.meta.env.VITE_LOCAL_SEMANTIC === '1'
 export function createLocalSemanticSession() {
-  return new SemanticSession(() => new Worker(new URL('/semantic-v1/semantic-worker-v3.mjs', window.location.origin), {type:'module'}))
+  return new SemanticSession(() => new Worker(new URL('/semantic-v1/semantic-worker-v4.mjs', window.location.origin), {type:'module'}))
 }
 export function localSemanticScores(session: SemanticSession, query: string, candidates: CatalogueCandidate[]) {
   if (!localSemanticEnabled || document.visibilityState === 'hidden') return Promise.resolve(undefined)

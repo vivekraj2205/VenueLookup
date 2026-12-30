@@ -60,7 +60,12 @@ The pilot sends no raw event description. The response echoes
 unconditional reviewed minimum above the requested limit is excluded;
 unknown or lower/equal floors are not proof of affordability. No legacy
 price or conversion is used. The optional local model only reranks eligible
-candidates and never overrides those hard filters.
+candidates and never overrides those hard filters. The expanded endpoint is
+bounded to 90 eligible rows with a one-row overflow probe, returns `truncated`,
+and must be treated as a bounded pool, not a global top five. Score all returned
+rows or fall back to keyword ranking for the whole pool; never combine partial
+AI scores with unscored rows. Precomputed exact-text vectors keep live inference
+bounded at 30 uncached venue embeddings.
 
 ## Booking fields
 
