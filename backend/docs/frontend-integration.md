@@ -104,3 +104,31 @@ Only `ACCEPTED` requests reserve a time slot. Pending requests may overlap; if o
 Owner listing creation/update uses `POST`/`PUT /api/v1/owner/venues`; images use multipart upload with required `altText`, plus dedicated reorder/delete routes. Owners list their own venues and resubmit rejected listings. Admin moderation is under `/api/v1/admin/venues`.
 
 The frontend `Booking` records have a backend equivalent, but the live frontend still uses its own localStorage copies and demo role switching. Do not mix those simulated records or payment states with authenticated API data. Saved-venue browser state, comparison state, and planner scores remain local-only. This API has no review records, so ratings and review counts must stay unset/zero.
+
+### Private owner workspace (isolated build)
+
+Build with `VITE_OWNER_MODE=1 VITE_PUBLIC_BASE=/ VITE_ENQUIRY_API_ORIGIN=https://owner.example.test npm run build`.
+Serve only the generated `dist-owner` from the configured private HTTPS origin, with the
+same-origin API reverse proxy and no-store/noindex headers. Do not combine with
+customer, operator, or semantic builds. Replace the example host with the actual
+authorized private origin. The UI checks the authenticated OWNER role on login
+and /auth/me; the backend still enforces role and resource ownership on each call.
+
+Invited owners can sign in, list their own records, submit a US venue, edit, resubmit
+a rejected listing, upload authorized images, and view separately consented
+event requests. Owner rate/discount fields are claims required by the existing
+write DTO, not verified quotes or independently reviewed minimum spend. The
+customer budget matcher continues to use only current verified USD floors.
+Unclassified legacy rows cannot be edited through this workspace. Image order and
+deletion remain API-only (the list response does not expose image database IDs).
+Owner registration is an operator-controlled invitation procedure; no open
+registration, fake role switch, customer contact details, messaging or booking.
+The workspace clears memory on sign-out/pagehide, requests are not automatically
+retried, and failed writes require reloading the server record.
+
+For disposable local verification, run `OWNER_BROWSER_SMOKE=1` with
+`backend/ops/rehearse-backup.sh` after building the owner workspace for
+`https://127.0.0.1:18765` and providing the same test-only PostgreSQL/JDK/Chromium
+prerequisites as the customer smoke. This exercises the owner browser through
+a same-origin HTTPS proxy with actual Spring Boot and TLS PostgreSQL on
+synthetic data; it exits before the backup run because it changes fixture counts.

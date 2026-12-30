@@ -23,7 +23,7 @@ cp "$ROOT/cert.pem" "$ROOT/db/cert.pem"; cp "$ROOT/key.pem" "$ROOT/db/key.pem"; 
 keytool -importcert -noprompt -alias local -file "$ROOT/cert.pem" -keystore "$ROOT/trust.jks" -storepass localtest >/dev/null
 createdb source
 export SPRING_PROFILES_ACTIVE=pilot PORT=18089 SERVER_ADDRESS=127.0.0.1 IMAGE_STORAGE_PROVIDER=local DB_USERNAME=pilot DB_PASSWORD=local-only JWT_SECRET_BASE64=$(openssl rand -base64 32) INITIAL_ADMIN_EMAIL=qa-admin@example.test INITIAL_ADMIN_PASSWORD=local-only-admin-123 CORS_ALLOWED_ORIGINS=https://localhost:5173
-if [ "${OPERATOR_BROWSER_SMOKE:-0}" = 1 ] || [ "${BUDGET_BROWSER_SMOKE:-0}" = 1 ]; then export CORS_ALLOWED_ORIGINS=https://127.0.0.1:18765; fi
+if [ "${OPERATOR_BROWSER_SMOKE:-0}" = 1 ] || [ "${BUDGET_BROWSER_SMOKE:-0}" = 1 ] || [ "${OWNER_BROWSER_SMOKE:-0}" = 1 ]; then export CORS_ALLOWED_ORIGINS=https://127.0.0.1:18765; fi
 start_app() {
  export DB_URL="jdbc:postgresql://localhost:15441/$1?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory" IMAGE_STORAGE_LOCAL_PATH="$2"
  java -Djavax.net.ssl.trustStore="$ROOT/trust.jks" -Djavax.net.ssl.trustStorePassword=localtest -jar backend/target/venuelookup-backend-0.0.1-SNAPSHOT.jar > "$ROOT/app.log" 2>&1 &
@@ -71,6 +71,19 @@ printf 'unreferenced synthetic' > "$ROOT/images/99999999-9999-9999-9999-99999999
 login(){ curl --noproxy '*' -fsS -H 'Content-Type: application/json' --data "{\"email\":\"$1\",\"password\":\"local-only-admin-123\"}" http://127.0.0.1:18089/api/v1/auth/login | python -c 'import json,sys; print(json.load(sys.stdin)["accessToken"])'; }
 if [ "${BUDGET_BROWSER_SMOKE:-0}" = 1 ]; then REAL_SMOKE_API=http://127.0.0.1:18089 node frontend-ops/smoke-budget.cjs; fi
 if [ "${OPERATOR_BROWSER_SMOKE:-0}" = 1 ]; then REAL_SMOKE_API=http://127.0.0.1:18089 node frontend-ops/smoke-operator.cjs; fi
+if [ "${OWNER_BROWSER_SMOKE:-0}" = 1 ]; then
+  psql -X -v ON_ERROR_STOP=1 <<'SQL'
+INSERT INTO users(id,email,display_name,role,password_hash)
+SELECT '30303030-3030-3030-3030-303030303030','qa-other-owner@example.test','Other Synthetic Owner','OWNER',password_hash FROM users WHERE email='qa-admin@example.test';
+INSERT INTO venue_owner_profiles(id,user_id,business_name) VALUES ('40404040-4040-4040-4040-404040404040','30303030-3030-3030-3030-303030303030','Other synthetic owner');
+INSERT INTO venue_fit_facts(venue_id,banquet_capacity,capacity_source_url,reviewed_on)
+VALUES ('55555555-5555-5555-5555-555555555555',60,'https://example.test/synthetic-capacity',current_date);
+UPDATE enquiry_review_requests SET layout='BANQUET' WHERE reference='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+SQL
+  REAL_SMOKE_API=http://127.0.0.1:18089 node frontend-ops/smoke-owner.cjs
+  # Owner smoke intentionally changes only disposable data. Run separately from backup counts.
+  exit 0
+fi
 OLD=$(login qa-customer@example.test)
 stop_app
 age-keygen -o "$ROOT/identity.txt" >/dev/null 2>&1

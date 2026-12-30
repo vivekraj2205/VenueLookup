@@ -799,6 +799,33 @@ class EnquiryDraftIT {
         assertEquals(200,call("GET","/api/v1/venues/"+florida+"?country=US",null,null).statusCode());
     }
 
+    @Test
+    void ownerCanEditListingWithoutDuplicatingUnchangedAmenities() throws Exception {
+        UUID existing=seedVenue("PENDING");
+        String email=jdbc.queryForObject("SELECT u.email FROM users u JOIN venue_owner_profiles p ON p.user_id=u.id JOIN venues v ON v.owner_profile_id=p.id WHERE v.id=?",String.class,existing);
+        jdbc.update("UPDATE users SET password_hash=? WHERE email=?",passwordEncoder.encode("not-a-real-password-123"),email);
+        String owner=token(call("POST","/api/v1/auth/login",null,
+                "{\"email\":\""+email+"\",\"password\":\"not-a-real-password-123\"}"),200);
+        String payload="""
+            {"name":"US test room","type":"Loft","address":"42 Test Ave","city":"Austin","state":"TX",
+             "country":"US","description":"Synthetic room","pricing":"HOUR","price":125.50,"discount":0,
+             "capacity":30,"indoor":true,"eventTypes":["Workshop"],"amenities":["Wi-Fi"]}
+            """;
+        var created=call("POST","/api/v1/owner/venues",owner,payload);
+        assertEquals(201,created.statusCode(),created.body());
+        String id=json.readTree(created.body()).get("venue").get("id").asText();
+        var edited=call("PUT","/api/v1/owner/venues/"+id,owner,payload.replace("\"capacity\":30","\"capacity\":42"));
+        assertEquals(200,edited.statusCode(),edited.body());
+        assertEquals(42,json.readTree(edited.body()).get("venue").get("capacity").asInt());
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM venue_amenities WHERE venue_id=?",Integer.class,UUID.fromString(id)));
+        jdbc.update("UPDATE venues SET status='APPROVED' WHERE id=?",UUID.fromString(id));
+        var changed=call("PUT","/api/v1/owner/venues/"+id,owner,payload.replace("Wi-Fi","Parking"));
+        assertEquals(200,changed.statusCode(),changed.body());
+        assertEquals("PENDING",json.readTree(changed.body()).get("status").asText());
+        assertEquals(404,call("GET","/api/v1/venues/"+id+"?country=US",null,null).statusCode());
+        assertEquals("Parking",jdbc.queryForObject("SELECT amenity_name FROM venue_amenities WHERE venue_id=?",String.class,UUID.fromString(id)));
+    }
+
     private String budgetUpdate(tools.jackson.databind.JsonNode snapshot,String floor,boolean withdraw) {
         return """
             {"expectedListing":%s,"expectedRevision":%s,"independentlyReviewed":true,"withdraw":%s,"floor":%s}

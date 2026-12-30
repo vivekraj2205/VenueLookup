@@ -722,3 +722,28 @@ test('single explicit US calendar date is a review-only draft hint, never an ava
   for(const text of ['on 2027-02-30','on 2027-02-14 or 2027-02-15','next Friday','on 2/14','between 2027-02-14 and 2027-02-16','on 2027-02-14–16','on 2/14/2027-16'])
     assert.equal(parseCatalogueBrief(text).eventDateHint,undefined,text)
 })
+
+import {createOwnerApi,emptyOwnerInput,ownerPayload} from '../src/business/owner-catalogue.ts'
+test('owner writes require explicit valid US location, supported labels and numeric values',()=>{
+  const i={...emptyOwnerInput(),name:'Room',type:'Loft',address:'Test',city:'Austin',state:'TX',description:'Test',capacity:'50',price:'125.50',eventTypes:['Workshop'],amenities:['Wi-Fi']}
+  assert.deepEqual(ownerPayload(i),{...i,country:'US',capacity:50,price:125.5,discount:0})
+  for(const change of [{state:'ZZ'},{capacity:'-1'},{price:'1e2'},{eventTypes:[]},{amenities:['Unknown']},{discount:'101'}]) assert.throws(()=>ownerPayload({...i,...change}),AccountApiError)
+})
+test('owner API requires exact same HTTPS origin, checks both role responses, and drops lead identity',async()=>{
+  assert.throws(()=>createOwnerApi('https://owners.example.test','https://other.example.test'),AccountApiError)
+  const uid='11111111-1111-1111-1111-111111111111'
+  const calls:{url:string;options:RequestInit}[]=[]
+  const request=async(u:RequestInfo|URL,options?:RequestInit)=>{
+    calls.push({url:String(u),options:options!})
+    if(String(u).endsWith('/auth/login'))return Response.json({accessToken:'test',user:{id:uid,role:'OWNER'}})
+    if(String(u).endsWith('/auth/me'))return Response.json({id:uid,role:'OWNER'})
+    return Response.json([{reference:uid,venueId:uid,eventDate:'2027-01-15',guestCount:20,layout:'BANQUET',outsideCateringRequired:true,customerId:'private',email:'private'}])
+  }
+  const api=createOwnerApi('https://owners.example.test','https://owners.example.test',request)
+  const token=await api.login('owner@example.test','test-password')
+  assert.deepEqual(await api.leads(token,0),[{reference:uid,venueId:uid,eventDate:'2027-01-15',guestCount:20,layout:'BANQUET',outsideCateringRequired:true}])
+  assert.equal(calls.length,3)
+  for(const call of calls){assert.equal(call.options.credentials,'omit');assert.equal(call.options.redirect,'error');assert.equal(call.options.cache,'no-store')}
+  const wrong=createOwnerApi('https://owners.example.test','https://owners.example.test',async()=>Response.json({accessToken:'test',user:{id:uid,role:'CUSTOMER'}}))
+  await assert.rejects(()=>wrong.login('owner@example.test','test-password'),AccountApiError)
+})

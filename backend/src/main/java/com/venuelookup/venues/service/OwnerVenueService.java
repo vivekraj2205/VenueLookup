@@ -111,7 +111,13 @@ public class OwnerVenueService {
 				request.indoor(),
 				parseEvents(request.eventTypes()));
 		setMarket(venue,request);
+        // A submitted owner edit (including amenities, capacity or price)
+        // must never silently change an approved public listing.
+        venue.markMaterialEdit();
         amenityRepository.deleteAllByVenue_Id(venueId);
+        // Hibernate may schedule INSERT before DELETE in one flush. Remove the
+        // old rows before inserting replacements with the same unique labels.
+        amenityRepository.flush();
 		saveAmenities(venue, parseAmenities(request.amenities()));
 		recordTransition(venue, ownerProfile, previousStatus);
 		return response(venue);

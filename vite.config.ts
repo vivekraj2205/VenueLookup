@@ -19,12 +19,16 @@ export default defineConfig(({ mode }) => {
   if (env.VITE_OPERATOR_MODE && !['0', '1'].includes(env.VITE_OPERATOR_MODE)) {
     throw new Error('VITE_OPERATOR_MODE must be 0 or 1')
   }
+  if (env.VITE_OWNER_MODE && !['0', '1'].includes(env.VITE_OWNER_MODE)) throw new Error('VITE_OWNER_MODE must be 0 or 1')
+  const owner = env.VITE_OWNER_MODE === '1'
   const operator = env.VITE_OPERATOR_MODE === '1'
+  if (owner && (operator || env.VITE_PILOT_MODE === '1' || env.VITE_LOCAL_SEMANTIC === '1')) throw new Error('Private owner build must remain separate')
+  const privateBuild = operator || owner
   if (operator && (env.VITE_PILOT_MODE === '1' || env.VITE_LOCAL_SEMANTIC === '1')) {
     throw new Error('Private operator build must not be combined with customer or semantic builds')
   }
-  const operatorOrigin = operator ? hostedPilotOrigin(env.VITE_ENQUIRY_API_ORIGIN) : null
-  if (operator && (!operatorOrigin || base !== '/')) {
+  const operatorOrigin = privateBuild ? hostedPilotOrigin(env.VITE_ENQUIRY_API_ORIGIN) : null
+  if (privateBuild && (!operatorOrigin || base !== '/')) {
     throw new Error('Private operator requires root hosting and exact HTTPS same-origin API')
   }
   const pilotOrigin = env.VITE_PILOT_MODE === '1' ? hostedPilotOrigin(env.VITE_ENQUIRY_API_ORIGIN) : null
@@ -55,15 +59,15 @@ export default defineConfig(({ mode }) => {
   }] : []
   const securityHeaders: Plugin[] = pilotOrigin || operatorOrigin ? [{
     name: 'pilot-static-security-headers',
-    transformIndexHtml(html) {return operator ? html.replace(/<title>.*?<\/title>/,'<title>VenueLookup | Private catalogue operator</title>').replace('Thoughtful spaces for the moments that bring us together.','Restricted operator console.') : html},
+    transformIndexHtml(html) {return privateBuild ? html.replace(/<title>.*?<\/title>/,owner ? '<title>VenueLookup | Private owner workspace</title>' : '<title>VenueLookup | Private catalogue operator</title>').replace('Thoughtful spaces for the moments that bring us together.','Restricted private workspace.') : html},
     generateBundle() {
       this.emitFile({ type: 'asset', fileName: '_headers', source: `/*
-  Content-Security-Policy: default-src 'none'; script-src 'self'${semantic ? " 'wasm-unsafe-eval'" : ''}; ${semantic ? "worker-src 'self'; " : ''}style-src 'self'; img-src 'self'; connect-src ${semantic ? "'self' " : ''}${operator ? "'self'" : pilotOrigin}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self'${semantic ? " 'wasm-unsafe-eval'" : ''}; ${semantic ? "worker-src 'self'; " : ''}style-src 'self'; img-src 'self'; connect-src ${semantic ? "'self' " : ''}${privateBuild ? "'self'" : pilotOrigin}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Permissions-Policy: camera=(), microphone=(), geolocation=()
-${operator ? '  Cache-Control: no-store\n  X-Robots-Tag: noindex, nofollow\n' : ''}${semantic ? [...Object.keys(JSON.parse(readFileSync(new URL('./frontend-ops/semantic-assets.json', import.meta.url), 'utf8'))), 'semantic-worker-v3.mjs']
+${privateBuild ? '  Cache-Control: no-store\n  X-Robots-Tag: noindex, nofollow\n' : ''}${semantic ? [...Object.keys(JSON.parse(readFileSync(new URL('./frontend-ops/semantic-assets.json', import.meta.url), 'utf8'))), 'semantic-worker-v3.mjs']
   .map(name => `/semantic-v1/${name}
   Cache-Control: public, max-age=31536000, immutable
 `).join('') : ''}
@@ -72,7 +76,7 @@ ${operator ? '  Cache-Control: no-store\n  X-Robots-Tag: noindex, nofollow\n' : 
   }] : []
   return {
     base, plugins: [react(), ...securityHeaders, ...semanticAssets],
-    ...(operator ? {publicDir:false,build:{outDir:'dist-operator'}} : {}),
-    resolve: { alias: operator ? [{find:/^\.\/App\.tsx$/, replacement:fileURLToPath(new URL('./src/OperatorApp.tsx',import.meta.url))}] : pilotOrigin ? [{ find: /^\.\/App\.tsx$/, replacement: fileURLToPath(new URL('./src/PilotApp.tsx', import.meta.url)) }] : [] },
+    ...(privateBuild ? {publicDir:false,build:{outDir:owner?'dist-owner':'dist-operator'}} : {}),
+    resolve: { alias: privateBuild ? [{find:/^\.\/App\.tsx$/, replacement:fileURLToPath(new URL(owner?'./src/OwnerApp.tsx':'./src/OperatorApp.tsx',import.meta.url))}] : pilotOrigin ? [{ find: /^\.\/App\.tsx$/, replacement: fileURLToPath(new URL('./src/PilotApp.tsx', import.meta.url)) }] : [] },
   }
 })

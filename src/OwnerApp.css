@@ -1,0 +1,6 @@
+.owner{max-width:960px}
+.owner-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:4px 12px}
+.owner-options .operator-check{margin:5px 0;font-weight:500}
+.owner-lead{border-top:1px solid #dce6e1;margin-top:14px;padding-top:12px;overflow-wrap:anywhere}
+.owner-lead h3,.owner-lead p{margin:5px 0}
+.owner .operator-rows strong{font-weight:750}

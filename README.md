@@ -331,3 +331,13 @@ availability. Relative dates, duration, food, decor, discounts and other
 unverified needs remain visible as confirmation labels, not inferred venue facts
 or stored/sharable requirements. Full owner/admin journeys and a consolidated
 private UAT are not yet complete.
+
+### Private venue owner workspace
+
+An isolated `VITE_OWNER_MODE=1` build connects invited owners to their actual
+US listing submission/editor, moderation status, image upload and separately
+consented event requests. It uses the server's OWNER permissions and scoped
+records, not the sample role picker. See [private owner integration](backend/docs/frontend-integration.md#private-owner-workspace-isolated-build).
+The owner workspace does not expose customer identities, payments, booking
+or outbound messages and is not deployed publicly. Full admin workflow and
+integrated three-role UAT remain separate release gates.
