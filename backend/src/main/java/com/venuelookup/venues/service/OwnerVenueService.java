@@ -243,7 +243,7 @@ public class OwnerVenueService {
 	}
 
 	private Venue requireOwnedVenue(UUID userId, UUID venueId) {
-		return venueRepository.findByIdAndOwnerProfile_User_Id(venueId, userId)
+		return venueRepository.findLockedByIdAndOwnerProfile_User_Id(venueId, userId)
 				.orElseThrow(VenueNotFoundException::new);
 	}
 

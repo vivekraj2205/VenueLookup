@@ -635,7 +635,8 @@ test('operator client refuses nonadmin login, untrusted origins and automatic co
   let role='CUSTOMER'
   const request=async(url:RequestInfo|URL,options?:RequestInit)=>{
     calls.push({url:String(url),options:options!})
-    if(String(url).endsWith('/login'))return Response.json({user:{role},accessToken:'synthetic-token'})
+    if(String(url).endsWith('/login'))return Response.json({user:{role,id:operatorId},accessToken:'synthetic-token'})
+    if(String(url).endsWith('/me'))return Response.json({role,id:operatorId})
     if(options?.method==='PUT')return Response.json({}, {status:409})
     return Response.json(operatorSnapshot)
   }
@@ -646,10 +647,10 @@ test('operator client refuses nonadmin login, untrusted origins and automatic co
   role='ADMIN';const t=await client.login('qa@example.test','test-only')
   const s=await client.inspect(t,operatorId,'budget-floor')
   await assert.rejects(client.update(t,operatorId,'budget-floor',s,{...emptyReview(),minimum:'500.00',budgetSource:'https://example.test/source',date:'2026-12-28'},true,false),{status:409})
-  assert.equal(calls.length,5)
+  assert.equal(calls.length,6)
   assert.equal(calls.filter(c=>c.options.method==='PUT').length,1)
-  assert.equal(new Headers(calls[4].options.headers).get('authorization'),'Bearer synthetic-token')
-  assert.equal(calls[4].options.cache,'no-store');assert.equal(calls[4].options.credentials,'omit');assert.equal(calls[4].options.redirect,'error')
+  assert.equal(new Headers(calls[5].options.headers).get('authorization'),'Bearer synthetic-token')
+  assert.equal(calls[5].options.cache,'no-store');assert.equal(calls[5].options.credentials,'omit');assert.equal(calls[5].options.redirect,'error')
   assert.equal(calls.every(c=>c.url.startsWith('https://operator.example.test/api/v1/')),true)
 })
 
@@ -746,4 +747,29 @@ test('owner API requires exact same HTTPS origin, checks both role responses, an
   for(const call of calls){assert.equal(call.options.credentials,'omit');assert.equal(call.options.redirect,'error');assert.equal(call.options.cache,'no-store')}
   const wrong=createOwnerApi('https://owners.example.test','https://owners.example.test',async()=>Response.json({accessToken:'test',user:{id:uid,role:'CUSTOMER'}}))
   await assert.rejects(()=>wrong.login('owner@example.test','test-password'),AccountApiError)
+})
+
+
+test('operator moderation requires exact revision, independent attestation, US approval and rejection reason',async()=>{
+ const {moderationPayload,safeModerationImage}=await import('../src/business/operator-catalogue.ts')
+ const s={venue:{id:operatorId,name:'Room',city:'Austin',state:'TX',country:'US',address:'Test',type:'Loft',description:'Test',capacity:20,price:100,pricing:'HOUR',discount:0,indoor:true,eventTypes:['Workshop'],amenities:[],images:[]},status:'PENDING' as const,ownerProfileId:operatorId,businessName:'Fixture',revision:'a'.repeat(64)}
+ assert.equal(moderationPayload(s,true,'',true).expectedRevision,s.revision)
+ assert.throws(()=>moderationPayload(s,true,'',false))
+ assert.throws(()=>moderationPayload({...s,venue:{...s.venue,country:null}},true,'',true))
+ assert.throws(()=>moderationPayload(s,false,'',true))
+ assert.equal(moderationPayload(s,false,'Review details',true).reason,'Review details')
+ assert.equal(safeModerationImage('/api/v1/images/'+operatorId+'.png'),true)
+ assert.equal(safeModerationImage('https://example.test/api/v1/images/'+operatorId+'.png'),false)
+})
+test('operator enquiry queue strips private draft metadata and requires explicit confirmation',async()=>{
+ const r={reference:operatorId,venueId:operatorId,eventDate:'2027-01-15',guestCount:20,layout:'BANQUET',outsideCateringRequired:true,status:'PENDING_REVIEW',draftReference:'private',email:'private'}
+ const calls:string[]=[]
+ const api=createOperatorApi('https://operator.example.test','https://operator.example.test',async(url,opts)=>{
+  calls.push(String(url));return Response.json(opts?.method==='POST'?{...r,status:'CHECKED'}:[r])
+ })
+ const [row]=await api.reviewQueue('test-token',0)
+ assert.equal('draftReference' in row,false);assert.equal('email' in row,false)
+ await assert.rejects(api.decide('test-token',row,'CHECKED',false))
+ await api.decide('test-token',row,'CHECKED',true)
+ assert.equal(calls.length,2)
 })

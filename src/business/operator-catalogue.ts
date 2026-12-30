@@ -9,6 +9,25 @@ export type Floor = {minimumTotalUsdCents:number; currency:'USD'; sourceUrl:stri
 export type Snapshot = {listing:Listing; revision:string|null; facts:Fit|null} | {listing:Listing; revision:string|null; floor:Floor|null}
 export type EvidenceKind = 'fit-facts'|'budget-floor'
 export type VenueRow = {id:string;name:string;city:string;status:string}
+export type ModerationSnapshot={venue:{id:string;name:string;city:string;state:string;country:string|null;address:string;type:string;description:string;capacity:number;price:number;pricing:string;discount:number;indoor:boolean;eventTypes:string[];amenities:string[];images:{url:string;altText:string;displayOrder:number}[]};status:'PENDING';ownerProfileId:string;businessName:string;revision:string}
+export type ReviewRow={reference:string;venueId:string;eventDate:string;guestCount:number;layout:'UNSPECIFIED'|'BANQUET'|'STANDING';outsideCateringRequired:boolean;status:string}
+const validReview=(r:ReviewRow)=>!!r&&uuid(r.reference)&&uuid(r.venueId)&&dateText(r.eventDate)&&Number.isSafeInteger(r.guestCount)&&r.guestCount>=1&&r.guestCount<=10000&&['UNSPECIFIED','BANQUET','STANDING'].includes(r.layout)&&typeof r.outsideCateringRequired==='boolean'
+const text=(v:unknown,max:number)=>typeof v==='string'&&v.length>0&&v.length<=max
+const stringList=(v:unknown,max:number)=>Array.isArray(v)&&v.length<=max&&v.every(x=>text(x,100))
+function moderationValid(s:ModerationSnapshot,id:string){
+  const v=s?.venue
+  return !!v&&v.id===id&&s.status==='PENDING'&&uuid(s.ownerProfileId)&&text(s.businessName,160)&&typeof s.revision==='string'&&/^[0-9a-f]{64}$/.test(s.revision)&&text(v.name,160)&&text(v.city,100)&&text(v.state,2)&&[null,'US'].includes(v.country)&&text(v.address,512)&&text(v.type,80)&&text(v.description,4000)&&Number.isSafeInteger(v.capacity)&&v.capacity>0&&Number.isFinite(v.price)&&Number.isFinite(v.discount)&&['HOUR','DAY'].includes(v.pricing)&&typeof v.indoor==='boolean'&&stringList(v.eventTypes,8)&&stringList(v.amenities,11)&&Array.isArray(v.images)&&v.images.length<=10&&v.images.every(im=>text(im.altText,255)&&typeof im.url==='string'&&Number.isSafeInteger(im.displayOrder))
+}
+export function moderationPayload(s:ModerationSnapshot,approve:boolean,reason:string,confirmed:boolean){
+  if(!confirmed||!moderationValid(s,s?.venue?.id)||!uuid(s.venue.id)||(approve?s.venue.country!=='US'||!!reason.trim():!reason.trim()||reason.length>1000))return invalid()
+  return {expectedRevision:s.revision,outcome:approve?'APPROVE':'REJECT',reason:approve?null:reason.trim(),independentlyReviewed:true}
+}
+export function recipientPayload(s:Snapshot,confirmed:boolean,revoke:boolean){
+  if(!confirmed||!snapshotValid('fit-facts',s)||s.listing.country!=='US'||revoke!==!!s.listing.verifiedRecipientId)return invalid()
+  return {expectedListing:s.listing,independentlyReviewed:true,revoke}
+}
+export function safeModerationImage(url:string):boolean{return /^\/api\/v1\/images\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.(?:png|jpe?g|webp)$/i.test(url)}
+
 export type ReviewInput = {banquet:string;standing:string;capacitySource:string;policy:string;cateringSource:string;conditions:string;minimum:string;budgetSource:string;date:string}
 export const emptyReview = (): ReviewInput => ({banquet:'',standing:'',capacitySource:'',policy:'',cateringSource:'',conditions:'',minimum:'',budgetSource:'',date:''})
 
@@ -88,7 +107,7 @@ export function createOperatorApi(configured:string,current:string,request=globa
     if(body!==null)headers.set('Content-Type','application/json')
     const response=await request(origin+'/api/v1'+path,{method,headers,body:body===null?undefined:JSON.stringify(body),signal,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'})
     if(!response.ok)throw new AccountApiError(response.status)
-    return response.json()
+    return response.status===204?null:response.json()
   }
   function path(id:string,kind:EvidenceKind){if(!uuid(id)||!['fit-facts','budget-floor'].includes(kind))return invalid();return '/admin/venues/'+id+'/'+kind}
   return {
@@ -97,14 +116,53 @@ export function createOperatorApi(configured:string,current:string,request=globa
       const r=await call('/auth/login','POST',null,{email:email.trim(),password},signal)
       if(r?.user?.role!=='ADMIN')throw new AccountApiError(403)
       if(typeof r.accessToken!=='string'||!r.accessToken)throw new AccountApiError(502)
+      const me=await call('/auth/me','GET',r.accessToken,null,signal)
+      if(me?.role!=='ADMIN'||!uuid(me.id)||me.id!==r.user.id)throw new AccountApiError(403)
       return r.accessToken
     },
-    async list(token:string,page:number,signal?:AbortSignal):Promise<{rows:VenueRow[];hasNext:boolean}>{
+    async list(token:string,page:number,signal?:AbortSignal,status:'APPROVED'|'PENDING'|'REJECTED'='APPROVED'):Promise<{rows:VenueRow[];hasNext:boolean}>{
       if(!token||!Number.isSafeInteger(page)||page<0||page>1000)return invalid()
-      const r=await call('/admin/venues?status=APPROVED&size=20&page='+page,'GET',token,null,signal)
+      const r=await call('/admin/venues?status='+status+'&size=20&page='+page,'GET',token,null,signal)
       if(!r||!Array.isArray(r.content)||r.content.length>20||typeof r.hasNext!=='boolean'||r.page!==page||
-        r.content.some((x:{venue?:VenueRow;status?:string})=>!x||!x.venue||!uuid(x.venue.id)||typeof x.venue.name!=='string'||typeof x.venue.city!=='string'||x.status!=='APPROVED'))throw new AccountApiError(502)
+        r.content.some((x:{venue?:VenueRow;status?:string})=>!x||!x.venue||!uuid(x.venue.id)||typeof x.venue.name!=='string'||typeof x.venue.city!=='string'||x.status!==status))throw new AccountApiError(502)
       return {rows:r.content.map((x:{venue:VenueRow;status:string})=>({id:x.venue.id,name:x.venue.name,city:x.venue.city,status:x.status})),hasNext:r.hasNext}
+    },
+    async inspectModeration(token:string,id:string,signal?:AbortSignal):Promise<ModerationSnapshot>{
+      if(!token||!uuid(id))return invalid()
+      const s=await call('/admin/venues/'+id+'/moderation','GET',token,null,signal)
+      if(!moderationValid(s,id))throw new AccountApiError(502)
+      return s
+    },
+    async moderate(token:string,s:ModerationSnapshot,approve:boolean,reason:string,confirmed:boolean,signal?:AbortSignal){
+      if(!token)return invalid()
+      const payload=moderationPayload(s,approve,reason,confirmed)
+      const r=await call('/admin/venues/'+s.venue.id+'/moderation','POST',token,payload,signal)
+      if(r?.venue?.id!==s.venue.id||r?.status!==(approve?'APPROVED':'REJECTED'))throw new AccountApiError(502)
+    },
+    async recipient(token:string,id:string,s:Snapshot,confirmed:boolean,revoke:boolean,signal?:AbortSignal):Promise<Snapshot>{
+      if(!token)return invalid()
+      const result=await call(path(id,'fit-facts')+'/recipient','PUT',token,recipientPayload(s,confirmed,revoke),signal)
+      if(!snapshotValid('fit-facts',result)||!!result.listing.verifiedRecipientId===revoke)throw new AccountApiError(502)
+      return result
+    },
+    async reviewQueue(token:string,page:number,signal?:AbortSignal):Promise<ReviewRow[]>{
+      if(!token||!Number.isSafeInteger(page)||page<0||page>1000)return invalid()
+      const r=await call('/admin/enquiry-reviews?size=25&page='+page,'GET',token,null,signal)
+      if(!Array.isArray(r)||r.length>25||r.some(x=>!validReview(x)||x.status!=='PENDING_REVIEW'))throw new AccountApiError(502)
+      return r.map(({reference,venueId,eventDate,guestCount,layout,outsideCateringRequired,status})=>({reference,venueId,eventDate,guestCount,layout,outsideCateringRequired,status}))
+    },
+    async decide(token:string,review:ReviewRow,outcome:'CHECKED'|'NEEDS_CONFIRMATION',confirmed:boolean,signal?:AbortSignal){
+      if(!token||!confirmed||!validReview(review)||review.status!=='PENDING_REVIEW'||!['CHECKED','NEEDS_CONFIRMATION'].includes(outcome))return invalid()
+      const r=await call('/admin/enquiry-reviews/'+review.reference+'/decision','POST',token,{outcome},signal)
+      if(!validReview(r)||r.reference!==review.reference||r.status!==outcome)throw new AccountApiError(502)
+    },
+    async image(token:string,url:string,signal?:AbortSignal):Promise<Blob>{
+      if(!token||!safeModerationImage(url))return invalid()
+      const res=await request(origin+url,{headers:{Authorization:'Bearer '+token},signal,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'})
+      if(!res.ok)throw new AccountApiError(res.status)
+      if(!['image/jpeg','image/png','image/webp'].includes(res.headers.get('content-type')??'')||Number(res.headers.get('content-length'))>10*1024*1024)throw new AccountApiError(502)
+      const blob=await res.blob();if(blob.size>10*1024*1024)throw new AccountApiError(502)
+      return blob
     },
     async inspect(token:string,id:string,kind:EvidenceKind,signal?:AbortSignal):Promise<Snapshot>{
       if(!token)return invalid()

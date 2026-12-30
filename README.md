@@ -341,3 +341,9 @@ records, not the sample role picker. See [private owner integration](backend/doc
 The owner workspace does not expose customer identities, payments, booking
 or outbound messages and is not deployed publicly. Full admin workflow and
 integrated three-role UAT remain separate release gates.
+
+The private administrator workspace now includes a pending-review queue,
+exact-snapshot moderation, guarded recipient verification/revocation, reviewed
+source evidence and internal enquiry dispositions in the existing isolated
+operator build. See [administrator integration](backend/docs/frontend-integration.md#private-administrator-workflow).
+This is distinct from a verified live three-role deployment.

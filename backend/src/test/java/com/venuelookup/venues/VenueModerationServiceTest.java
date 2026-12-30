@@ -59,7 +59,7 @@ class VenueModerationServiceTest {
 		UUID actorId = UUID.randomUUID();
 		User actor = new User("admin@example.test", "Test Admin", null, UserRole.ADMIN);
 		Venue venue = pendingVenue();
-		when(venueRepository.findById(venueId)).thenReturn(Optional.of(venue));
+		when(venueRepository.findLockedById(venueId)).thenReturn(Optional.of(venue));
 		when(userAccountService.requireById(actorId)).thenReturn(actor);
 		when(responseMapper.mapAll(any())).thenReturn(List.of(venueResponse()));
 
@@ -80,7 +80,7 @@ class VenueModerationServiceTest {
 		User actor = new User("admin@example.test", "Test Admin", null, UserRole.ADMIN);
 		Venue venue = pendingVenue();
 		venue.approve(actor);
-		when(venueRepository.findById(venueId)).thenReturn(Optional.of(venue));
+		when(venueRepository.findLockedById(venueId)).thenReturn(Optional.of(venue));
 		when(userAccountService.requireById(actorId)).thenReturn(actor);
 
 		assertThrows(VenueModerationConflictException.class, () -> moderationService.approve(actorId, venueId));

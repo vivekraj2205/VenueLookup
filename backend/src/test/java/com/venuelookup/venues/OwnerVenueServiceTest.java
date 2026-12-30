@@ -59,11 +59,11 @@ class OwnerVenueServiceTest {
 	void hidesAnotherOwnersVenueWhenUpdatingIt() {
 		UUID userId = UUID.randomUUID();
 		UUID venueId = UUID.randomUUID();
-		when(venueRepository.findByIdAndOwnerProfile_User_Id(venueId, userId)).thenReturn(Optional.empty());
+		when(venueRepository.findLockedByIdAndOwnerProfile_User_Id(venueId, userId)).thenReturn(Optional.empty());
 
 		assertThrows(VenueNotFoundException.class, () -> ownerVenueService.update(userId, venueId, null));
 
-		verify(venueRepository).findByIdAndOwnerProfile_User_Id(venueId, userId);
+		verify(venueRepository).findLockedByIdAndOwnerProfile_User_Id(venueId, userId);
 		verifyNoInteractions(
 				ownerProfileService,
 				amenityRepository,

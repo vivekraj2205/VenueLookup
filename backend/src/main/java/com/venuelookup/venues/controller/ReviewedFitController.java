@@ -20,6 +20,11 @@ public class ReviewedFitController {
     public Snapshot inspect(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID venueId){
         return service.inspect(UUID.fromString(jwt.getSubject()),venueId);
     }
+    @PutMapping("/recipient")
+    public Snapshot recipient(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID venueId,
+            @Valid @RequestBody com.venuelookup.venues.dto.ReviewedRecipientUpdate request){
+        return service.changeRecipient(UUID.fromString(jwt.getSubject()),venueId,request);
+    }
     @PutMapping
     public Snapshot update(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID venueId,@Valid @RequestBody ReviewedFitUpdate request){
         return service.update(UUID.fromString(jwt.getSubject()),venueId,request);

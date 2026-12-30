@@ -17,7 +17,26 @@ import com.venuelookup.venues.dto.VenueFitFacts;
 @Service
 public class ReviewedFitService {
     private final JdbcTemplate jdbc;
-    public ReviewedFitService(JdbcTemplate jdbc) { this.jdbc=jdbc; }
+    private final com.venuelookup.enquiries.service.OwnerReviewService ownerReviews;
+    public ReviewedFitService(JdbcTemplate jdbc, com.venuelookup.enquiries.service.OwnerReviewService ownerReviews) {
+        this.jdbc=jdbc; this.ownerReviews=ownerReviews;
+    }
+
+    @Transactional
+    public Snapshot changeRecipient(UUID admin,UUID venue,com.venuelookup.venues.dto.ReviewedRecipientUpdate request) {
+        lockAdmin(admin);
+        var listing=readListing(venue,true);
+        if(!listing.equals(request.expectedListing()) || !"US".equals(listing.country()) ||
+                !Boolean.TRUE.equals(request.independentlyReviewed())) throw new ReviewedFitConflictException();
+        if(Boolean.TRUE.equals(request.revoke())) {
+            if(listing.verifiedRecipientId()==null) throw new ReviewedFitConflictException();
+            ownerReviews.revokeVerification(admin,venue);
+        } else {
+            if(listing.verifiedRecipientId()!=null) throw new ReviewedFitConflictException();
+            ownerReviews.verify(admin,venue,new com.venuelookup.enquiries.dto.OwnerReviewShare.Verification(listing.ownerProfileId(),true));
+        }
+        return read(venue,false);
+    }
 
     @Transactional
     public Snapshot inspect(UUID admin, UUID venue) {

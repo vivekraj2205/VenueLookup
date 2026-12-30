@@ -12,6 +12,8 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
 
 import com.venuelookup.venues.entity.Venue;
 import com.venuelookup.venues.entity.VenueStatus;
@@ -21,6 +23,12 @@ public interface VenueRepository extends JpaRepository<Venue, UUID>, JpaSpecific
 	Optional<Venue> findByIdAndStatus(UUID id, VenueStatus status);
 
 	Optional<Venue> findByIdAndOwnerProfile_User_Id(UUID id, UUID userId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Venue> findLockedByIdAndOwnerProfile_User_Id(UUID id, UUID userId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Venue> findLockedById(UUID id);
 
 	Optional<Venue> findByNameAndStreetAddress(String name, String streetAddress);
 

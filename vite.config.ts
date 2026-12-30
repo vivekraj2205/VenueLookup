@@ -62,7 +62,7 @@ export default defineConfig(({ mode }) => {
     transformIndexHtml(html) {return privateBuild ? html.replace(/<title>.*?<\/title>/,owner ? '<title>VenueLookup | Private owner workspace</title>' : '<title>VenueLookup | Private catalogue operator</title>').replace('Thoughtful spaces for the moments that bring us together.','Restricted private workspace.') : html},
     generateBundle() {
       this.emitFile({ type: 'asset', fileName: '_headers', source: `/*
-  Content-Security-Policy: default-src 'none'; script-src 'self'${semantic ? " 'wasm-unsafe-eval'" : ''}; ${semantic ? "worker-src 'self'; " : ''}style-src 'self'; img-src 'self'; connect-src ${semantic ? "'self' " : ''}${privateBuild ? "'self'" : pilotOrigin}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self'${semantic ? " 'wasm-unsafe-eval'" : ''}; ${semantic ? "worker-src 'self'; " : ''}style-src 'self'; img-src 'self'${operator ? ' blob:' : ''}; connect-src ${semantic ? "'self' " : ''}${privateBuild ? "'self'" : pilotOrigin}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY

@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.venuelookup.venues.dto.AdminVenueResponse;
+import com.venuelookup.venues.dto.ModerationReview;
 import com.venuelookup.venues.dto.PageEnvelope;
 import com.venuelookup.venues.dto.VenueRejectionRequest;
 import com.venuelookup.venues.entity.VenueStatus;
@@ -55,7 +56,18 @@ public class AdminVenueController {
 		return moderationService.reject(userId(jwt), venueId, request.reason());
 	}
 
-	private UUID userId(Jwt jwt) {
+    @GetMapping("/{venueId}/moderation")
+    public ModerationReview.Snapshot inspect(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID venueId) {
+        return moderationService.inspect(userId(jwt),venueId);
+    }
+
+    @PostMapping("/{venueId}/moderation")
+    public AdminVenueResponse review(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID venueId,
+            @Valid @RequestBody ModerationReview.Decision decision) {
+        return moderationService.review(userId(jwt),venueId,decision);
+    }
+
+    private UUID userId(Jwt jwt) {
 		return UUID.fromString(jwt.getSubject());
 	}
 }

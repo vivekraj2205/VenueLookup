@@ -17,3 +17,5 @@
 .operator-rows{list-style:none;padding:0;display:grid;gap:7px}.operator-rows button{width:100%;text-align:left;background:#e6f0e9;color:#18302b;overflow-wrap:anywhere}
 .operator-buttons{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.operator footer{font-size:.9rem;color:#43584e}
 @media(max-width:450px){.operator header{flex-wrap:wrap}.operator section{padding:14px}.operator dl{grid-template-columns:1fr}.operator dd{margin-bottom:6px}}
+.operator-photo{max-width:100%;max-height:420px;object-fit:contain;display:block;margin:12px 0}
+.operator-recipient{border:1px solid #b8c8be;border-radius:8px;padding:12px;margin:12px 0}

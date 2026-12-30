@@ -826,6 +826,39 @@ class EnquiryDraftIT {
         assertEquals("Parking",jdbc.queryForObject("SELECT amenity_name FROM venue_amenities WHERE venue_id=?",String.class,UUID.fromString(id)));
     }
 
+    @Test
+    void checkedModerationAndRecipientRejectStaleSnapshots() throws Exception {
+        UUID venue=seedVenue("PENDING");
+        jdbc.update("UPDATE venues SET country_code='US' WHERE id=?",venue);
+        String email=jdbc.queryForObject("SELECT u.email FROM users u JOIN venue_owner_profiles p ON p.user_id=u.id JOIN venues v ON v.owner_profile_id=p.id WHERE v.id=?",String.class,venue);
+        jdbc.update("UPDATE users SET password_hash=? WHERE email=?",passwordEncoder.encode("not-a-real-password-123"),email);
+        String owner=token(call("POST","/api/v1/auth/login",null,
+                "{\"email\":\""+email+"\",\"password\":\"not-a-real-password-123\"}"),200);
+        UUID adminId=UUID.randomUUID();String adminEmail=adminId+"@example.test";
+        jdbc.update("INSERT INTO users(id,email,display_name,role,password_hash) VALUES (?,?,?,'ADMIN',?)",adminId,adminEmail,"Test reviewer",passwordEncoder.encode("not-a-real-password-123"));
+        String admin=token(call("POST","/api/v1/auth/login",null,
+                "{\"email\":\""+adminEmail+"\",\"password\":\"not-a-real-password-123\"}"),200);
+        String base="/api/v1/admin/venues/"+venue;
+        assertEquals(403,call("GET",base+"/moderation",owner,null).statusCode());
+        var first=call("GET",base+"/moderation",admin,null);assertEquals(200,first.statusCode(),first.body());
+        var firstRevision=json.readTree(first.body()).get("revision").asText();
+        jdbc.update("INSERT INTO venue_amenities(id,venue_id,amenity_name) VALUES (?,?,?)",UUID.randomUUID(),venue,"Wi-Fi");
+        String stale="{\"expectedRevision\":\""+firstRevision+"\",\"outcome\":\"APPROVE\",\"reason\":null,\"independentlyReviewed\":true}";
+        assertEquals(409,call("POST",base+"/moderation",admin,stale).statusCode());
+        var latest=call("GET",base+"/moderation",admin,null);assertEquals(200,latest.statusCode(),latest.body());
+        String checked=stale.replace(firstRevision,json.readTree(latest.body()).get("revision").asText());
+        assertEquals(400,call("POST",base+"/moderation",admin,checked.replace("true","false")).statusCode());
+        var approved=call("POST",base+"/moderation",admin,checked);assertEquals(200,approved.statusCode(),approved.body());
+        var reviewed=json.readTree(call("GET",base+"/fit-facts",admin,null).body());
+        String recipient="{\"expectedListing\":"+reviewed.get("listing")+",\"independentlyReviewed\":true,\"revoke\":false}";
+        assertEquals(403,call("PUT",base+"/fit-facts/recipient",owner,recipient).statusCode());
+        var verified=call("PUT",base+"/fit-facts/recipient",admin,recipient);assertEquals(200,verified.statusCode(),verified.body());
+        assertEquals(409,call("PUT",base+"/fit-facts/recipient",admin,recipient).statusCode());
+        String revoke="{\"expectedListing\":"+json.readTree(verified.body()).get("listing")+",\"independentlyReviewed\":true,\"revoke\":true}";
+        var revoked=call("PUT",base+"/fit-facts/recipient",admin,revoke);assertEquals(200,revoked.statusCode(),revoked.body());
+        assertTrue(json.readTree(revoked.body()).get("listing").get("verifiedRecipientId").isNull());
+    }
+
     private String budgetUpdate(tools.jackson.databind.JsonNode snapshot,String floor,boolean withdraw) {
         return """
             {"expectedListing":%s,"expectedRevision":%s,"independentlyReviewed":true,"withdraw":%s,"floor":%s}

@@ -132,3 +132,42 @@ For disposable local verification, run `OWNER_BROWSER_SMOKE=1` with
 prerequisites as the customer smoke. This exercises the owner browser through
 a same-origin HTTPS proxy with actual Spring Boot and TLS PostgreSQL on
 synthetic data; it exits before the backup run because it changes fixture counts.
+
+### Private administrator workflow
+
+The existing isolated `VITE_OPERATOR_MODE=1` build also provides pending
+listing moderation and internal enquiry review. Sign-in checks the admin role
+with both login and `/auth/me`; server-side role and resource checks still apply.
+Load a pending listing and inspect its exact content, including same-origin
+authorized image previews (object URLs are revoked when leaving a snapshot).
+Approval/rejection uses `GET/POST /api/v1/admin/venues/{id}/moderation` and the
+inspected SHA-256 revision, not a blind listing ID. Owner writes and decisions
+lock the listing row. Stale snapshots require reinspection; only explicit US
+listings can be approved from this workflow. Rejection requires an owner-visible
+reason. Approval does not verify claims, room ownership or availability.
+
+For independently verified owner mapping, inspect an approved US venue's
+capacity/catering snapshot, confirm the exact association outside the app,
+and use the recipient verification control. The new guarded
+`PUT /api/v1/admin/venues/{id}/fit-facts/recipient` compares the exact current
+listing under lock; revocation removes consented owner access. Evidence
+publication remains a separate review. Never automatically fetch source links.
+
+Load pending internal enquiries and select an exact request. The administrator
+can mark source-backed fit checked, or needs confirmation. The backend rechecks
+current evidence and refuses conflicting or stale decisions; no availability
+or quote is confirmed. Customer permission remains separate before an owner can
+view event details. No customer contact or booking data is shown or sent.
+
+Run `ADMIN_BROWSER_SMOKE=1` with the disposable backup rehearsal prerequisites
+and operator build configured for `https://127.0.0.1:18765`. This separate run
+uses synthetic records; it creates and modifies fixtures, so it exits before
+backup counts. It covers stale moderation rejection, authenticated image
+preview, reject/resubmit/approve, guarded recipient verification, source facts,
+review dispositions, customer consent and recipient revocation.
+
+The pre-existing privileged approve/reject and recipient endpoints remain for
+legacy operator tooling; the browser uses only the guarded paths above. The
+public pilot should not expose legacy admin write routes through its public
+customer origin. Restrict those routes at the private operator edge and migrate
+remaining operational callers before production launch.
