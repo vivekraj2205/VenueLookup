@@ -846,3 +846,29 @@ test('excluded or tentative days never prefill a private enquiry; independent du
   assert.equal(p(prefix+text).fields.budgetUsd,'',text)
  }
 })
+
+test('ranking removes explicit contrast clauses from positive signals without changing eligibility', async () => {
+  const {positiveRankingText,rankCatalogueSections,needsCatalogueConfirmation}=await import('../src/business/catalogue-rank.ts')
+  assert.equal(positiveRankingText('casual team games rather than a formal meeting'),'casual team games')
+  assert.equal(positiveRankingText('quiet reading, not a dance studio; whiteboards'),'quiet reading, ; whiteboards')
+  assert.equal(positiveRankingText('picnic instead of indoor dining but with shade'),'picnic but with shade')
+  assert.equal(positiveRankingText('no more than 40 guests, not only dinner'), 'no more than 40 guests, not only dinner')
+  const candidates=Array.from({length:9},(_,i)=>({
+    match:{venueId:String(i),name:'Room '+i,city:'Austin',state:'TX',generalCapacity:80,facts:null,needsConfirmation:i>=6},
+    relevanceText:i===0?'formal meeting':i===1||i===8?'casual team games':'general venue'
+  }))
+  const rank=rankCatalogueSections('casual team games rather than a formal meeting',candidates)
+  assert.equal(rank.matches[0].venueId,'1')
+  assert.equal(rank.uncertain[0].venueId,'8')
+  assert.equal(rank.matches.length,5)
+  assert.equal(rank.uncertain.length,2)
+  assert(rank.matches.every(row=>!row.needsConfirmation))
+  assert(rank.uncertain.every(row=>row.needsConfirmation))
+  assert.deepEqual(rankCatalogueSections('casual team games rather than a formal meeting',candidates,[1,0,0,0,0,0,0,0,NaN]),rank)
+  assert.equal(rankCatalogueSections('games',candidates.slice(6)).matches.length,0)
+  const budgetUnknown={...candidates[1],match:{...candidates[1].match,budgetLimitUsdCents:250000,budgetFloor:null}}
+  assert(needsCatalogueConfirmation(budgetUnknown.match))
+  const budgetRank=rankCatalogueSections('games',[budgetUnknown,candidates[0]])
+  assert.deepEqual(budgetRank.matches,[candidates[0].match])
+  assert.deepEqual(budgetRank.uncertain,[budgetUnknown.match])
+})

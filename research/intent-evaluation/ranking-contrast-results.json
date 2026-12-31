@@ -1,0 +1,387 @@
+{
+  "queries": 10,
+  "withConfirmedUseful": 7,
+  "withUnknownUseful": 3,
+  "metrics": {
+    "before": {
+      "confirmedUsefulTop1": 4,
+      "confirmedUsefulTop5": 7,
+      "unknownUsefulVisible": 0,
+      "rejectedPreferenceFirst": 3,
+      "rejectedPreferenceInConfirmedTop5": 6,
+      "rejectedPreferenceInUncertain": 0
+    },
+    "after": {
+      "confirmedUsefulTop1": 7,
+      "confirmedUsefulTop5": 7,
+      "unknownUsefulVisible": 3,
+      "rejectedPreferenceFirst": 0,
+      "rejectedPreferenceInConfirmedTop5": 5,
+      "rejectedPreferenceInUncertain": 1
+    },
+    "fallback": {
+      "confirmedUsefulTop1": 7,
+      "confirmedUsefulTop5": 7,
+      "unknownUsefulVisible": 3,
+      "rejectedPreferenceFirst": 0,
+      "rejectedPreferenceInConfirmedTop5": 5,
+      "rejectedPreferenceInUncertain": 1
+    }
+  },
+  "rows": [
+    {
+      "id": "C01",
+      "positiveText": "A casual staff outing with table games",
+      "before": {
+        "matches": [
+          "A",
+          "B",
+          "L",
+          "D",
+          "K"
+        ],
+        "uncertain": []
+      },
+      "after": {
+        "matches": [
+          "B",
+          "L",
+          "A",
+          "D",
+          "C"
+        ],
+        "uncertain": []
+      },
+      "fallback": {
+        "matches": [
+          "B",
+          "A",
+          "C",
+          "D",
+          "E"
+        ],
+        "uncertain": []
+      }
+    },
+    {
+      "id": "C02",
+      "positiveText": "A sunny picnic with outdoor greenery",
+      "before": {
+        "matches": [
+          "C",
+          "D",
+          "I",
+          "B",
+          "L"
+        ],
+        "uncertain": []
+      },
+      "after": {
+        "matches": [
+          "C",
+          "I",
+          "B",
+          "G",
+          "D"
+        ],
+        "uncertain": []
+      },
+      "fallback": {
+        "matches": [
+          "C",
+          "A",
+          "B",
+          "D",
+          "E"
+        ],
+        "uncertain": []
+      }
+    },
+    {
+      "id": "C03",
+      "positiveText": "A quiet reading and discussion group",
+      "before": {
+        "matches": [
+          "F",
+          "E",
+          "L",
+          "A",
+          "H"
+        ],
+        "uncertain": []
+      },
+      "after": {
+        "matches": [
+          "F",
+          "L",
+          "A",
+          "J",
+          "H"
+        ],
+        "uncertain": []
+      },
+      "fallback": {
+        "matches": [
+          "F",
+          "J",
+          "E",
+          "H",
+          "A"
+        ],
+        "uncertain": []
+      }
+    },
+    {
+      "id": "C04",
+      "positiveText": "A hands-on craft session",
+      "before": {
+        "matches": [
+          "A",
+          "J",
+          "L",
+          "F",
+          "E"
+        ],
+        "uncertain": []
+      },
+      "after": {
+        "matches": [
+          "J",
+          "A",
+          "L",
+          "G",
+          "F"
+        ],
+        "uncertain": []
+      },
+      "fallback": {
+        "matches": [
+          "J",
+          "A",
+          "B",
+          "C",
+          "D"
+        ],
+        "uncertain": []
+      }
+    },
+    {
+      "id": "C05",
+      "positiveText": "A bright place with daylight for portraits",
+      "before": {
+        "matches": [
+          "C",
+          "I",
+          "L",
+          "K",
+          "D"
+        ],
+        "uncertain": []
+      },
+      "after": {
+        "matches": [
+          "C",
+          "I",
+          "L",
+          "K",
+          "D"
+        ],
+        "uncertain": [
+          "G"
+        ]
+      },
+      "fallback": {
+        "matches": [
+          "A",
+          "B",
+          "C",
+          "D",
+          "E"
+        ],
+        "uncertain": [
+          "G"
+        ]
+      }
+    },
+    {
+      "id": "C06",
+      "positiveText": "An evening cocktail reception with a view of the city",
+      "before": {
+        "matches": [
+          "K",
+          "D",
+          "B",
+          "L",
+          "C"
+        ],
+        "uncertain": []
+      },
+      "after": {
+        "matches": [
+          "K",
+          "D",
+          "B",
+          "L",
+          "C"
+        ],
+        "uncertain": [
+          "I"
+        ]
+      },
+      "fallback": {
+        "matches": [
+          "K",
+          "A",
+          "B",
+          "C",
+          "D"
+        ],
+        "uncertain": [
+          "I"
+        ]
+      }
+    },
+    {
+      "id": "C07",
+      "positiveText": "A seated banquet gala",
+      "before": {
+        "matches": [
+          "D",
+          "L",
+          "A",
+          "B",
+          "E"
+        ],
+        "uncertain": []
+      },
+      "after": {
+        "matches": [
+          "D",
+          "L",
+          "A",
+          "C",
+          "B"
+        ],
+        "uncertain": [
+          "K",
+          "H"
+        ]
+      },
+      "fallback": {
+        "matches": [
+          "D",
+          "A",
+          "B",
+          "C",
+          "E"
+        ],
+        "uncertain": [
+          "K",
+          "H"
+        ]
+      }
+    },
+    {
+      "id": "C08",
+      "positiveText": "A venue for a stage performance,",
+      "before": {
+        "matches": [
+          "E",
+          "H",
+          "K",
+          "A",
+          "B"
+        ],
+        "uncertain": []
+      },
+      "after": {
+        "matches": [
+          "H",
+          "E",
+          "K",
+          "A",
+          "B"
+        ],
+        "uncertain": []
+      },
+      "fallback": {
+        "matches": [
+          "H",
+          "A",
+          "B",
+          "C",
+          "D"
+        ],
+        "uncertain": []
+      }
+    },
+    {
+      "id": "C09",
+      "positiveText": "A private dinner with a chef and no more than 40 guests",
+      "before": {
+        "matches": [
+          "D",
+          "K",
+          "L",
+          "B",
+          "C"
+        ],
+        "uncertain": []
+      },
+      "after": {
+        "matches": [
+          "D",
+          "K",
+          "L",
+          "B",
+          "C"
+        ],
+        "uncertain": []
+      },
+      "fallback": {
+        "matches": [
+          "D",
+          "E",
+          "H",
+          "A",
+          "F"
+        ],
+        "uncertain": []
+      }
+    },
+    {
+      "id": "C10",
+      "positiveText": "Collaborative indoor craft workshop, ; we need workbenches",
+      "before": {
+        "matches": [
+          "J",
+          "A",
+          "L",
+          "D",
+          "B"
+        ],
+        "uncertain": []
+      },
+      "after": {
+        "matches": [
+          "J",
+          "A",
+          "L",
+          "G",
+          "D"
+        ],
+        "uncertain": []
+      },
+      "fallback": {
+        "matches": [
+          "J",
+          "D",
+          "A",
+          "B",
+          "C"
+        ],
+        "uncertain": []
+      }
+    }
+  ]
+}

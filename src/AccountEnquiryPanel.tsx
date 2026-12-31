@@ -10,7 +10,7 @@ import { formatLocalDate, getLocalDateString } from './business/local-date'
 import { createLocalSemanticSession, localSemanticEnabled, localSemanticScores } from './business/local-semantic'
 import { usStates, usdCents, isUsState, type UsState } from './business/us-market'
 import { canSuggestEvent, suggestEvent } from './business/intent-suggestion'
-import { rankCatalogueCandidates } from './business/catalogue-rank'
+import { needsCatalogueConfirmation, positiveRankingText, rankCatalogueSections } from './business/catalogue-rank'
 import { CATALOGUE_BRIEF_LIMIT, catalogueAmenities, catalogueEvents, emptyCatalogueBrief, parseCatalogueBrief, type CatalogueBriefFields } from './business/catalogue-brief'
 
 const hosted = import.meta.env.VITE_PILOT_MODE === '1'
@@ -374,7 +374,7 @@ function FitSources({ facts }: { facts: VenueFitFacts | null }) {
 }
 
 function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: CatalogueBrief, venueId: string, confirmationNeeds: string[], match:CatalogueMatch) => void; onReset: () => void }) {
-  const [result, setResult] = useState<{ brief: CatalogueBrief; rows: CatalogueMatch[]; rankingNote?: string; confirmationNeeds: string[] } | null>(null)
+  const [result, setResult] = useState<{ brief: CatalogueBrief; rows: CatalogueMatch[]; uncertain?: CatalogueMatch[]; rankingNote?: string; confirmationNeeds: string[] } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [description, setDescription] = useState('')
@@ -446,11 +446,11 @@ function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: Catalogu
           const pool = await api!.candidates(brief)
           if (!mounted.current) return
           const semantic = useSemantic ? await localSemanticScores(
-            semanticSession.current ??= createLocalSemanticSession(), description, pool.candidates) : undefined
+            semanticSession.current ??= createLocalSemanticSession(), positiveRankingText(description), pool.candidates) : undefined
           if (!mounted.current) return
-          const rows = rankCatalogueCandidates(description, pool.candidates, semantic?.scores)
+          const {matches: rows, uncertain} = rankCatalogueSections(description, pool.candidates, semantic?.scores)
           const ranking = semantic ? 'Local AI and keyword relevance' : useSemantic ? 'AI unavailable; keyword relevance' : 'Keyword relevance'
-          setResult({ brief, rows, confirmationNeeds, rankingNote: `${ranking} among ${pool.candidates.length} eligible candidates.${pool.truncated ? ' More eligible venues exist beyond this bounded pool; narrow the filters and search again.' : ''} Relevance is not verified fit.${semantic ? ` Reused ${pool.candidates.length - semantic.computedCandidates} cached venue embeddings.` : ''}` })
+          setResult({ brief, rows, uncertain, confirmationNeeds, rankingNote: `${ranking} among ${pool.candidates.length} eligible candidates.${pool.truncated ? ' More eligible venues exist beyond this bounded pool; narrow the filters and search again.' : ''} Relevance is not verified fit.${semantic ? ` Reused ${pool.candidates.length - semantic.computedCandidates} cached venue embeddings.` : ''}` })
           return
         } catch {
           const rows = await api!.shortlist(brief)
@@ -514,21 +514,25 @@ function CatalogueShortlist({ onChoose, onReset }: { onChoose?: (brief: Catalogu
     </form>
     {error && <p role="alert">{error}</p>}
     {result && <div aria-live="polite">
-      <p>{result.rows.length ? `Showing ${result.rows.length} candidate venues for ${[result.brief.city.trim(),result.brief.state].filter(Boolean).join(', ')}. Published fit details rank ahead of unresolved or conditional ones.` : 'No approved venue matches the selected search filters.'}</p>
+      <p>{(result.rows.length + (result.uncertain?.length ?? 0)) ? `Showing ${result.rows.length + (result.uncertain?.length ?? 0)} candidate venues for ${[result.brief.city.trim(),result.brief.state].filter(Boolean).join(', ')}. Published fit details rank ahead of unresolved or conditional ones.` : 'No approved venue matches the selected search filters.'}</p>
       {result.rankingNote && <p>{result.rankingNote}</p>}
       {!!result.confirmationNeeds.length && <aside className="confirmation-needs" aria-label="Ask the venue">
         <b>Ask the venue</b><ul>{result.confirmationNeeds.map(need => <li key={need}>{need}</li>)}</ul>
-        <p>These needs are not confirmed by the search. They will not be saved or shared with a venue in this version.</p>
+        <p>These needs are not confirmed by the search. You can retain selected confirmation labels in a private draft; they are not shared with venue owners.</p>
       </aside>}
-      {result.rows.map(row => <article key={row.venueId} className="catalogue-result">
+      {!result.rows.some(row=>!needsCatalogueConfirmation(row)) && <p>No candidate has all requested fit details confirmed in this shortlist.</p>}
+      {[{title:'No known mismatch for applied filters',rows:result.rows.filter(row=>!needsCatalogueConfirmation(row))}, {title:'Needs confirmation',rows:result.uncertain ?? result.rows.filter(row=>needsCatalogueConfirmation(row))}].map(group=>group.rows.length>0 && <section key={group.title} aria-label={group.title}>
+      <h4>{group.title}</h4>{group.title==='Needs confirmation' && <p>Other eligible options. Requested fit is unresolved; confirm before proceeding.</p>}
+      {group.rows.map(row => <article key={row.venueId} className="catalogue-result">
         <h4>{row.name}</h4>
         <p>{row.city}, {row.state} · General capacity {row.generalCapacity}</p>
-        <p><b>{row.needsConfirmation ? 'Requested details need confirmation' : 'No known mismatch for the applied filters'}</b></p>
+        <p><b>{needsCatalogueConfirmation(row) ? 'Requested details need confirmation' : 'No known mismatch for the applied filters'}</b></p>
         <ul>{[...catalogueListingNotes(row), ...draftFitNotes(result.brief, row.facts)].map(note => <li key={note}>{note}</li>)}</ul>
         <FitSources facts={row.facts} />
         {row.budgetFloor && httpsSource(row.budgetFloor.sourceUrl) && <p>Minimum reviewed {formatLocalDate(row.budgetFloor.reviewedOn)}. <a href={httpsSource(row.budgetFloor.sourceUrl)!} target="_blank" rel="noreferrer">Minimum spend source</a>.</p>}
         {onChoose && <button className="button-outline" type="button" onClick={() => onChoose(result.brief, row.venueId, result.confirmationNeeds,row)}>{hosted?'View '+row.name:'Use '+row.name+' for a draft'}</button>}
       </article>)}
+      </section>)}
     </div>}
   </div>
 }
