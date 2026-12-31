@@ -1,0 +1,193 @@
+{
+  "queries": 8,
+  "queriesWithConfirmedUseful": 7,
+  "candidatesPerQuery": 12,
+  "scores": {
+    "lexical": {
+      "top1Useful": 3,
+      "top5Useful": 6,
+      "unknownBeforeConfirmed": 0,
+      "unknownUsefulTop5": 0,
+      "meanReciprocalRank": 0.5417
+    },
+    "hybrid": {
+      "top1Useful": 6,
+      "top5Useful": 7,
+      "unknownBeforeConfirmed": 0,
+      "unknownUsefulTop5": 0,
+      "meanReciprocalRank": 0.8125
+    }
+  },
+  "results": [
+    {
+      "id": "R01",
+      "usefulConfirmed": [
+        "A"
+      ],
+      "unknown": [],
+      "lexical": [
+        "A",
+        "B",
+        "H",
+        "I",
+        "K"
+      ],
+      "hybrid": [
+        "A",
+        "K",
+        "B",
+        "J",
+        "F"
+      ]
+    },
+    {
+      "id": "R02",
+      "usefulConfirmed": [
+        "C"
+      ],
+      "unknown": [],
+      "lexical": [
+        "K",
+        "C",
+        "F",
+        "B",
+        "D"
+      ],
+      "hybrid": [
+        "C",
+        "H",
+        "D",
+        "I",
+        "A"
+      ]
+    },
+    {
+      "id": "R03",
+      "usefulConfirmed": [
+        "G"
+      ],
+      "unknown": [],
+      "lexical": [
+        "A",
+        "G",
+        "J",
+        "B",
+        "D"
+      ],
+      "hybrid": [
+        "A",
+        "G",
+        "J",
+        "E",
+        "L"
+      ]
+    },
+    {
+      "id": "R04",
+      "usefulConfirmed": [
+        "E"
+      ],
+      "unknown": [],
+      "lexical": [
+        "E",
+        "B",
+        "D",
+        "A",
+        "H"
+      ],
+      "hybrid": [
+        "E",
+        "G",
+        "L",
+        "I",
+        "A"
+      ]
+    },
+    {
+      "id": "R05",
+      "usefulConfirmed": [
+        "J"
+      ],
+      "unknown": [],
+      "lexical": [
+        "B",
+        "D",
+        "A",
+        "H",
+        "I"
+      ],
+      "hybrid": [
+        "J",
+        "F",
+        "A",
+        "K",
+        "G"
+      ]
+    },
+    {
+      "id": "R06",
+      "usefulConfirmed": [
+        "B"
+      ],
+      "unknown": [
+        "K"
+      ],
+      "lexical": [
+        "C",
+        "F",
+        "B",
+        "D",
+        "H"
+      ],
+      "hybrid": [
+        "B",
+        "A",
+        "F",
+        "J",
+        "L"
+      ]
+    },
+    {
+      "id": "R07",
+      "usefulConfirmed": [
+        "I"
+      ],
+      "unknown": [],
+      "lexical": [
+        "I",
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "hybrid": [
+        "I",
+        "B",
+        "D",
+        "L",
+        "H"
+      ]
+    },
+    {
+      "id": "R08",
+      "usefulConfirmed": [],
+      "unknown": [
+        "D"
+      ],
+      "lexical": [
+        "I",
+        "B",
+        "A",
+        "C",
+        "E"
+      ],
+      "hybrid": [
+        "I",
+        "C",
+        "A",
+        "B",
+        "G"
+      ]
+    }
+  ]
+}

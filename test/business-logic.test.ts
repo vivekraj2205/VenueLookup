@@ -828,3 +828,21 @@ test('wide pool ranking accepts a whole vector but rejects inference count beyon
   assert.equal(await rejected,undefined)
   session.dispose()
 })
+
+test('excluded or tentative days never prefill a private enquiry; independent duration preserves a USD total',async()=>{
+ const {parseCatalogueBrief:p}=await import('../src/business/catalogue-brief.ts')
+ const prefix='Board meeting in Austin, TX for 14 guests; '
+ for(const text of ['any day except February 14, 2027','no event on February 14, 2027','February 14, 2027 is unavailable for us','February 14, 2027 is our backup only','February 14, 2027, not available','avoid 2027-02-14','2/14/2027 is tentative','cannot meet on 2027-02-14']){
+  const r=p(prefix+text);assert.equal(r.eventDateHint,undefined,text);assert.ok(r.confirmationNeeds.includes('event date or date range'),text)
+  assert.ok(r.notes.some(note=>note.includes('An exact event date was not selected')),text);assert.equal(r.fields.guests,'14');assert.equal(r.fields.event,'Corporate Event')
+ }
+ for(const text of ['on February 14, 2027; no DJ','on 2027-02-14; 2 hours','on 2/14/2027; under $2,500']){
+  assert.equal(p(prefix+text).eventDateHint,'2027-02-14',text)
+ }
+ for(const text of ['under $2,500; 2 hours','under $2,500, 2 hours','under $2,500\n2 hours','under $2,500 in total, 2 hours including setup']){
+  const r=p(prefix+text);assert.equal(r.fields.budgetUsd,'2500.00',text);assert.ok(r.confirmationNeeds.includes('event duration'),text);assert.equal(r.fields.guests,'14')
+ }
+ for(const text of ['under $2,500 per hour','under $2,500/hour','under $2,500; 3000','under $2,500; 2 hours per person','under $2,500; 2 hours; plus taxes','under $2,50; 2 hours','under $2,500; or $3,000']){
+  assert.equal(p(prefix+text).fields.budgetUsd,'',text)
+ }
+})

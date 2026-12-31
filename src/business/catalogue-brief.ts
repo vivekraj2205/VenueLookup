@@ -147,7 +147,6 @@ export function parseCatalogueBrief(raw: string): { fields: CatalogueBriefFields
   const extraClauses = clauses.flatMap(c=>c.split(/\bbut\b|\band\s+(?=(?:no|not|without)\b)/i))
   const negativeExtra = /\b(?:no|not|without|exclude|excluded|unneeded|unnecessary|skip|never|neither)\b|don['’]t|doesn['’]t/i
   const mentioned = extras.filter(([,pattern])=>extraClauses.some(c=>pattern.test(c)&&!negativeExtra.test(c))).map(([name])=>name)
-  if(mentioned.length) notes.push('Confirm separately (not verified search filters): '+mentioned.join(', ')+'.')
   // US launch currency is explicit. Never convert foreign currencies or partial
   // prices; do not treat hourly/per-person rates or ranges as total budgets.
   const budgetMention = /[$₹€£]|\b(?:budget|price|cost|under|below|INR|USD|EUR|GBP|CAD|AUD|rupees?|dollars?)\b|\b\d+(?:[.,]\d+)*\s*(?:k|lakhs?|lacs?|crores?)\b/i
@@ -160,13 +159,15 @@ export function parseCatalogueBrief(raw: string): { fields: CatalogueBriefFields
     const globalUnsafe=/[₹€£]|\b(?:INR|EUR|GBP|CAD|AUD|NZD|MXN|rupees?|per|hourly|daily|each|plus|taxes|excluding)\b|\b(?:CA|AU|NZ|S)\$/i
     const budgetAmbiguous=clauses.some(c=>budgetMention.test(c)&&/\b(?:or|between|prefer(?:red|ably)?|maybe|not|no|without|optional|either)\b/i.test(uncertaintyText(c)))
     if(matches.length===1&&!globalUnsafe.test(text)&&!budgetAmbiguous){
-      const m=matches[0], before=text.slice(0,m.index).trimEnd(), after=text.slice(m.index+m[0].length)
-      const amount=(m[1]??m[3]).replace(/,$/,'')
+      const m=matches[0], before=text.slice(0,m.index).trimEnd()
+      const amountToken=m[1]??m[3]
+      const amount=amountToken.replace(/,$/,'')
+      const after=(amountToken.endsWith(',')?',':'')+text.slice(m.index+m[0].length)
       const unit=(m[2]??m[4]??'').toLowerCase()
       let cents=usdCents(amount)
       if(cents!==null&&unit==='k')cents=usdCents(String(cents*10))
       if(cents!==null && /\b(?:under|below|within|up to|budget(?: of)?)\s*:?$/i.test(before) &&
-          /^(?:\s*(?:$|[,;.!?](?!\s*\d)|(?:with|for|on|in|including|total|max|maximum)\b))/i.test(after))fields.budgetUsd=dollarsInput(cents)
+          /^(?:\s*(?:$|[,;.!?](?!\s*\d)|(?:[,;]|\r?\n)\s*\d+(?:[.,]\d+)?\s*(?:minutes?|hours?|days?|weeks?)\b|(?:with|for|on|in|including|total|max|maximum)\b))/i.test(after))fields.budgetUsd=dollarsInput(cents)
     }
     if(fields.budgetUsd)notes.push('Review the maximum USD budget. Only venues with a current independently reviewed minimum above it are excluded; final total remains unknown.')
     else notes.push('Budget is not filtered from this text. Enter one maximum total in USD if intended; no currency conversion or estimated price is used.')
@@ -175,7 +176,15 @@ export function parseCatalogueBrief(raw: string): { fields: CatalogueBriefFields
   // Never use it as a venue-availability filter or resolve relative dates/ranges.
   const datePattern = /\b(\d{4})-(\d{2})-(\d{2})\b|\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b|\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(\d{1,2}),?\s+(\d{4})\b/gi
   const dates=[...text.matchAll(datePattern)]
-  const dateAmbiguous=clauses.some(c=>{datePattern.lastIndex=0;return datePattern.test(c)&&/\b(?:or|between|through|until|from|maybe|not|before|after|within)\b/i.test(c)})
+  // Dates require their own polarity check. Keep commas and conjunctions
+  // inside a sentence so e.g. "February 14, 2027, not available" is not
+  // split into an apparently positive date. Independent semicolon/newline
+  // clauses (e.g. no DJ) do not cancel an otherwise explicit date.
+  const dateClauses=text.split(/[;\n]+|\.(?=\s+[A-Z])/)
+  const dateAmbiguous=dateClauses.some(c=>{
+    datePattern.lastIndex=0
+    return datePattern.test(c)&&/\b(?:or|between|through|until|from|maybe|not|no|before|after|within|except|excluding|exclude[ds]?|avoid(?:ing)?|unavailable|backup|alternative|tentative|optional|prefer(?:red|ably)?|unless|rather than|instead of|unconfirmed)\b|can['’]t|cannot|won['’]t|doesn['’]t/i.test(uncertaintyText(c))
+  })
   let eventDateHint: string | undefined
   if(dates.length===1 && !/\b\d{4}-\d{2}-\d{2}\s*[-–—]\s*\d|\b\d{1,2}\/\d{1,2}\/\d{4}\s*[-–—]\s*\d/i.test(text) && !dateAmbiguous && !/\b(?:next|tomorrow)\b|\d\s*[-–—]\s*\d{1,2}\/\d{1,2}/i.test(text)){
     const m=dates[0], year=Number(m[1]??m[6]??m[9]), month=m[7]?['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'].indexOf(m[7].slice(0,3).toLowerCase())+1:Number(m[2]??m[4]), day=Number(m[3]??m[5]??m[8])
@@ -183,5 +192,15 @@ export function parseCatalogueBrief(raw: string): { fields: CatalogueBriefFields
     if(year>=2000&&year<=2100&&d.getUTCFullYear()===year&&d.getUTCMonth()===month-1&&d.getUTCDate()===day)eventDateHint=d.toISOString().slice(0,10)
   }
   if(eventDateHint)notes.push('Review event date '+eventDateHint+'; availability is not checked.')
+  else if(dates.length){
+    notes.push('An exact event date was not selected. Choose the intended date yourself; availability is not checked.')
+    // A denied, tentative or invalid day is not a positive date request,
+    // but it does need neutral clarification before sharing a draft.
+    if(!mentioned.includes('event date or date range')) {
+      mentioned.push('event date or date range')
+      mentioned.sort((a,b)=>extras.findIndex(([name])=>name===a)-extras.findIndex(([name])=>name===b))
+    }
+  }
+  if(mentioned.length) notes.push('Confirm separately (not verified search filters): '+mentioned.join(', ')+'.')
   return { fields, notes, confirmationNeeds: mentioned, eventDateHint }
 }

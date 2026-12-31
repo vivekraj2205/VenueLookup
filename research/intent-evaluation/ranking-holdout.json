@@ -1,0 +1,27 @@
+{
+  "description": "Authored diagnostic after parser fixes; no tuning on results. All candidates in each case are assumed already SQL-eligible. Labels reflect only soft relevance, not booking availability or verified fit.",
+  "candidates": [
+    {"id":"A","text":"Meeting room. Quiet boardroom with conference table, wall-mounted display, video-call equipment and business presentation setup."},
+    {"id":"B","text":"Event hall. Spacious reception area with banquet layouts, stage, microphone and projector packages for conferences."},
+    {"id":"C","text":"Loft. Industrial brick walls, abundant daylight, minimalist studio and backdrop for photography."},
+    {"id":"D","text":"Garden. Open-air lawn, mature trees, shaded patio and natural scenery for an outdoor gathering."},
+    {"id":"E","text":"Restaurant. Private dining room, chef-prepared meals, long communal tables and dinner service."},
+    {"id":"F","text":"Studio. Mirrors, hardwood dance floor, amplified music and room for movement classes."},
+    {"id":"G","text":"Social club. Bowling lanes, arcade activities, games, snacks and group team outings."},
+    {"id":"H","text":"Art gallery. Rotating art exhibits, white walls, cocktail reception and creative atmosphere."},
+    {"id":"I","text":"Terrace. Rooftop skyline, evening views, outdoor cocktail bar and sunset gatherings."},
+    {"id":"J","text":"Library room. Flexible workshop seating, whiteboards, quiet breakout areas and learning activities."},
+    {"id":"K","text":"Theater. Raised stage, speakers, projection screen and auditorium seating for performances."},
+    {"id":"L","text":"Community hall. General purpose room, tables, chairs and basic event amenities."}
+  ],
+  "briefs": [
+    {"id":"R01","text":"A planning session with directors where we can display slides and hold a remote call","useful":["A"],"related":["B","J"],"unknown":[]},
+    {"id":"R02","text":"A place for taking portraits using sunlight and a simple clean background","useful":["C"],"related":["H"],"unknown":[]},
+    {"id":"R03","text":"An informal staff bonding day with fun activities rather than a sit-down meeting","useful":["G"],"related":["F","D"],"unknown":[]},
+    {"id":"R04","text":"An intimate meal with catered service and everyone seated together","useful":["E"],"related":["B"],"unknown":[]},
+    {"id":"R05","text":"An educational training session with space to split into small groups and write ideas","useful":["J"],"related":["A","L"],"unknown":[]},
+    {"id":"R06","text":"We need a venue for a keynote talk and slides shown to a seated audience","useful":["K","B"],"related":["A"],"unknown":["K"]},
+    {"id":"R07","text":"Evening celebration above the city where guests can watch the sun go down","useful":["I"],"related":["H","D"],"unknown":[]},
+    {"id":"R08","text":"Outdoor gathering surrounded by greenery with some shade","useful":["D"],"related":["I"],"unknown":["D"]}
+  ]
+}

@@ -28,6 +28,7 @@ jobs:
         run: |
           node research/intent-evaluation/evaluate-acceptance.mjs
           node research/intent-evaluation/evaluate-acceptance.mjs ./acceptance-validation.json
+          node research/intent-evaluation/evaluate-acceptance.mjs ./date-budget-validation.json --strict
       - name: Lint
         run: npm run lint
       - name: Build sample demo

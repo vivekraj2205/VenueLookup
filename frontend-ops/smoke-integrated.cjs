@@ -81,6 +81,26 @@ const {chromium}=require('playwright');
   row=await search(base+'; no DJ; no discount needed; no meals needed');
   assert(row.pool.includes('Synthetic Connected Business Hall'));assert(!row.pool.includes('Synthetic Austin Over Budget'));assert(!row.filters.amenity);
   assert.equal(await customer.getByRole('complementary',{name:'Ask the venue'}).getByText('DJ or live music',{exact:true}).count(),0);
+  // An explicit total remains independent of a duration; exact reviewed
+  // floor over the cap stays excluded, and the customer can choose a date.
+  const duration=await search('Board meeting in Austin, TX for 14 guests; under $2,500; 2 hours');
+  assert.equal(duration.filters.budgetUsdCents,'250000');
+  assert(!duration.pool.includes('Synthetic Austin Over Budget'));
+  await customer.getByRole('complementary',{name:'Ask the venue'}).getByText('event duration',{exact:true}).waitFor();
+  const rejectedDate=new Date(Date.now()+60*86400000).toISOString().slice(0,10);
+  const rejected=await search('Board meeting in Austin, TX for 14 guests; no event on '+rejectedDate+'; under $2,500; 2 hours');
+  assert.equal(rejected.filters.budgetUsdCents,'250000');assert(!rejected.pool.includes('Synthetic Austin Over Budget'));
+  await customer.getByText(/An exact event date was not selected/).waitFor();
+  await customer.getByRole('complementary',{name:'Ask the venue'}).getByText('event date or date range',{exact:true}).waitFor();
+  await customer.locator('.catalogue-result').filter({hasText:'Synthetic Connected Business Hall'}).getByRole('button',{name:'View Synthetic Connected Business Hall'}).click();
+  await customer.getByRole('button',{name:'Prepare private enquiry'}).click();
+  await customer.getByLabel('Account email').fill('qa-fresh@example.test');await customer.getByLabel('Account password').fill('local-only-admin-123');await customer.getByRole('button',{name:'Sign in to account'}).click();
+  await customer.getByLabel('Account event date').waitFor();
+  assert.equal(await customer.getByLabel('Account event date').inputValue(),'');
+  assert.equal(await customer.getByLabel('Account event date').evaluate(e=>e.validity.valueMissing),true);
+  assert.equal(await customer.getByRole('checkbox',{name:'event date or date range',exact:true}).isChecked(),true);
+  rejected.draftDateInput='';rejected.confirmationNeeds=['event date or date range','event duration'];
+  await customer.getByRole('button',{name:'Sign out of account'}).click();
   const coverage=await search('Event in Boulder, CO for 20 guests; astrophotography rooftop telescopes');
   assert.equal(coverage.pool.length,90);assert.equal(coverage.truncated,false);assert.equal(coverage.pool[89],'Synthetic Z Telescope Terrace');assert.equal(coverage.rows[0],'Synthetic Z Telescope Terrace');assert.equal(coverage.cached,90);
   await customer.getByText('Optional local AI ranking',{exact:false}).click();
@@ -111,7 +131,8 @@ const {chromium}=require('playwright');
   await customer.getByRole('checkbox',{name:/I agree to share this saved venue/}).check();await customer.getByRole('button',{name:'Queue internal review'}).click();await customer.getByText('Pending internal review ·',{exact:false}).waitFor();
   await admin.getByRole('button',{name:'Load pending enquiries'}).click();await admin.getByRole('button',{name:new RegExp(eventDate+' · 14 guests · BANQUET')}).click();await admin.getByText('Review current evidence and choose a disposition.').waitFor();
   assert.equal(await admin.getByText('food or refreshments',{exact:false}).count(),1);
-  assert.equal(await admin.getByLabel('Enquiry disposition').locator('option[value="CHECKED"]').isDisabled(),true);
+  assert.equal(await admin.getByLabel('Enquiry disposition').locator('option[value="CHECKED"]').evaluate(option=>option.disabled),true);
+  assert.equal(await admin.getByLabel('Enquiry disposition').inputValue(),'NEEDS_CONFIRMATION');
   await admin.getByRole('checkbox',{name:/I reviewed the event requirements/}).check();await admin.getByRole('button',{name:'Submit enquiry disposition'}).click();await admin.getByText('Review marked needs confirmation.').waitFor();
   await customer.getByRole('button',{name:'Refresh review status'}).click();await customer.getByText('More venue details need confirmation ·',{exact:false}).waitFor();
   assert.equal(await customer.getByRole('button',{name:'Check verified recipient'}).count(),0);
@@ -130,6 +151,22 @@ const {chromium}=require('playwright');
   await owner.getByRole('button',{name:'Load shared enquiries'}).click();await owner.locator('.owner-lead').getByText('Synthetic Connected Business Hall',{exact:true}).waitFor();
   assert.equal(await owner.locator('.owner-lead').getByText(/qa-fresh@example.test|food or refreshments|decor or venue style/).count(),0);
   await customer.getByRole('button',{name:'Revoke owner access'}).click();await customer.getByText('Owner access revoked.',{exact:false}).waitFor();await owner.getByRole('button',{name:'Load shared enquiries'}).click();await owner.getByText('No shared enquiries on this page.').waitFor();
+  // A fresh search without an accepted date must not fall back to the
+  // existing saved draft's date, especially when that date was excluded.
+  const mutations=[];
+  const inspectWrite=r=>{if(/\/api\/v1\/enquiry-(?:draft|review)/.test(r.url())&&['POST','PUT','DELETE','PATCH'].includes(r.method()))mutations.push(r.method())};
+  customer.on('request',inspectWrite);
+  const existingRejected=await search('Board meeting in Austin, TX for 14 guests; no event on '+eventDate+'; under $2,500; 2 hours');
+  assert.equal(existingRejected.filters.budgetUsdCents,'250000');
+  await customer.locator('.catalogue-result').filter({hasText:'Synthetic Connected Business Hall'}).getByRole('button',{name:'View Synthetic Connected Business Hall'}).click();
+  await customer.getByRole('button',{name:'Prepare private enquiry'}).click();
+  await customer.getByRole('button',{name:'Review selected venue'}).click();
+  await customer.getByLabel('Account event date').waitFor();
+  assert.equal(await customer.getByLabel('Account event date').inputValue(),'');
+  assert.equal(await customer.getByLabel('Account event date').evaluate(e=>e.validity.valueMissing),true);
+  assert.equal(await customer.getByRole('checkbox',{name:'event date or date range',exact:true}).isChecked(),true);
+  existingRejected.draftDateInput='';existingRejected.previousSavedDate=eventDate;existingRejected.mutations=mutations;
+  customer.off('request',inspectWrite);assert.deepEqual(mutations,[]);
   // Negative API checks with a second synthetic customer; no raw user input is accepted.
   const request = async (route, method='GET', token, body) => {
     const response=await fetch(api+'/api/v1/'+route,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});

@@ -16,4 +16,4 @@ for(const f of fixtures){
  }
 }
 console.log(JSON.stringify({fixtures:fixtures.length,exact,total,wrongHard,otherMismatch:omissions,failures},null,2))
-if(wrongHard>0)process.exitCode=1
+if(wrongHard>0||(process.argv.includes('--strict')&&failures.length>0))process.exitCode=1

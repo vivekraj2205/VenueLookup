@@ -331,7 +331,7 @@ function SignedInDraft({ session, pending,clearPending,signOut }: { session: Ses
             {venues.map(venue => <option value={venue.id} key={venue.id}>{venue.name}, {venue.city} (general max {venue.capacity})</option>)}
           </select>
         </label>
-        <label>Account event date<input type="date" name="accountEventDate" min={getLocalDateString()} required defaultValue={prefill?.eventDateHint ?? draft?.eventDate} /></label>
+        <label>Account event date<input type="date" name="accountEventDate" min={getLocalDateString()} required defaultValue={prefill ? prefill.eventDateHint : draft?.eventDate} /></label>
         <label>Account guest count<input type="number" name="accountGuestCount" min={1} max={2147483647} step={1} required defaultValue={prefill ? prefill.guestCount || undefined : draft?.guestCount} /></label>
         <label>Requested layout<select name="accountLayout" defaultValue={prefill?.layout ?? draft?.layout ?? 'UNSPECIFIED'}>
           <option value="UNSPECIFIED">Not specified</option><option value="STANDING">Standing</option><option value="BANQUET">Banquet tables</option>
