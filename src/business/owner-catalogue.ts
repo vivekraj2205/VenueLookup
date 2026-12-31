@@ -41,7 +41,7 @@ export function createOwnerApi(configured:string,current:string,request=globalTh
     if(token)headers.set('Authorization','Bearer '+token)
     const multipart=body instanceof FormData
     if(body!==null&&!multipart)headers.set('Content-Type','application/json')
-    const res=await request(origin+'/api/v1'+path,{method,headers,body:body===null?undefined:multipart?body:JSON.stringify(body),signal,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'})
+    const res=await request(origin+'/api/v1'+path,{method,headers,body:body===null?undefined:multipart?body:JSON.stringify(body),signal,credentials: import.meta.env?.VITE_CODESPACE_TEST === '1' && globalThis.location?.origin === origin ? 'same-origin' : 'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'})
     if(!res.ok)throw new AccountApiError(res.status)
     return res.json()
   }

@@ -1,0 +1,14 @@
+{
+ "name": "VenueLookup private US V20 UAT",
+ "build": {"dockerfile":"Dockerfile"},
+ "features":{"ghcr.io/devcontainers/features/node:1":{"version":"24"}},
+ "remoteUser":"vscode",
+ "forwardPorts":[8081,8082,8083],
+ "portsAttributes":{
+ "8081":{"label":"Private customer + guide","onAutoForward":"notify"},
+ "8082":{"label":"Private owner","onAutoForward":"notify"},
+ "8083":{"label":"Private operator","onAutoForward":"notify"}
+ },
+ "otherPortsAttributes":{"onAutoForward":"ignore"},
+ "postStartCommand":"bash .devcontainer/start-uat.sh"
+}

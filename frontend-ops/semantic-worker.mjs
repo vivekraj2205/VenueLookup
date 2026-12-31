@@ -10,7 +10,11 @@ ort.env.wasm.wasmPaths = {
   wasm: local('ort-wasm-simd-threaded.wasm'),
 }
 const asset = async (name, length, sha256) => {
-  const response = await fetch(local(name), {credentials:'omit', redirect:'error'})
+  // Dedicated private Codespaces test branch only. The GitHub edge
+  // authenticates same-origin assets using its cookie; no cross-origin
+  // credentials or queries are transmitted.
+  const privateEdge = self.location.protocol === 'https:' && self.location.hostname.endsWith('.app.github.dev')
+  const response = await fetch(local(name), {credentials:privateEdge?'same-origin':'omit', redirect:'error'})
   if (!response.ok) throw Error('Local model asset unavailable')
   const data = await response.arrayBuffer()
   if (data.byteLength !== length) throw Error('Unexpected model asset size')

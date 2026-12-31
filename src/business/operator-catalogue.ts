@@ -105,7 +105,7 @@ export function createOperatorApi(configured:string,current:string,request=globa
     const headers=new Headers()
     if(token) headers.set('Authorization','Bearer '+token)
     if(body!==null)headers.set('Content-Type','application/json')
-    const response=await request(origin+'/api/v1'+path,{method,headers,body:body===null?undefined:JSON.stringify(body),signal,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'})
+    const response=await request(origin+'/api/v1'+path,{method,headers,body:body===null?undefined:JSON.stringify(body),signal,credentials: import.meta.env?.VITE_CODESPACE_TEST === '1' && globalThis.location?.origin === origin ? 'same-origin' : 'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'})
     if(!response.ok)throw new AccountApiError(response.status)
     return response.status===204?null:response.json()
   }
@@ -158,7 +158,7 @@ export function createOperatorApi(configured:string,current:string,request=globa
     },
     async image(token:string,url:string,signal?:AbortSignal):Promise<Blob>{
       if(!token||!safeModerationImage(url))return invalid()
-      const res=await request(origin+url,{headers:{Authorization:'Bearer '+token},signal,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'})
+      const res=await request(origin+url,{headers:{Authorization:'Bearer '+token},signal,credentials: import.meta.env?.VITE_CODESPACE_TEST === '1' && globalThis.location?.origin === origin ? 'same-origin' : 'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'})
       if(!res.ok)throw new AccountApiError(res.status)
       if(!['image/jpeg','image/png','image/webp'].includes(res.headers.get('content-type')??'')||Number(res.headers.get('content-length'))>10*1024*1024)throw new AccountApiError(502)
       const blob=await res.blob();if(blob.size>10*1024*1024)throw new AccountApiError(502)
