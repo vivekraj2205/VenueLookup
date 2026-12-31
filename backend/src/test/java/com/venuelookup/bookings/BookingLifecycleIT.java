@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.RepeatedTest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -82,7 +82,7 @@ class BookingLifecycleIT {
 		registry.add("app.security.jwt.access-token-ttl", () -> "PT15M");
 	}
 
-	@Test
+	@RepeatedTest(5)
 	void onlyOneOverlappingPendingRequestCanBeAcceptedAndLoserCanCancel() throws Exception {
 		String ownerToken = register("OWNER", "Owner", "Test Venue Co");
 		String customerOneToken = register("CUSTOMER", "Customer One", null);
@@ -105,8 +105,10 @@ class BookingLifecycleIT {
 		HttpResponse<String> first = firstAccept.get();
 		HttpResponse<String> second = secondAccept.get();
 
-		assertEquals(1, List.of(first, second).stream().filter(response -> response.statusCode() == 200).count());
-		assertEquals(1, List.of(first, second).stream().filter(response -> response.statusCode() == 409).count());
+		assertEquals(1, List.of(first, second).stream().filter(response -> response.statusCode() == 200).count(),
+				() -> "Acceptance status codes: " + first.statusCode() + ", " + second.statusCode());
+		assertEquals(1, List.of(first, second).stream().filter(response -> response.statusCode() == 409).count(),
+				() -> "Acceptance status codes: " + first.statusCode() + ", " + second.statusCode());
 		HttpResponse<String> acceptedResponse = first.statusCode() == 200 ? first : second;
 		HttpResponse<String> conflictedResponse = first.statusCode() == 409 ? first : second;
 		assertTrue(conflictedResponse.body().contains("\"code\":\"slot_unavailable\""));

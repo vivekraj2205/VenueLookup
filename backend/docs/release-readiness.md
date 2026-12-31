@@ -90,3 +90,21 @@ but must be private, capped, and stopped when idle; it is not a production host.
 On December 31 the existing test environment was still on the older branch;
 no V20 hosted deployment was verified or refreshed. User approval for replacing
 that synthetic environment is required before the change.
+
+### Legacy concurrency regression (December 31)
+
+A documentation-only CI rerun exposed an intermittent PostgreSQL exclusion
+index deadlock (SQLSTATE 40P01) in the legacy booking acceptance test. The
+search-only pilot continues to disable all booking endpoints. A per-venue
+transactional row lock now serializes legacy decisions before mutable booking
+state is loaded; the exclusion constraint remains the final protection.
+The exact locally packaged jar
+`808b467bca021466365fb9bdb46f17b0410b18c93f74dbdf57d976f9ce9fae0e`
+passed 60 Java unit/architecture tests, all V1–V20 migrations on disposable
+PostgreSQL 17.12 verify-full TLS, and 12 actual concurrent overlapping accept
+pairs through the local HTTP API: each pair returned exactly one 200 and one
+409 slot_unavailable, and no deadlock was logged. Each losing pending request
+was cancelled. The CI regression test now repeats five times. Fresh OSV scan
+of 153 exact packaged runtime dependency coordinates found zero matches.
+This repairs a legacy regression; it does not enable booking, payments or
+public launch.

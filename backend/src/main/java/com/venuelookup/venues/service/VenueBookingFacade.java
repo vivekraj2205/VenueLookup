@@ -33,6 +33,14 @@ public class VenueBookingFacade {
 		return venueRepository.findByNameAndStreetAddress(name, address).map(this::toBookingInfo);
 	}
 
+	/** Must participate in the caller's transaction; all legacy booking
+	 * decisions for a venue take this row lock before loading mutable state.
+	 */
+	@Transactional(Transactional.TxType.MANDATORY)
+	public boolean lockForDecision(UUID venueId) {
+		return venueRepository.findLockedById(venueId).isPresent();
+	}
+
 	@Transactional
 	public boolean isOwnedBy(UUID venueId, UUID ownerUserId) {
 		return venueRepository.findByIdAndOwnerProfile_User_Id(venueId, ownerUserId).isPresent();
