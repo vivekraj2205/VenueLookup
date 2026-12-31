@@ -19,7 +19,17 @@ http {{
  proxy_read_timeout 30s;
  proxy_connect_timeout 5s;
  proxy_buffering on;
+ map_hash_bucket_size 128;
+ # GitHub's private tunnel rewrites browser Origin and Host to localhost.
+ # Only an exact per-port same-origin triple is normalized; arbitrary or
+ # cross-site origins stay unchanged and cannot authorize a write.
+ map "$http_origin|$http_host|$http_sec_fetch_site" $uat_origin {{
+  default $http_origin;
 '''
+for _,port,origin,_ in roles:
+    common+=f'  "http://localhost:{port}|localhost:{port}|same-origin" "{origin}";\n'
+common+=' }\n'
+
 for role,port,origin,pattern in roles:
     headers=(root/role/'_headers').read_text()
     csp=next(x.strip().split(': ',1)[1] for x in headers.splitlines() if 'Content-Security-Policy:' in x)
@@ -41,11 +51,12 @@ for role,port,origin,pattern in roles:
    # Safe methods may lack Origin; backend still verifies bearer roles.
    set $bad "";
    if ($request_method !~ ^(GET|HEAD|OPTIONS)$) {{ set $bad "write"; }}
-   if ($http_origin = "{origin}") {{ set $bad ""; }}
+   if ($uat_origin = "{origin}") {{ set $bad ""; }}
    if ($bad = "write") {{ return 403; }}
    proxy_pass http://127.0.0.1:18081;
    proxy_http_version 1.1;
    proxy_set_header Cookie "";
+   proxy_set_header Origin $uat_origin;
    proxy_hide_header Set-Cookie;
    proxy_set_header X-Forwarded-For "";
    proxy_set_header X-Forwarded-Host "";
