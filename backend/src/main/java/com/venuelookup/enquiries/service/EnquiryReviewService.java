@@ -43,8 +43,8 @@ public class EnquiryReviewService {
         if (!"PENDING_REVIEW".equals(current.status())) {
             throw new EnquiryReviewConflictException("Review no longer pending.");
         }
-        if (outcome == Outcome.CHECKED && !reviews.lockAndVerifyCurrentFacts(current)) {
-            throw new EnquiryReviewConflictException("Current source-backed fit is unknown, stale or conflicting. Mark needs confirmation instead.");
+        if (outcome == Outcome.CHECKED && (!current.confirmationNeeds().isEmpty() || !reviews.lockAndVerifyCurrentFacts(current))) {
+            throw new EnquiryReviewConflictException("Current source-backed fit is unknown, stale, conflicting or has unresolved confirmation needs. Mark needs confirmation instead.");
         }
         return reviews.decide(reviewer, reference, outcome).orElseThrow(() ->
                 new EnquiryReviewConflictException("Review no longer pending."));

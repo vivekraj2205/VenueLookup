@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   accountApiOrigin, hostedPilotOrigin, AccountApiError, createAccountEnquiryApi, draftFitNotes, httpsSource, knownFitConflict,
   type AccountDraft, type PublicVenue, type AccountReview, type OwnerRecipient, type AccountVenue, type EnquiryLayout, type VenueFitFacts,
-  type CatalogueBrief, type CatalogueMatch, catalogueListingNotes, reviewStatusText,
+  type CatalogueBrief, type CatalogueMatch, catalogueListingNotes, reviewStatusText, validConfirmationNeeds,
 } from './business/account-enquiry'
 import { formatLocalDate, getLocalDateString } from './business/local-date'
 import { createLocalSemanticSession, localSemanticEnabled, localSemanticScores } from './business/local-semantic'
@@ -127,7 +127,7 @@ export function AccountEnquiryPanel() {
     {hosted && <VenueExplorer client={client} origin={origin!} selection={inspection} onInspect={setInspection} onClose={()=>setInspection(null)} disabled={busy}
       onChoose={(chosen,venue)=>{setSuggestion({...chosen.brief,venueId:chosen.venueId,confirmationNeeds:chosen.confirmationNeeds,selectedVenue:venue});setAccountOpen(true);setInspection(null);requestAnimationFrame(()=>accountPanel.current?.focus())}}/>}
     <section ref={accountPanel} tabIndex={-1} aria-label="My private enquiry" className="private-enquiry-area">
-    {suggestion && !session && <p role="status">Selection ready. Sign in to review a private draft. The draft carries the venue, guest count, layout and catering requirement only; other search preferences need separate confirmation. Nothing has been saved.</p>}
+    {suggestion && !session && <p role="status">Selection ready. Sign in to review a private draft. The draft carries the venue, guest count, layout, catering requirement and selected confirmation labels; other details need separate confirmation. Nothing has been saved.</p>}
     {session
       ? <SignedInDraft session={session} pending={suggestion} clearPending={()=>setSuggestion(undefined)} signOut={(expired, deleted) => {
         if (deleted) setError("Your account and enquiry data were deleted.")
@@ -224,7 +224,9 @@ function SignedInDraft({ session, pending,clearPending,signOut }: { session: Ses
       venueId, guestCount, eventDate: String(fields.get('accountEventDate') ?? ''),
       layout: String(fields.get('accountLayout')) as EnquiryLayout,
       outsideCateringRequired: fields.get('accountCatering') === 'on',
+      confirmationNeeds: fields.getAll('confirmationNeed').map(String),
     }
+    if (!validConfirmationNeeds(input.confirmationNeeds)) { setError('Invalid confirmation labels.'); return }
     const conflict = knownFitConflict(input, fit)
     if (conflict) { setError(conflict); return }
     void handle(async () => {
@@ -272,6 +274,7 @@ function SignedInDraft({ session, pending,clearPending,signOut }: { session: Ses
       <p role="status"><b>{reviewStatusText(review.status)} · {review.reference}</b></p>
       {review.reviewedAt && <p>Internal review recorded {new Date(review.reviewedAt).toLocaleString()}.</p>}
       <p>{venues.find(venue => venue.id === review.venueId)?.name ?? 'Selected catalogue venue'} · {review.eventDate ? formatLocalDate(review.eventDate) : 'Date not available'} · {review.guestCount} guests · {review.layout?.toLowerCase()} {review.outsideCateringRequired ? '· Outside catering requested' : ''}</p>
+      {!!review.confirmationNeeds?.length && <aside aria-label="Unresolved confirmation needs"><b>Still unconfirmed</b><ul>{review.confirmationNeeds.map(need => <li key={need}>{need}</li>)}</ul></aside>}
       {review.status === 'CHECKED' && <p>At the time of the internal review, the published facts supported the requested layout and catering requirement. Facts may change; this is not venue approval.</p>}
       {review.status === 'NEEDS_CONFIRMATION' && <p>The platform could not confirm the requirements from current published facts. Check the latest venue details before proceeding.</p>}
       <p>This is a snapshot for the platform review team. Editing or deleting your private draft does not change it. No notification is sent; availability and price remain unconfirmed.</p>
@@ -289,9 +292,10 @@ function SignedInDraft({ session, pending,clearPending,signOut }: { session: Ses
       <p role="status"><b>Account draft saved · {draft.reference}</b> · {selected?.name ?? 'Venue details not loaded'} · {formatLocalDate(draft.eventDate)} · {draft.guestCount} guests</p>
       <ul aria-label="Venue fit and unconfirmed details">{draftFitNotes(draft, fit).map(note => <li key={note}>{note}</li>)}</ul>
       <FitSources facts={fit} />
+      {!!draft.confirmationNeeds?.length && <aside aria-label="Saved confirmation needs"><b>Still unconfirmed</b><ul>{draft.confirmationNeeds.map(need => <li key={need}>{need}</li>)}</ul></aside>}
       {!review && <section aria-label="Request internal review">
         <p>Optional: queue these saved event details for the platform team to review. No name, email or phone is shared with a venue, and this does not send an enquiry or reserve a date.</p>
-        <label><input type="checkbox" checked={reviewConsent} disabled={busy} onChange={event => setReviewConsent(event.target.checked)} /> I agree to share this saved venue, event date, guest count, layout and catering requirement with platform reviewers.</label>
+        <label><input type="checkbox" checked={reviewConsent} disabled={busy} onChange={event => setReviewConsent(event.target.checked)} /> I agree to share this saved venue, event date, guest count, layout, catering requirement and selected confirmation labels with platform reviewers.</label>
         <button type="button" className="button-primary" disabled={busy || !reviewConsent || Boolean(knownFitConflict(draft, fit))} onClick={() => {
           const snapshot = JSON.stringify(draft)
           const key = reviewKey?.snapshot === snapshot ? reviewKey.key : crypto.randomUUID()
@@ -315,9 +319,10 @@ function SignedInDraft({ session, pending,clearPending,signOut }: { session: Ses
         : <button type="button" className="button-outline" disabled={busy} onClick={() => setConfirmDelete(true)}>Delete account draft</button>}
       {confirmDelete && <button type="button" className="button-outline" disabled={busy} onClick={() => setConfirmDelete(false)}>Keep account draft</button>}
     </> : <form key={formRevision} onSubmit={save}>
-      {!!prefill?.confirmationNeeds?.length && <aside className="confirmation-needs" aria-label="Ask the venue">
-        <b>Ask the venue</b><ul>{prefill.confirmationNeeds.map(need => <li key={need}>{need}</li>)}</ul>
-        <p>These items are not verified, not included in your saved draft, and not shared. Keep a separate note to confirm them later.</p>
+      {!!(prefill ? prefill.confirmationNeeds : draft?.confirmationNeeds)?.length && <aside className="confirmation-needs" aria-label="Ask the venue">
+        <b>Keep confirmation needs in this private draft</b>
+        {(prefill ? prefill.confirmationNeeds : draft?.confirmationNeeds)?.map(need => <label key={need}><input type="checkbox" name="confirmationNeed" value={need} defaultChecked /> {need}</label>)}
+        <p>Uncheck any item before saving. These labels remain unverified and private unless you separately consent to internal review. They are never shared with venue owners.</p>
       </aside>}
       <div className="preferences-grid">
         <label>Catalogue venue

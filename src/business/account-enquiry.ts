@@ -1,6 +1,11 @@
 import { isUsState, formatUsdCents, MAX_USD_CENTS, type UsState } from './us-market.ts'
 import { catalogueAmenities, catalogueEvents } from './catalogue-brief.ts'
 
+export const confirmationLabels = ['food or refreshments','DJ or live music','games or activities','event date or date range','event duration','decor or venue style','discount or promotional terms','A/V equipment or projector'] as const
+export function validConfirmationNeeds(value: unknown): value is string[] {
+  return Array.isArray(value) && value.length <= confirmationLabels.length &&
+    new Set(value).size === value.length && value.every(label => confirmationLabels.some(allowed => label === allowed))
+}
 export type EnquiryLayout = 'UNSPECIFIED' | 'STANDING' | 'BANQUET'
 export type AccountDraftInput = {
   venueId: string
@@ -8,12 +13,13 @@ export type AccountDraftInput = {
   guestCount: number
   layout: EnquiryLayout
   outsideCateringRequired: boolean
+  confirmationNeeds?: string[]
 }
 export type AccountDraft = AccountDraftInput & { reference: string }
 export type AccountReview = {
   reference: string; draftReference: string | null; venueId: string | null
   eventDate: string | null; guestCount: number | null; layout: EnquiryLayout | null
-  outsideCateringRequired: boolean | null; status: 'PENDING_REVIEW' | 'CHECKED' | 'NEEDS_CONFIRMATION' | 'WITHDRAWN'
+  confirmationNeeds?: string[]; outsideCateringRequired: boolean | null; status: 'PENDING_REVIEW' | 'CHECKED' | 'NEEDS_CONFIRMATION' | 'WITHDRAWN'
   createdAt: string; withdrawnAt: string | null; reviewedAt: string | null
 }
 export function reviewStatusText(status: AccountReview['status']): string {
@@ -292,36 +298,42 @@ export function createAccountEnquiryApi(origin: string, request = globalThis.fet
       const response = await call('/enquiry-draft', {}, token)
       if (response.status === 404) return null
       requireOk(response)
-      return response.json()
+      const result = await response.json() as AccountDraft
+      if (!validConfirmationNeeds(result.confirmationNeeds ?? [])) throw new AccountApiError(502)
+      return result
     },
     async save(token: string, input: AccountDraftInput, consent: boolean): Promise<AccountDraft> {
-      if (!consent || !isUuid(input.venueId)) throw new AccountApiError(400)
+      if (!consent || !isUuid(input.venueId) || !validConfirmationNeeds(input.confirmationNeeds ?? [])) throw new AccountApiError(400)
       const response = await call('/enquiry-draft', {
-        method: 'PUT', body: JSON.stringify({ ...input, agreedToSave: true }),
+        method: 'PUT', body: JSON.stringify({ ...input, confirmationNeeds: input.confirmationNeeds ?? [], agreedToSave: true }),
       }, token)
       requireOk(response)
-      return response.json()
+      const saved = await response.json() as AccountDraft
+      if (!validConfirmationNeeds(saved.confirmationNeeds ?? []) ||
+        JSON.stringify([...(saved.confirmationNeeds ?? [])].sort()) !== JSON.stringify([...(input.confirmationNeeds ?? [])].sort())) throw new AccountApiError(502)
+      return saved
     },
     async review(token: string): Promise<AccountReview | null> {
       const response = await call('/enquiry-review', {}, token)
       if (response.status === 404) return null
       requireOk(response)
       const result = await response.json() as AccountReview
-      if (!isUuid(result.reference) || !['PENDING_REVIEW', 'CHECKED', 'NEEDS_CONFIRMATION'].includes(result.status)) throw new AccountApiError(502)
+      if (!validConfirmationNeeds(result.confirmationNeeds ?? []) || !isUuid(result.reference) || !['PENDING_REVIEW', 'CHECKED', 'NEEDS_CONFIRMATION'].includes(result.status)) throw new AccountApiError(502)
       return result
     },
     async queueReview(token: string, draft: AccountDraft, key: string, consent: boolean): Promise<AccountReview> {
-      if (!consent || !isUuid(draft.reference) || !isUuid(draft.venueId) || !isUuid(key)) throw new AccountApiError(400)
+      if (!consent || !validConfirmationNeeds(draft.confirmationNeeds ?? []) || !isUuid(draft.reference) || !isUuid(draft.venueId) || !isUuid(key)) throw new AccountApiError(400)
       const response = await call('/enquiry-review', {
         method: 'POST', body: JSON.stringify({
           requestKey: key, draftReference: draft.reference, venueId: draft.venueId,
           eventDate: draft.eventDate, guestCount: draft.guestCount, layout: draft.layout,
-          outsideCateringRequired: draft.outsideCateringRequired, agreedToInternalReview: true,
+          outsideCateringRequired: draft.outsideCateringRequired, confirmationNeeds: draft.confirmationNeeds ?? [], agreedToInternalReview: true,
         }),
       }, token)
       requireOk(response)
       const result = await response.json() as AccountReview
-      if (!isUuid(result.reference) || !['PENDING_REVIEW', 'CHECKED', 'NEEDS_CONFIRMATION', 'WITHDRAWN'].includes(result.status)) throw new AccountApiError(502)
+      if (!validConfirmationNeeds(result.confirmationNeeds ?? []) || !isUuid(result.reference) || !['PENDING_REVIEW', 'CHECKED', 'NEEDS_CONFIRMATION', 'WITHDRAWN'].includes(result.status)) throw new AccountApiError(502)
+      if (result.status !== 'WITHDRAWN' && JSON.stringify([...(result.confirmationNeeds ?? [])].sort()) !== JSON.stringify([...(draft.confirmationNeeds ?? [])].sort())) throw new AccountApiError(502)
       return result
     },
     async withdrawReview(token: string, reference: string): Promise<void> {

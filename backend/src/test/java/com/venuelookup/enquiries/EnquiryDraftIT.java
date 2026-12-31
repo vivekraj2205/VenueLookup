@@ -50,6 +50,38 @@ class EnquiryDraftIT {
 	@Autowired ObjectMapper json;
 	@LocalServerPort int port;
 
+    @Test
+    void confirmationNeedsAreBoundedPrivateAndExactInReviewRetry() throws Exception {
+        String alice = register(UUID.randomUUID() + "@example.test");
+        UUID venue = seedVenue("APPROVED");
+        String base = draft(venue, 60, true, 7);
+        String extras = "[\"food or refreshments\",\"DJ or live music\"]";
+        String payload = base.strip().replaceFirst("}$", ",\"confirmationNeeds\":" + extras + "}");
+        assertEquals(400, call("PUT", PATH, alice, payload.replace("DJ or live music", "private text")).statusCode());
+        assertEquals(400, call("PUT", PATH, alice, payload.replace("DJ or live music", "food or refreshments")).statusCode());
+        var saved = call("PUT", PATH, alice, payload);
+        assertEquals(200, saved.statusCode(), saved.body());
+        var d = json.readTree(saved.body());
+        assertEquals("DJ or live music", d.get("confirmationNeeds").get(0).asText());
+        assertEquals(saved.body(), call("GET", PATH, alice, null).body());
+        String request = """
+                {"requestKey":"%s","draftReference":"%s","venueId":"%s","eventDate":"%s",
+                 "guestCount":60,"layout":"BANQUET","outsideCateringRequired":true,"agreedToInternalReview":true,
+                 "confirmationNeeds":%s}
+                """.formatted(UUID.randomUUID(),d.get("reference").asText(),venue,LocalDate.now().plusDays(7),extras);
+        String wrong = request.replace(extras,"[]");
+        assertEquals(409,call("POST","/api/v1/enquiry-review",alice,wrong).statusCode());
+        var queued = call("POST","/api/v1/enquiry-review",alice,request);
+        assertEquals(200,queued.statusCode(),queued.body());
+        assertEquals(queued.body(),call("POST","/api/v1/enquiry-review",alice,request).body());
+        assertEquals(409,call("POST","/api/v1/enquiry-review",alice,wrong).statusCode());
+        assertEquals(200,call("PUT",PATH,alice,base).statusCode());
+        assertEquals(queued.body(),call("GET","/api/v1/enquiry-review",alice,null).body());
+        String ref = json.readTree(queued.body()).get("reference").asText();
+        assertEquals(204,call("DELETE","/api/v1/enquiry-review/"+ref,alice,null).statusCode());
+        assertEquals(0,jdbc.queryForObject("SELECT cardinality(confirmation_needs) FROM enquiry_review_requests WHERE reference=?",Integer.class,UUID.fromString(ref)));
+    }
+
 	@Test
 	void savesOnlyWithConsentAndFitAndKeepsDraftPrivateAcrossSessions() throws Exception {
 		String aliceEmail = UUID.randomUUID() + "@example.test";
@@ -497,7 +529,7 @@ class EnquiryDraftIT {
         assertEquals(granted.body(),call("PUT",share,customer,consent).body());
         var events=json.readTree(call("GET",list,owner,null).body());
         assertEquals(1,events.size()); assertEquals(ref,events.get(0).get("reference").asText());
-        assertEquals(6,events.get(0).size()); assertEquals(false,events.get(0).has("draftReference"));
+        assertEquals(6,events.get(0).size()); assertEquals(false,events.get(0).has("draftReference")); assertEquals(false,events.get(0).has("confirmationNeeds"));
         assertEquals("[]",call("GET",list,unrelated,null).body());
         assertEquals(400,call("GET",list+"?size=51",owner,null).statusCode());
         jdbc.update("UPDATE venue_fit_facts SET reviewed_on=CURRENT_DATE-91 WHERE venue_id=?",venue);

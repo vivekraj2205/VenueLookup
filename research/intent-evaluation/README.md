@@ -57,7 +57,4 @@ Ambiguous lists are still conservatively reviewed. The existing 54-prompt
 benchmark has 169/195 exact labelled fields, 26 omissions and no observed wrong
 non-empty labelled hard values (synthetic diagnostic only). Supplementary
 paired tests cover mandatory/optional/negated amenities and conflicting mentions.
-Unverified food, A/V, DJ, activities are displayed through the shortlist and
-pending draft selection but are **not yet persisted or shared**. The UI explicitly
-says so before saving. Persisting bounded structured review needs requires a
-separate backend schema/API change and consent review.
+Unverified food, A/V, DJ, activities are displayed through the shortlist and pending draft selection. V20 allows eight fixed confirmation labels to be explicitly saved in a private draft and separately consented internal review. An unresolved label blocks CHECKED; owners never receive these labels. This changes persistence, not search accuracy or verified venue fit.

@@ -353,3 +353,17 @@ This is distinct from a verified live three-role deployment.
 See [connected synthetic browser UAT and search diagnostics](research/intent-evaluation/INTEGRATED-UAT.md)
 for the verified three-role workflow and its remaining candidate-coverage,
 unsupported-needs and deployment limitations.
+
+### Private confirmation labels (V20)
+
+Search can suggest eight canonical, unverified categories such as refreshments,
+music, dates, and décor. The customer may deselect each before explicitly saving
+a private draft. No raw search text or custom label is accepted. The exact
+canonical set is saved in PostgreSQL and copied into a separate internal review
+only with explicit consent; changed labels require reviewing the current saved
+draft before queueing. Duplicate/unknown labels are rejected. Reviewers see
+these categories but cannot mark a review CHECKED while any remain unresolved.
+No owner sees these labels; owner sharing remains available only for a CHECKED
+review, with separate recipient verification and customer consent. Withdrawal
+clears the label snapshot; drafts, reviews and labels follow existing retention
+and account deletion. No price, availability, booking or notification is implied.

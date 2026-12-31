@@ -16,13 +16,14 @@ import com.venuelookup.enquiries.dto.EnquiryReviewResponse;
 @Repository
 public class EnquiryReviewRepository {
     private static final String COLUMNS = "reference, draft_reference, venue_id, event_date, guest_count, "
-            + "layout, outside_catering_required, status, created_at, withdrawn_at, reviewed_at";
+            + "layout, outside_catering_required, confirmation_needs, status, created_at, withdrawn_at, reviewed_at";
     private static final RowMapper<EnquiryReviewResponse> ROW = (rs, row) -> {
         String layout = rs.getString("layout");
         return new EnquiryReviewResponse(rs.getObject("reference", UUID.class),
                 rs.getObject("draft_reference", UUID.class), rs.getObject("venue_id", UUID.class),
                 rs.getObject("event_date", LocalDate.class), rs.getObject("guest_count", Integer.class),
                 layout == null ? null : EnquiryLayout.valueOf(layout), rs.getObject("outside_catering_required", Boolean.class),
+                List.of((String[]) rs.getArray("confirmation_needs").getArray()),
                 rs.getString("status"), rs.getObject("created_at", OffsetDateTime.class),
                 rs.getObject("withdrawn_at", OffsetDateTime.class), rs.getObject("reviewed_at", OffsetDateTime.class));
     };
@@ -40,14 +41,14 @@ public class EnquiryReviewRepository {
         return jdbc.query("""
                 INSERT INTO enquiry_review_requests
                     (reference,customer_id,request_key,draft_reference,venue_id,event_date,guest_count,
-                     layout,outside_catering_required,status)
+                     layout,outside_catering_required,confirmation_needs,status)
                 SELECT ?, d.customer_id, ?, d.reference, d.venue_id, d.event_date,d.guest_count,
-                       d.layout,d.outside_catering_required,'PENDING_REVIEW'
+                       d.layout,d.outside_catering_required,d.confirmation_needs,'PENDING_REVIEW'
                 FROM enquiry_drafts d JOIN users u ON u.id=d.customer_id
                 JOIN venues v ON v.id=d.venue_id
                 WHERE d.customer_id=? AND u.role='CUSTOMER'
                   AND d.reference=? AND d.venue_id=? AND d.event_date=? AND d.guest_count=?
-                  AND d.layout=? AND d.outside_catering_required=?
+                  AND d.layout=? AND d.outside_catering_required=? AND d.confirmation_needs=string_to_array(?, '|')
                   AND d.event_date >= CURRENT_DATE AND v.status='APPROVED' AND v.capacity>=d.guest_count
                   AND NOT EXISTS (SELECT 1 FROM venue_fit_facts f WHERE f.venue_id=v.id AND f.reviewed_on BETWEEN CURRENT_DATE-90 AND CURRENT_DATE AND (
                     (CASE d.layout WHEN 'BANQUET' THEN f.banquet_capacity WHEN 'STANDING' THEN f.standing_capacity END)<d.guest_count
@@ -56,7 +57,7 @@ public class EnquiryReviewRepository {
                     WHERE q.customer_id=d.customer_id AND q.created_at >= now()-interval '24 hours') < 10
                 ON CONFLICT DO NOTHING RETURNING
                 """ + COLUMNS, ROW, UUID.randomUUID(), r.requestKey(), customer, r.draftReference(),
-                r.venueId(), r.eventDate(), r.guestCount(), r.layout().name(), r.outsideCateringRequired())
+                r.venueId(), r.eventDate(), r.guestCount(), r.layout().name(), r.outsideCateringRequired(), String.join("|", r.confirmationNeeds()))
                 .stream().findFirst();
     }
 
@@ -79,7 +80,7 @@ public class EnquiryReviewRepository {
         jdbc.update("""
                 UPDATE enquiry_review_requests SET status='WITHDRAWN', withdrawn_at=now(),
                     draft_reference=NULL, venue_id=NULL, event_date=NULL, guest_count=NULL,
-                    layout=NULL, outside_catering_required=NULL, reviewed_at=NULL, reviewed_by=NULL
+                    layout=NULL, outside_catering_required=NULL, confirmation_needs='{}', reviewed_at=NULL, reviewed_by=NULL
                 WHERE customer_id=? AND reference=? AND status<>'WITHDRAWN'
                 """, customer, reference);
     }

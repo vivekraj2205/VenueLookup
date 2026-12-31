@@ -1,6 +1,6 @@
 import { dollarsInput, usdCents, MAX_USD_CENTS } from './us-market.ts'
 import { hostedPilotOrigin } from './api-origin.ts'
-import { AccountApiError } from './account-enquiry.ts'
+import { AccountApiError, validConfirmationNeeds } from './account-enquiry.ts'
 
 const uuid = (s: unknown): s is string => typeof s === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(s)
 export type Listing = {ownerProfileId:string; verifiedRecipientId:string|null; name:string; address:string; city:string; state:string; country?:string|null; generalCapacity:number; updatedAt:string}
@@ -10,8 +10,8 @@ export type Snapshot = {listing:Listing; revision:string|null; facts:Fit|null} |
 export type EvidenceKind = 'fit-facts'|'budget-floor'
 export type VenueRow = {id:string;name:string;city:string;status:string}
 export type ModerationSnapshot={venue:{id:string;name:string;city:string;state:string;country:string|null;address:string;type:string;description:string;capacity:number;price:number;pricing:string;discount:number;indoor:boolean;eventTypes:string[];amenities:string[];images:{url:string;altText:string;displayOrder:number}[]};status:'PENDING';ownerProfileId:string;businessName:string;revision:string}
-export type ReviewRow={reference:string;venueId:string;eventDate:string;guestCount:number;layout:'UNSPECIFIED'|'BANQUET'|'STANDING';outsideCateringRequired:boolean;status:string}
-const validReview=(r:ReviewRow)=>!!r&&uuid(r.reference)&&uuid(r.venueId)&&dateText(r.eventDate)&&Number.isSafeInteger(r.guestCount)&&r.guestCount>=1&&r.guestCount<=10000&&['UNSPECIFIED','BANQUET','STANDING'].includes(r.layout)&&typeof r.outsideCateringRequired==='boolean'
+export type ReviewRow={reference:string;venueId:string;eventDate:string;guestCount:number;layout:'UNSPECIFIED'|'BANQUET'|'STANDING';outsideCateringRequired:boolean;confirmationNeeds?:string[];status:string}
+const validReview=(r:ReviewRow)=>!!r&&uuid(r.reference)&&uuid(r.venueId)&&dateText(r.eventDate)&&Number.isSafeInteger(r.guestCount)&&r.guestCount>=1&&r.guestCount<=10000&&['UNSPECIFIED','BANQUET','STANDING'].includes(r.layout)&&typeof r.outsideCateringRequired==='boolean'&&validConfirmationNeeds(r.confirmationNeeds??[])
 const text=(v:unknown,max:number)=>typeof v==='string'&&v.length>0&&v.length<=max
 const stringList=(v:unknown,max:number)=>Array.isArray(v)&&v.length<=max&&v.every(x=>text(x,100))
 function moderationValid(s:ModerationSnapshot,id:string){
@@ -149,10 +149,10 @@ export function createOperatorApi(configured:string,current:string,request=globa
       if(!token||!Number.isSafeInteger(page)||page<0||page>1000)return invalid()
       const r=await call('/admin/enquiry-reviews?size=25&page='+page,'GET',token,null,signal)
       if(!Array.isArray(r)||r.length>25||r.some(x=>!validReview(x)||x.status!=='PENDING_REVIEW'))throw new AccountApiError(502)
-      return r.map(({reference,venueId,eventDate,guestCount,layout,outsideCateringRequired,status})=>({reference,venueId,eventDate,guestCount,layout,outsideCateringRequired,status}))
+      return r.map(({reference,venueId,eventDate,guestCount,layout,outsideCateringRequired,confirmationNeeds,status})=>({reference,venueId,eventDate,guestCount,layout,outsideCateringRequired,confirmationNeeds:confirmationNeeds??[],status}))
     },
     async decide(token:string,review:ReviewRow,outcome:'CHECKED'|'NEEDS_CONFIRMATION',confirmed:boolean,signal?:AbortSignal){
-      if(!token||!confirmed||!validReview(review)||review.status!=='PENDING_REVIEW'||!['CHECKED','NEEDS_CONFIRMATION'].includes(outcome))return invalid()
+      if(!token||!confirmed||!validReview(review)||review.status!=='PENDING_REVIEW'||!['CHECKED','NEEDS_CONFIRMATION'].includes(outcome)||(outcome==='CHECKED'&&!!review.confirmationNeeds?.length))return invalid()
       const r=await call('/admin/enquiry-reviews/'+review.reference+'/decision','POST',token,{outcome},signal)
       if(!validReview(r)||r.reference!==review.reference||r.status!==outcome)throw new AccountApiError(502)
     },

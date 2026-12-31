@@ -194,12 +194,14 @@ test('account preview requires a secure configured origin outside loopback', () 
 test('account drafts reject local IDs and unconsented saves; approved UUID requests preserve requirements', async () => {
   const requests: { url: string; init?: RequestInit }[] = []
   const venueId = 'abb17f32-8d19-4d15-9a90-2376b5f62cf0'
-  const fields = { venueId, eventDate: '2030-01-05', guestCount: 30, layout: 'BANQUET' as const, outsideCateringRequired: true }
+  const fields = { venueId, eventDate: '2030-01-05', guestCount: 30, layout: 'BANQUET' as const, outsideCateringRequired: true, confirmationNeeds: ['food or refreshments'] }
   const api = createAccountEnquiryApi('https://venue.example', async (input, init) => {
     requests.push({ url: String(input), init })
     return init?.method === 'PUT' ? Response.json({ reference: 'ref', ...fields }) : new Response(null, { status: 404 })
   })
   await assert.rejects(api.save('token', fields, false), AccountApiError)
+  await assert.rejects(api.save('token', {...fields, confirmationNeeds: ['free text']}, true), AccountApiError)
+  await assert.rejects(api.save('token', {...fields, confirmationNeeds: ['food or refreshments','food or refreshments']}, true), AccountApiError)
   await assert.rejects(api.save('token', { ...fields, venueId: 'v1' }, true), AccountApiError)
   assert.equal(requests.length, 0)
   assert.deepEqual(await api.save('token', fields, true), { reference: 'ref', ...fields })
@@ -332,7 +334,7 @@ test('catalogue structured filters are canonical, encoded and verified against m
 
 test('internal review handoff uses separate explicit consent, exact snapshot and stable retry key', async () => {
   const draft = {reference:'11111111-1111-4111-8111-111111111111',venueId:'22222222-2222-4222-8222-222222222222',
-    eventDate:'2027-01-15',guestCount:60,layout:'BANQUET' as const,outsideCateringRequired:true}
+    eventDate:'2027-01-15',guestCount:60,layout:'BANQUET' as const,outsideCateringRequired:true,confirmationNeeds:['food or refreshments']}
   const key = '33333333-3333-4333-8333-333333333333'
   const requests: {url: string; method?: string; body?: string; auth?: string|null}[] = []
   const api = createAccountEnquiryApi('https://api.example.org', async (input, init) => {
@@ -350,7 +352,7 @@ test('internal review handoff uses separate explicit consent, exact snapshot and
   assert.equal(requests[0].auth,'Bearer test-token')
   assert.deepEqual(JSON.parse(requests[0].body!),{requestKey:key,draftReference:draft.reference,
     venueId:draft.venueId,eventDate:draft.eventDate,guestCount:draft.guestCount,layout:draft.layout,
-    outsideCateringRequired:true,agreedToInternalReview:true})
+    outsideCateringRequired:true,confirmationNeeds:draft.confirmationNeeds,agreedToInternalReview:true})
   await api.withdrawReview('test-token',draft.reference)
   assert.equal(requests.at(-1)?.method,'DELETE')
 })
@@ -767,15 +769,17 @@ test('operator moderation requires exact revision, independent attestation, US a
  assert.equal(safeModerationImage('https://example.test/api/v1/images/'+operatorId+'.png'),false)
 })
 test('operator enquiry queue strips private draft metadata and requires explicit confirmation',async()=>{
- const r={reference:operatorId,venueId:operatorId,eventDate:'2027-01-15',guestCount:20,layout:'BANQUET',outsideCateringRequired:true,status:'PENDING_REVIEW',draftReference:'private',email:'private'}
+ const r={reference:operatorId,venueId:operatorId,eventDate:'2027-01-15',guestCount:20,layout:'BANQUET',outsideCateringRequired:true,status:'PENDING_REVIEW',confirmationNeeds:['food or refreshments'],draftReference:'private',email:'private'}
  const calls:string[]=[]
  const api=createOperatorApi('https://operator.example.test','https://operator.example.test',async(url,opts)=>{
-  calls.push(String(url));return Response.json(opts?.method==='POST'?{...r,status:'CHECKED'}:[r])
+  calls.push(String(url));return Response.json(opts?.method==='POST'?{...r,status:'NEEDS_CONFIRMATION'}:[r])
  })
  const [row]=await api.reviewQueue('test-token',0)
  assert.equal('draftReference' in row,false);assert.equal('email' in row,false)
  await assert.rejects(api.decide('test-token',row,'CHECKED',false))
- await api.decide('test-token',row,'CHECKED',true)
+ assert.deepEqual(row.confirmationNeeds,['food or refreshments'])
+ await assert.rejects(api.decide('test-token',row,'CHECKED',true))
+ await api.decide('test-token',row,'NEEDS_CONFIRMATION',true)
  assert.equal(calls.length,2)
 })
 

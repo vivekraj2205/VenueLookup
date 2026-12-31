@@ -142,7 +142,7 @@ test ! -e "$ROOT/quarantine/restore/images/99999999-9999-9999-9999-999999999999.
 PGDATABASE=postgres createdb restored
 export PGDATABASE=restored
 pg_restore --dbname "$PGDATABASE" --no-password --exit-on-error --single-transaction --no-owner --no-privileges "$ROOT/quarantine/restore/database.dump"
-test "$(psql -Atc 'SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL')" = 19
+test "$(psql -Atc 'SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL')" = 20
 test "$(psql -Atc 'SELECT count(*) FROM enquiry_drafts')" = 2
 test "$(psql -Atc 'SELECT count(*) FROM enquiry_owner_shares')" = 1
 test "$(psql -Atc 'SELECT minimum_total_usd_cents FROM venue_usd_budget_floors')" = 50000
@@ -171,4 +171,4 @@ curl --noproxy '*' -fsS -H "Authorization: Bearer $NEW" http://127.0.0.1:18089/a
 test "$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data '{"email":"qa-erase@example.test","password":"local-only-admin-123"}' http://127.0.0.1:18089/api/v1/auth/login)" = 401
 curl --noproxy '*' -fsS http://127.0.0.1:18089/api/v1/images/66666666-6666-6666-6666-666666666666.png -o "$ROOT/restored-image.png"
 cmp "$ROOT/restored-image.png" "$ROOT/images/66666666-6666-6666-6666-666666666666.png"
-echo 'PASS: encrypted backup, strict staging, V1-V19 restore, erasure replay, old JWT rejection, surviving private draft and exact image via API'
+echo 'PASS: encrypted backup, strict staging, V1-V20 restore, erasure replay, old JWT rejection, surviving private draft and exact image via API'
