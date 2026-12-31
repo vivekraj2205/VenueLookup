@@ -9,25 +9,29 @@ The natural-language parser maps supported event terms to explicit filters,
 including location, guest count, layout, outside catering and amenities.
 PostgreSQL supplies verified capacity/policy facts; ranked results explain
 the criteria and unknowns. No paid model, hallucinated prices, automated
-booking, refund, payment, reservation or notification. Semantic embeddings
-and event planning beyond venue shortlisting remain optional future work.
+booking, refund, payment, reservation or notification. Optional pinned
+MiniLM event suggestions and semantic ranking run in the browser, after
+reviewed hard filters, on up to 90 eligible database candidates. Event planning
+beyond venue shortlisting remains out of scope.
 
 The customer invitation and recovery flow is operator-mediated. Customers
 save private drafts, request internal review and separately consent to
 sharing limited event fields with the independently verified venue owner.
-Owners and administrators use the documented private API workflow. No owner
+Owners and administrators use separate private browser workspaces. Customers
+can retain eight allowlisted unverified confirmation labels in a draft and internal
+review; those labels block CHECKED and never reach owners. No owner
 or customer contact data is disclosed by that flow, and no enquiry is sent
 automatically. Withdrawals, deletion, expired evidence and revoked recipient
 verification constrain subsequent access; prior reads cannot be recalled.
 
-## ₹0 infrastructure decision (checked 26 Dec 2026)
+## Zero-cost infrastructure decision (checked 26 Dec 2026; rechecked 31 Dec)
 
 | Component | Proposed host and limitations |
 | --- | --- |
 | Static frontend | [Cloudflare Pages](https://developers.cloudflare.com/pages/platform/limits/) free static assets, provider subdomain, HTTPS; do not add paid Workers or custom domain purchases. |
 | Java API + durable images | [OCI Always Free](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm) A1 VM, if the region has free capacity. Use only eligible shape and persistent block volume within allowances. Idle instances may be reclaimed. [Identity verification requires eligible card details](https://www.oracle.com/in/cloud/free/faq/). No paid conversion. |
 | PostgreSQL | [Neon Free](https://neon.com/docs/introduction/plans) candidate: 1 GB/project, 100 CU-hours/month/project, 5 GB transfer; scaling to zero and quota suspension are acceptable only for restricted pilot. PostgreSQL 17 supported; verify migrations (including btree_gist) with a direct TLS connection and least privilege. Scheduled backups are not on Free. Alternatively use PostgreSQL on the authorized OCI VM with separate backup. |
-| Search/inference | Built-in parser, PostgreSQL filtering and ranking; no model-provider or vector service bill. |
+| Search/inference | Built-in parser, PostgreSQL filtering, optional on-device MiniLM and cached embeddings; no model-provider or vector service bill. |
 | Backup | Operator-maintained encrypted separate storage with hard zero-cost limits; do not keep the sole backup on the same volume. Off-host capacity and deletion ledger are still unverified. |
 
 Render [Free](https://render.com/docs/free) has 512 MB RAM, sleeping compute
@@ -54,13 +58,13 @@ Do not substitute trials or paid upgrades for a sustainable zero-cost host.
 ### First deployment rehearsal (after owner approval)
 
 1. Confirm an eligible no-charge compute account/region and block volume;
-   no card/payment changes or upgrade without explicit approval. Use two
+   no card/payment changes or upgrade without explicit approval. Use three
    restricted test origins; create a new disposable PostgreSQL database.
 2. Build from the exact tested commit, verify CI, start as a non-root service
    with loopback-only Java, no dev profile or sample seeding. Configure HTTPS
    reverse proxy and exact CORS; validate server certificate, actual forwarded
    header handling, request body/header limits, timeouts and rate limits.
-3. Check Flyway V1–V19, real provider btree_gist, health and restricted docs;
+3. Check Flyway V1–V20, real provider btree_gist, health and restricted docs;
    real-browser search, auth, consent/recovery/deletion, current image
    visibility, quota and burst/concurrency response. Measure cold start,
    memory/CPU under load and storage persistence after restart. Verify app
@@ -77,3 +81,12 @@ Do not substitute trials or paid upgrades for a sustainable zero-cost host.
 If OCI capacity or card verification is unavailable, ask for a different
 approved persistent host or permission to pursue a deliberately reduced
 text-only preview. Never label a free test service a production launch.
+
+For a short-lived private browser test rather than permanent hosting, use the
+[private US UAT checklist](../../research/intent-evaluation/PRIVATE-UAT-CHECKLIST.md).
+GitHub Codespaces can provide included personal compute/storage under its
+[$0 budget rules](https://docs.github.com/en/billing/concepts/product-billing/github-codespaces),
+but must be private, capped, and stopped when idle; it is not a production host.
+On December 31 the existing test environment was still on the older branch;
+no V20 hosted deployment was verified or refreshed. User approval for replacing
+that synthetic environment is required before the change.
