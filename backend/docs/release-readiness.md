@@ -43,6 +43,22 @@ production host or compatible durable-image deployment today. GitHub Pages
 is a sample demonstration only ([terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features)).
 Do not substitute trials or paid upgrades for a sustainable zero-cost host.
 
+### Further hosting checks (January 2, 2027)
+
+- [Northflank billing documentation](https://northflank.com/docs/v1/application/billing/pricing-on-northflank)
+  and [pricing](https://northflank.com/pricing): Sandbox includes limited
+  always-on resources but requires a payment method and is intended for
+  testing, not production. No card-free durable production fit is proven.
+- [Hugging Face Spaces overview](https://huggingface.co/docs/hub/spaces-overview):
+  new Docker compute Spaces require a paid account plan even on CPU Basic;
+  the default disk is not durable. Static Spaces do not run the Java API.
+- [Cloudflare Containers](https://developers.cloudflare.com/containers/) need
+  Workers Paid; Pages remains a static hosting candidate only.
+
+Do not register or enable billing for these alternatives. Keep the existing
+private UAT for testing while validating a separate approved production host.
+A billing alert alone is not a zero-spend enforcement mechanism.
+
 ## Release gate checklist
 
 | Gate | Status |
@@ -87,9 +103,16 @@ For a short-lived private browser test rather than permanent hosting, use the
 GitHub Codespaces can provide included personal compute/storage under its
 [$0 budget rules](https://docs.github.com/en/billing/concepts/product-billing/github-codespaces),
 but must be private, capped, and stopped when idle; it is not a production host.
-On December 31 the existing test environment was still on the older branch;
-no V20 hosted deployment was verified or refreshed. User approval for replacing
-that synthetic environment is required before the change.
+The separate private US V20 synthetic environment was verified December 31
+on test-only revision `87efbe1`; customer, owner and operator workflows ran
+against the actual backend. On January 2, reopening the existing Codespace
+restored its three private forwarded health routes and guide. Use the
+[private resume runbook](private-uat-resume.md). No paid usage or public
+launch; updating the hosted test revision requires separate approval.
+
+For the initial supply cohort and concrete policy/eligibility cases, see
+[held Austin supply research](../../research/intent-evaluation/AUSTIN-SUPPLY-HELD.md).
+No real room has been onboarded or independently owner-verified by that note.
 
 ### Legacy concurrency regression (December 31)
 
