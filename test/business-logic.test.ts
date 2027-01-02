@@ -872,3 +872,31 @@ test('ranking removes explicit contrast clauses from positive signals without ch
   assert.deepEqual(budgetRank.matches,[candidates[0].match])
   assert.deepEqual(budgetRank.uncertain,[budgetUnknown.match])
 })
+
+test('categorical intent and ranking agree on explicit contrast before SQL and draft creation', async () => {
+  const fs=await import('node:fs/promises')
+  const {parseCatalogueBrief}=await import('../src/business/catalogue-brief.ts')
+  const fixture=JSON.parse(await fs.readFile(new URL('../research/intent-evaluation/intent-contrast-regression.json',import.meta.url),'utf8'))
+  const {canSuggestEvent}=await import('../src/business/intent-suggestion.ts')
+  assert.equal(canSuggestEvent('family dinner rather than a wedding',''),false)
+  assert.equal(canSuggestEvent('games instead of outside catering',''),false)
+  for(const x of fixture.cases){
+    const {fields:f,confirmationNeeds:n}=parseCatalogueBrief('Event in Austin, TX for 14 guests; '+x.tail)
+    assert.deepEqual([f.event,f.outsideCateringRequired,f.layout,f.space,f.amenities,n],[x.event,x.catering,x.layout,x.space,x.amenities,x.needs],x.tail)
+    assert.equal(f.city,'Austin');assert.equal(f.state,'TX');assert.equal(f.guests,'14')
+  }
+  for(const q of ['Games in Austin, TX rather than a group of 30 guests','Games in Austin, TX instead of 30 guests','Games in Austin, TX rather than a group of 1,000 guests']){
+    assert.equal(parseCatalogueBrief(q).fields.guests,'',q)
+  }
+  assert.equal(parseCatalogueBrief('Games rather than in Austin, TX').fields.state,'')
+  const numericContrast=parseCatalogueBrief('Event in Austin, TX for 14 guests; games rather than a 1,000 person wedding')
+  assert.equal(numericContrast.fields.event,'')
+  assert.deepEqual(parseCatalogueBrief('Games in Austin, TX for 14 guests; games instead of a 2.5 hour projector session').confirmationNeeds,['games or activities'])
+  assert.equal(parseCatalogueBrief('Games in Austin, TX rather than a group of 1,000 guests').fields.state,'TX')
+  assert.deepEqual(parseCatalogueBrief('Event in Austin, TX for 14 guests; team games rather than a formal meeting or a DJ').confirmationNeeds,['games or activities'])
+  assert.equal(parseCatalogueBrief('Games in Austin, TX for 14 guests; instead of under $2,500').fields.budgetUsd,'')
+  const independent=parseCatalogueBrief('Event in Austin, TX for 14 guests on 2027-02-14; under $2,500; games instead of a projector')
+  assert.equal(independent.fields.budgetUsd,'2500.00')
+  assert.equal(independent.eventDateHint,'2027-02-14')
+  assert.deepEqual(independent.confirmationNeeds,['games or activities','event date or date range'])
+})

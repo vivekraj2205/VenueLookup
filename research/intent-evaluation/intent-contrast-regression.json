@@ -1,0 +1,20 @@
+{
+ "description":"Authored January 2 before altering parser; each brief prefixed with Event in Austin, TX for 14 guests; expected structured fields and private confirmation labels.",
+ "cases":[
+ {"tail":"family dinner rather than a wedding","event":"","catering":false,"layout":"UNSPECIFIED","space":"","amenities":[],"needs":["food or refreshments"]},
+ {"tail":"games instead of outside catering","event":"","catering":false,"layout":"UNSPECIFIED","space":"","amenities":[],"needs":["games or activities"]},
+ {"tail":"games instead of a projector","event":"","catering":false,"layout":"UNSPECIFIED","space":"","amenities":[],"needs":["games or activities"]},
+ {"tail":"outside catering required rather than in-house catering","event":"","catering":true,"layout":"UNSPECIFIED","space":"","amenities":[],"needs":[]},
+ {"tail":"a workshop rather than a conference","event":"Workshop","catering":false,"layout":"UNSPECIFIED","space":"","amenities":[],"needs":[]},
+ {"tail":"banquet seating instead of standing reception","event":"","catering":false,"layout":"BANQUET","space":"","amenities":[],"needs":[]},
+ {"tail":"indoor rather than outdoor","event":"","catering":false,"layout":"UNSPECIFIED","space":"indoor","amenities":[],"needs":[]},
+ {"tail":"parking instead of a pool","event":"","catering":false,"layout":"UNSPECIFIED","space":"","amenities":["Parking"],"needs":[]},
+ {"tail":"family dinner rather than a wedding; outside catering required","event":"","catering":true,"layout":"UNSPECIFIED","space":"","amenities":[],"needs":["food or refreshments"]},
+ {"tail":"games instead of a projector but Wi-Fi required","event":"","catering":false,"layout":"UNSPECIFIED","space":"","amenities":["Wi-Fi"],"needs":["games or activities"]},
+ {"tail":"not a wedding but a workshop","event":"Workshop","catering":false,"layout":"UNSPECIFIED","space":"","amenities":[],"needs":[]},
+ {"tail":"wedding required; dinner rather than a wedding","event":"","catering":false,"layout":"UNSPECIFIED","space":"","amenities":[],"needs":["food or refreshments"]},
+ {"tail":"lunch rather than dinner","event":"","catering":false,"layout":"UNSPECIFIED","space":"","amenities":[],"needs":["food or refreshments"]},
+ {"tail":"Wi-Fi required; no DJ; outside catering required","event":"","catering":true,"layout":"UNSPECIFIED","space":"","amenities":["Wi-Fi"],"needs":[]},
+ {"tail":"outdoor or indoor; preferably parking","event":"","catering":false,"layout":"UNSPECIFIED","space":"","amenities":[],"needs":[]}
+ ]
+}

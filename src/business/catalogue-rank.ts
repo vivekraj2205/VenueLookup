@@ -1,4 +1,5 @@
 import type { CatalogueCandidate, CatalogueMatch } from './account-enquiry.ts'
+import { splitExplicitContrast } from './contrast.ts'
 
 // Soft relevance only. No match can be invented, and unknown fit stays below confirmed fit.
 // A semantic score is optional and accepted only as a complete finite bounded vector
@@ -23,7 +24,7 @@ export function rankCatalogueCandidates(
 // They are NOT hard exclusions. A comma, semicolon, sentence boundary, or
 // "but" ends the scope; relative/ambiguous requirements remain unchanged.
 export function positiveRankingText(query: string): string {
-  return query.replace(/\b(?:rather than|instead of|not an?\b|avoid an?\b)\s+[^,;.!?\n]+?(?=\s+but\b|[,;.!?\n]|$)/gi, ' ')
+  return splitExplicitContrast(query).positive
     .replace(/\s+/g, ' ').trim()
 }
 

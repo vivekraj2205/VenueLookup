@@ -1,3 +1,4 @@
+import { splitExplicitContrast } from './contrast.ts'
 import type { EnquiryLayout } from './account-enquiry.ts'
 import { explicitState, usdCents, dollarsInput, type UsState } from './us-market.ts'
 
@@ -60,15 +61,16 @@ export function parseCatalogueBrief(raw: string): { fields: CatalogueBriefFields
     return { fields, notes: ['The description is too long. Shorten it or enter the filters manually.'], confirmationNeeds: [] }
   }
   const text = raw.trim()
+  const contrast = splitExplicitContrast(text)
   // An explicit state is needed before a US search. Treat state names alone as
   // state-wide, and do not infer state from city or silently resolve ambiguity.
-  const locations = [...text.matchAll(/\bin\s+([\p{L}\p{M}][\p{L}\p{M} .’'-]{0,99}?)(?=\s+(?:for|with|on|under|below|near|within|budget|seating|around|at|having|next|tomorrow|this)\b|[,;.!?\n]|$)/giu)]
-  const location = locations.length === 1 ? locations[0] : undefined
+  const locations = [...text.matchAll(/\bin\s+([\p{L}\p{M}][\p{L}\p{M} .’'-]{0,99}?)(?=\s+(?:for|with|on|under|below|near|within|budget|seating|around|at|having|next|tomorrow|this|rather than|instead of|but)\b|[,;.!?\n]|$)/giu)]
+  const location = locations.length === 1 && !contrast.rejected.some(clause => /\bin\s+[\p{L}]/iu.test(clause)) ? locations[0] : undefined
   const phrase = location?.[1].trim() ?? ''
   if (phrase && !/\b(?:or|and|between)\b/i.test(phrase)) {
     const state = explicitState(phrase)
     const following = text.slice((location?.index??0)+(location?.[0].length??0))
-    const commaState = /^,\s*([A-Za-z ]{2,25}?)(?=\s+(?:for|with|on|under|below|near|within|budget|seating|around|at|having|next|tomorrow|this)\b|[,;.!?\n]|$)/.exec(following)
+    const commaState = /^,\s*([A-Za-z ]{2,25}?)(?=\s+(?:for|with|on|under|below|near|within|budget|seating|around|at|having|next|tomorrow|this|rather than|instead of|but)\b|[,;.!?\n]|$)/.exec(following)
     const stateAfter = commaState ? explicitState(commaState[1]) : ''
     const suffix = /^(.*?)\s+([A-Z]{2})$/.exec(phrase)
     const stateSuffix = suffix ? explicitState(suffix[2]) : ''
@@ -91,7 +93,7 @@ export function parseCatalogueBrief(raw: string): { fields: CatalogueBriefFields
   const unitPattern = 'guests?|people|attendees|persons?|members?|participants?|pax|adults?|colleagues?|employees?|staff members?|friends and family'
   const countPattern = new RegExp('\\b(\\d+(?:,\\d{3})*|'+written+')\\s*(?:'+unitPattern+')\\b','gi')
   const counts = [...text.matchAll(countPattern)]
-  if(counts.length===1){
+  if(counts.length===1 && !contrast.rejected.some(clause=>{countPattern.lastIndex=0;return countPattern.test(clause)})){
     const m=counts[0], before=text.slice(0,m.index), after=text.slice(m.index+m[0].length)
     const count=m[1].toLowerCase(), parts=count.split(/[- ]/), digit=/^\d/.test(count)
     const n=digit?Number(count.replaceAll(',','')):ones.includes(parts[0])?ones.indexOf(parts[0])+1:teens.includes(parts[0])?teens.indexOf(parts[0])+10:(tens.indexOf(parts[0])+2)*10+(parts.length===2?ones.indexOf(parts[1])+1:0)
@@ -104,14 +106,19 @@ export function parseCatalogueBrief(raw: string): { fields: CatalogueBriefFields
   // Do not discard established requirements because an independently scoped
   // clause contains an optional or negative requirement. Lists with unclear
   // scope remain conservative; a conflicting mention always wins over a match.
-  const clauses = text.split(/[;\n]+|\.(?=\s+[A-Z])|(?<=\brequired)\s+and\s+|(?<=\bmandatory)\s+and\s+|,\s*(?=(?:no|without|not|prefer|maybe)\b)/i)
+  const rawClauses = text.split(/[;\n]+|\.(?=\s+[A-Z])|(?<=\brequired)\s+and\s+|(?<=\bmandatory)\s+and\s+|,\s*(?=(?:no|without|not|prefer|maybe)\b)/i)
+  // Use exactly the same scoped contrast as ranking, before selecting hard
+  // categorical filters or carrying unverified needs into drafts. Do NOT
+  // sanitize numeric, date or monetary input: their own polarity rules apply.
+  const clauses = contrast.rejected.length ? contrast.positive.split(/[;\n]+|\.(?=\s+[A-Z])|\bbut\b|(?<=\brequired)\s+and\s+|(?<=\bmandatory)\s+and\s+|,\s*(?=(?:no|without|not|prefer|maybe)\b)/i) : rawClauses
+  if (contrast.rejected.length) notes.push('Explicitly contrasted ideas are not selected as positive filters. Review any remaining preferences.')
   const uncertain = /\b(?:no|not|without|optional|either|or|prefer(?:red|ably)?|maybe|unless|except)\b|\bnice to have\b|\bif possible\b|\bwould be nice\b|don['’]t/i
   // Oregon's explicit USPS code is not an alternative conjunction.
   const uncertaintyText=(clause:string)=>fields.state==='OR'&&fields.city?clause.replace(/,\s*OR(?=\s|[,;.!?]|$)/g,', Oregon'):clause
   const definite = clauses.filter(clause => !uncertain.test(uncertaintyText(clause)))
   const ambiguous = clauses.filter(clause => uncertain.test(uncertaintyText(clause)))
   const allMatches = (pattern: RegExp) => clauses.some(clause => pattern.test(clause))
-  const confirmed = (pattern: RegExp) => definite.some(clause => pattern.test(clause)) && !ambiguous.some(clause => pattern.test(clause))
+  const confirmed = (pattern: RegExp) => definite.some(clause => pattern.test(clause)) && !ambiguous.some(clause => pattern.test(clause)) && !contrast.rejected.some(clause => pattern.test(clause))
   if (ambiguous.length) notes.push('Exclusions, alternatives or optional preferences need review. Only independently clear requirements are selected.')
   const eventMatches = events.filter(([, pattern]) => allMatches(pattern))
   if (eventMatches.length === 1 && confirmed(eventMatches[0][1])) fields.event = eventMatches[0][0]
@@ -157,7 +164,7 @@ export function parseCatalogueBrief(raw: string): { fields: CatalogueBriefFields
     // currencies, multiple amounts, unit prices and conditional total
     // qualifications remain unsafe, even if stated in another clause.
     const globalUnsafe=/[₹€£]|\b(?:INR|EUR|GBP|CAD|AUD|NZD|MXN|rupees?|per|hourly|daily|each|plus|taxes|excluding)\b|\b(?:CA|AU|NZ|S)\$/i
-    const budgetAmbiguous=clauses.some(c=>budgetMention.test(c)&&/\b(?:or|between|prefer(?:red|ably)?|maybe|not|no|without|optional|either)\b/i.test(uncertaintyText(c)))
+    const budgetAmbiguous=contrast.rejected.some(c=>budgetMention.test(c)) || rawClauses.some(c=>budgetMention.test(c)&&/\b(?:or|between|prefer(?:red|ably)?|maybe|not|no|without|optional|either)\b/i.test(uncertaintyText(c)))
     if(matches.length===1&&!globalUnsafe.test(text)&&!budgetAmbiguous){
       const m=matches[0], before=text.slice(0,m.index).trimEnd()
       const amountToken=m[1]??m[3]

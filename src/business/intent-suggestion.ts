@@ -1,5 +1,6 @@
 import { catalogueEvents, CATALOGUE_BRIEF_LIMIT } from './catalogue-brief.ts'
 import prototypes from './event-prototypes.json' with { type: 'json' }
+import { splitExplicitContrast } from './contrast.ts'
 import type { SemanticSession } from './semantic-session.ts'
 
 // These thresholds were fixed on the small development set, not its held-out prompts.
@@ -9,6 +10,7 @@ export const EVENT_MARGIN_THRESHOLD = 0.06
 
 export function canSuggestEvent(description: string, event: string): boolean {
   return !event && !!description.trim() && description.length <= CATALOGUE_BRIEF_LIMIT &&
+    splitExplicitContrast(description).rejected.length === 0 &&
     !/\b(?:no|not|without|optional|either|or|prefer(?:red)?|maybe|unless|except|undecided)\b|\b(?:nice to have|if possible|would be nice|nothing else decided)\b|don['’]t/i.test(description)
 }
 

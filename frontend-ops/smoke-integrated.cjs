@@ -86,6 +86,17 @@ const {chromium}=require('playwright');
   row=await search(base+'; no DJ; no discount needed; no meals needed');
   assert(row.pool.includes('Synthetic Connected Business Hall'));assert(!row.pool.includes('Synthetic Austin Over Budget'));assert(!row.filters.amenity);
   assert.equal(await customer.getByRole('complementary',{name:'Ask the venue'}).getByText('DJ or live music',{exact:true}).count(),0);
+  // Contrast must be resolved before candidate selection, not merely soft ranking.
+  const dinner=await search('Event in Austin, TX for 14 guests; family dinner rather than a wedding');
+  assert(!dinner.filters.event);assert(dinner.pool.includes('Synthetic Connected Business Hall'));
+  await customer.getByRole('complementary',{name:'Ask the venue'}).getByText('food or refreshments',{exact:true}).waitFor();
+  const wedding=await search('Event in Austin, TX for 14 guests; wedding');
+  assert.equal(wedding.filters.event,'Wedding');assert.equal(wedding.pool.length,0);
+  const noCatering=await search('Event in Austin, TX for 14 guests; games instead of outside catering');
+  assert.equal(noCatering.filters.outsideCateringRequired,'false');assert(noCatering.pool.includes('Synthetic Austin Over Budget'));
+  const catering=await search('Event in Austin, TX for 14 guests; outside catering required rather than in-house catering');
+  assert.equal(catering.filters.outsideCateringRequired,'true');assert(!catering.pool.includes('Synthetic Austin Over Budget'));
+  assert(catering.pool.includes('Synthetic Connected Business Hall'));
   // An explicit total remains independent of a duration; exact reviewed
   // floor over the cap stays excluded, and the customer can choose a date.
   const duration=await search('Board meeting in Austin, TX for 14 guests; under $2,500; 2 hours');
@@ -121,7 +132,7 @@ const {chromium}=require('playwright');
   // Real optional model on same customer origin, compare ranked fit to expected.
   await customer.getByText('Optional local AI ranking',{exact:false}).click();
   const eventDate=new Date(Date.now()+30*86400000).toISOString().slice(0,10);
-  const final=await search('Product launch in Austin, TX for fourteen guests on '+eventDate+'; banquet seating; outside catering; under $2,500.; modern decor; lunch; no DJ');
+  const final=await search('Product launch in Austin, TX for fourteen guests on '+eventDate+'; banquet seating; outside catering; under $2,500.; modern decor; lunch; no DJ; games instead of a 2.5 hour projector session');
   await customer.getByText('Local AI and keyword relevance',{exact:false}).waitFor();
   assert.equal(final.filters.guestCount,'14');assert.equal(final.filters.layout,'BANQUET');assert.equal(final.filters.outsideCateringRequired,'true');assert.equal(final.rows[0],'Synthetic Connected Business Hall');
   await customer.locator('.catalogue-result').filter({hasText:'Synthetic Connected Business Hall'}).getByRole('button',{name:'View Synthetic Connected Business Hall'}).click();
@@ -129,6 +140,10 @@ const {chromium}=require('playwright');
   await customer.getByLabel('Account email').fill('qa-fresh@example.test');await customer.getByLabel('Account password').fill('local-only-admin-123');await customer.getByRole('button',{name:'Sign in to account'}).click();await customer.getByLabel('Account guest count').waitFor();
   assert.equal(await customer.getByLabel('Account guest count').inputValue(),'14');assert.equal(await customer.getByLabel('Account event date').inputValue(),eventDate);
   await customer.getByRole('checkbox',{name:'decor or venue style',exact:true}).uncheck();
+  assert.equal(await customer.getByRole('checkbox',{name:'games or activities',exact:true}).isChecked(),true);
+  assert.equal(await customer.getByRole('checkbox',{name:'A/V equipment or projector',exact:true}).count(),0);
+  assert.equal(await customer.getByRole('checkbox',{name:'event duration',exact:true}).count(),0);
+  await customer.getByRole('checkbox',{name:'games or activities',exact:true}).uncheck();
   assert.equal(await customer.getByRole('checkbox',{name:'food or refreshments',exact:true}).isChecked(),true);
   await customer.getByRole('checkbox',{name:'Save this private draft to my account'}).check();await customer.getByRole('button',{name:'Save to account'}).click();await customer.getByText('Account draft saved ·',{exact:false}).waitFor();
   await customer.getByRole('complementary',{name:'Saved confirmation needs'}).getByText('food or refreshments',{exact:true}).waitFor();
