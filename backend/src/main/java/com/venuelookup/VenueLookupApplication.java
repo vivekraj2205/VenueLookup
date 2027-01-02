@@ -4,6 +4,7 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 
+import com.venuelookup.common.config.PilotStartupChecks;
 import com.venuelookup.users.config.AdminBootstrapProperties;
 import com.venuelookup.users.config.CorsProperties;
 import com.venuelookup.users.config.JwtProperties;
@@ -13,6 +14,8 @@ import com.venuelookup.users.config.JwtProperties;
 public class VenueLookupApplication {
 
 	public static void main(String[] args) {
-		SpringApplication.run(VenueLookupApplication.class, args);
+		SpringApplication application = new SpringApplication(VenueLookupApplication.class);
+		application.addInitializers(context -> PilotStartupChecks.validate(context.getEnvironment()));
+		application.run(args);
 	}
 }

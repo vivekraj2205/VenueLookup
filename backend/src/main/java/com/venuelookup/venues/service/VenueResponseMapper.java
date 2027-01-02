@@ -92,6 +92,6 @@ public class VenueResponseMapper {
 				venue.getDiscountPercent(),
 				venue.isIndoor(),
 				eventTypes,
-				PricingCalculator.estimate(venue.getPrice(), venue.getPricingUnit(), venue.getDiscountPercent()));
+				PricingCalculator.estimate(venue.getPrice(), venue.getPricingUnit(), venue.getDiscountPercent()),venue.getCountryCode());
 	}
 }

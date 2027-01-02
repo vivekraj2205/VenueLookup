@@ -65,6 +65,15 @@ public class Venue extends BaseEntity {
 	@Column(name = "state_code", nullable = false, length = 2)
 	private String stateCode;
 
+    @Column(name = "country_code", length = 2)
+    private String countryCode;
+
+    public String getCountryCode() { return countryCode; }
+    public void setCountryCode(String countryCode) {
+        if (!java.util.Objects.equals(this.countryCode, countryCode)) markMaterialEdit();
+        this.countryCode = countryCode;
+    }
+
 	@NotBlank
 	@Size(max = 4000)
 	@Column(nullable = false, length = 4000)
@@ -273,7 +282,9 @@ public class Venue extends BaseEntity {
 			Set<VenueEventType> eventTypes) {
 		boolean materialChange = !java.util.Objects.equals(this.name, name)
 				|| !java.util.Objects.equals(this.streetAddress, streetAddress)
-				|| !java.util.Objects.equals(this.description, description);
+				|| !java.util.Objects.equals(this.description, description)
+                || !java.util.Objects.equals(this.city, city)
+                || !java.util.Objects.equals(this.stateCode, stateCode);
 		this.name = name;
 		this.venueType = venueType;
 		this.streetAddress = streetAddress;

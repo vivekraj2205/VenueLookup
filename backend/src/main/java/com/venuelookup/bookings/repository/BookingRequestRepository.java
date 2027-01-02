@@ -3,6 +3,7 @@ package com.venuelookup.bookings.repository;
 import java.util.UUID;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.time.LocalDate;
 import java.time.LocalTime;
 
@@ -19,6 +20,11 @@ import com.venuelookup.bookings.entity.BookingStatus;
 public interface BookingRequestRepository extends JpaRepository<BookingRequest, UUID> {
 
 	boolean existsByReference(String reference);
+
+	// Scalar lookup avoids attaching a stale booking entity before the
+	// per-venue decision lock is acquired.
+	@Query("select booking.venue.id from BookingRequest booking where booking.id = :bookingId")
+	Optional<UUID> findVenueIdForDecision(@Param("bookingId") UUID bookingId);
 
 	boolean existsByCustomer_IdAndVenue_IdAndBookingDateAndStartTimeAndEndTimeAndStatus(
 			UUID customerId,

@@ -33,6 +33,7 @@ public class JwtTokenService {
 				.expiresAt(expiresAt)
 				.subject(user.getId().toString())
 				.claim("roles", List.of(user.getRole().name()))
+				.claim("credential_version", user.getCredentialVersion().toString())
 				.build();
 		String token = jwtEncoder.encode(JwtEncoderParameters.from(
 				JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();

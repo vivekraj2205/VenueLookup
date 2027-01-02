@@ -31,9 +31,14 @@ public class PublicVenueService {
 	}
 
 	@Transactional
-	public PageEnvelope<VenueResponse> search(VenueSearchCriteria criteria) {
+	public PageEnvelope<VenueResponse> search(VenueSearchCriteria criteria) { return search(criteria,null); }
+
+    @Transactional
+    public PageEnvelope<VenueResponse> search(VenueSearchCriteria criteria,String country) {
+        validateCountry(country);
+        if(country!=null && criteria.budget()!=null)throw new InvalidVenueSearchException("budget","unsupported_value","Use reviewed USD minimums on the shortlist instead of legacy booking estimates.");
 		Page<Venue> venues = venueRepository.findAll(
-				VenueSpecifications.matching(criteria),
+				VenueSpecifications.matching(criteria).and((root,q,builder)->country==null?builder.conjunction():builder.equal(root.get("countryCode"),country)),
 				PageRequest.of(criteria.page(), criteria.size(), sortFor(criteria.sort())));
 		List<VenueResponse> content = responseMapper.mapAll(venues.getContent());
 		return new PageEnvelope<>(
@@ -46,13 +51,20 @@ public class PublicVenueService {
 	}
 
 	@Transactional
-	public VenueResponse getApprovedVenue(UUID id) {
+	public VenueResponse getApprovedVenue(UUID id) { return getApprovedVenue(id,null); }
+
+    @Transactional
+    public VenueResponse getApprovedVenue(UUID id,String country) {
+        validateCountry(country);
 		Venue venue = venueRepository.findByIdAndStatus(id, VenueStatus.APPROVED)
 				.orElseThrow(VenueNotFoundException::new);
-		return responseMapper.mapAll(List.of(venue)).getFirst();
+		if(country!=null&&!country.equals(venue.getCountryCode()))throw new VenueNotFoundException();
+        return responseMapper.mapAll(List.of(venue)).getFirst();
 	}
 
-	private Sort sortFor(VenueSort sort) {
+	private static void validateCountry(String country){if(country!=null&&!"US".equals(country))throw new InvalidVenueSearchException("country","unsupported_value","Only explicit US market is supported.");}
+
+    private Sort sortFor(VenueSort sort) {
 		return switch (sort) {
 			case PRICE_ASC -> Sort.by(Sort.Order.asc("estimatedBookingCost"), Sort.Order.asc("id"));
 			case PRICE_DESC -> Sort.by(Sort.Order.desc("estimatedBookingCost"), Sort.Order.asc("id"));

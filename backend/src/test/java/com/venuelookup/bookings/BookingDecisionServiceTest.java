@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -82,6 +83,8 @@ class BookingDecisionServiceTest {
 
 	@Test
 	void ownerAcceptancePersistsStatusAndAuditEvent() {
+		when(bookingRepository.findVenueIdForDecision(bookingId)).thenReturn(Optional.of(venueId));
+		when(venueBookingFacade.lockForDecision(venueId)).thenReturn(true);
 		when(bookingRepository.findById(bookingId)).thenReturn(Optional.of(booking));
 		when(userAccountService.requireById(ownerId)).thenReturn(owner);
 		when(venueBookingFacade.isOwnedBy(venueId, ownerId)).thenReturn(true);
@@ -92,12 +95,18 @@ class BookingDecisionServiceTest {
 		assertEquals(BookingStatus.ACCEPTED, decided.getStatus());
 		assertEquals("Confirmed", decided.getDecisionReason());
 		assertEquals(Instant.parse("2026-01-01T12:00:00Z"), decided.getDecidedAt());
-		verify(bookingRepository).saveAndFlush(booking);
-		verify(bookingEventRepository).save(any(BookingEvent.class));
+		var ordered = inOrder(bookingRepository, venueBookingFacade, bookingEventRepository);
+		ordered.verify(bookingRepository).findVenueIdForDecision(bookingId);
+		ordered.verify(venueBookingFacade).lockForDecision(venueId);
+		ordered.verify(bookingRepository).findById(bookingId);
+		ordered.verify(bookingRepository).saveAndFlush(booking);
+		ordered.verify(bookingEventRepository).save(any(BookingEvent.class));
 	}
 
 	@Test
 	void ownerCannotDecideAnotherOwnersBooking() {
+		when(bookingRepository.findVenueIdForDecision(bookingId)).thenReturn(Optional.of(venueId));
+		when(venueBookingFacade.lockForDecision(venueId)).thenReturn(true);
 		when(bookingRepository.findById(bookingId)).thenReturn(Optional.of(booking));
 		when(userAccountService.requireById(ownerId)).thenReturn(owner);
 		when(venueBookingFacade.isOwnedBy(venueId, ownerId)).thenReturn(false);
@@ -111,6 +120,8 @@ class BookingDecisionServiceTest {
 
 	@Test
 	void exclusionViolationMapsToSlotUnavailableAndDoesNotWriteAudit() {
+		when(bookingRepository.findVenueIdForDecision(bookingId)).thenReturn(Optional.of(venueId));
+		when(venueBookingFacade.lockForDecision(venueId)).thenReturn(true);
 		when(bookingRepository.findById(bookingId)).thenReturn(Optional.of(booking));
 		when(userAccountService.requireById(ownerId)).thenReturn(owner);
 		when(venueBookingFacade.isOwnedBy(venueId, ownerId)).thenReturn(true);

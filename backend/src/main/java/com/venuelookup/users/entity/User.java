@@ -26,6 +26,9 @@ public class User extends BaseEntity {
 	@Column(name = "password_hash", length = 255)
 	private String passwordHash;
 
+	@Column(name = "credential_version", nullable = false)
+	private java.util.UUID credentialVersion = java.util.UUID.randomUUID();
+
 	@jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
 	@Column(nullable = false, length = 16)
 	private UserRole role;
@@ -56,8 +59,11 @@ public class User extends BaseEntity {
 		return role;
 	}
 
+	public java.util.UUID getCredentialVersion() { return credentialVersion; }
+
 	public void setPasswordHash(String passwordHash) {
 		this.passwordHash = passwordHash;
+		this.credentialVersion = java.util.UUID.randomUUID();
 	}
 
 	public void setRole(UserRole role) {

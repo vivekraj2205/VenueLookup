@@ -27,7 +27,7 @@ public class LocalImageStorageAdapter implements ImageStoragePort {
 		Path destination = resolve(key);
 		try {
 			Files.createDirectories(root);
-			Files.write(destination, bytes);
+			Files.write(destination, bytes, java.nio.file.StandardOpenOption.CREATE_NEW, java.nio.file.StandardOpenOption.WRITE);
 			return new StoredImage(key, PUBLIC_URL + key, contentType);
 		}
 		catch (IOException exception) {
@@ -39,7 +39,13 @@ public class LocalImageStorageAdapter implements ImageStoragePort {
 	public ImageContent load(String storageKey) {
 		Path source = resolve(storageKey);
 		try {
-			byte[] bytes = Files.readAllBytes(source);
+			if (!Files.isRegularFile(source, java.nio.file.LinkOption.NOFOLLOW_LINKS))
+				throw new ImageStorageException("Stored image is unavailable", null);
+			byte[] bytes;
+			try (var input = Files.newInputStream(source, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+				bytes = input.readNBytes(ImageProcessor.MAX_UPLOAD_BYTES + 1);
+			}
+			if (bytes.length > ImageProcessor.MAX_UPLOAD_BYTES) throw new ImageStorageException("Stored image exceeds size limit", null);
 			return new ImageContent(bytes, storageKey.endsWith(".png") ? "image/png" : "image/jpeg");
 		}
 		catch (IOException exception) {

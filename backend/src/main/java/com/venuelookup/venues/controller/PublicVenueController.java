@@ -41,15 +41,15 @@ public class PublicVenueController {
 			@Parameter(description = "Every provided amenity must be present", example = "Parking") @RequestParam(required = false) List<String> amenities,
 			@Parameter(description = "recommended, price-asc, price-desc, or rating", example = "recommended") @RequestParam(defaultValue = "recommended") String sort,
 			@Parameter(description = "Zero-based page index", example = "0") @RequestParam(defaultValue = "0") int page,
-			@Parameter(description = "Page size, 1-50", example = "20") @RequestParam(defaultValue = "20") int size) {
+			@Parameter(description = "Page size, 1-50", example = "20") @RequestParam(defaultValue = "20") int size, @RequestParam(required=false) String country) {
 		VenueSearchCriteria criteria = VenueSearchCriteria.create(
 				city, event, guests, budget, space, amenities, sort, page, size);
-		return venueService.search(criteria);
+		return venueService.search(criteria,country);
 	}
 
 	@GetMapping("/{id}")
 	@Operation(summary = "Get approved venue detail", description = "Includes images, amenities, event support, and a booking estimate.")
-	public VenueResponse getById(@PathVariable UUID id) {
-		return venueService.getApprovedVenue(id);
+	public VenueResponse getById(@PathVariable UUID id,@RequestParam(required=false) String country) {
+		return venueService.getApprovedVenue(id,country);
 	}
 }

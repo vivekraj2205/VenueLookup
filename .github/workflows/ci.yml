@@ -24,10 +24,71 @@ jobs:
         run: npm ci
       - name: Run frontend tests
         run: npm test
+      - name: Check synthetic intent acceptance fields
+        run: |
+          node research/intent-evaluation/evaluate-acceptance.mjs
+          node research/intent-evaluation/evaluate-acceptance.mjs ./acceptance-validation.json
+          node research/intent-evaluation/evaluate-acceptance.mjs ./date-budget-validation.json --strict
       - name: Lint
         run: npm run lint
-      - name: Build
-        run: npm run build
+      - name: Build sample demo
+        run: |
+          npm run build
+          grep -q "/VenueLookup/assets/" dist/index.html
+      - name: Build root-hosted preview
+        env:
+          VITE_PUBLIC_BASE: /
+          VITE_ENQUIRY_API_ORIGIN: https://api.example.org
+        run: |
+          npm run build
+          grep -q 'src="/assets/' dist/index.html
+
+      - name: Build isolated search-only pilot
+        env:
+          VITE_PUBLIC_BASE: /
+          VITE_ENQUIRY_API_ORIGIN: https://api.example.org
+          VITE_PILOT_MODE: '1'
+        run: |
+          npm run build
+          grep -q 'src="/assets/' dist/index.html
+          grep -q 'connect-src https://api.example.org;' dist/_headers
+          test ! -d dist/semantic-v1
+          ! grep -r -E 'alex@demo.com|jordan@demo.com|venue-lookup-bookings|images.unsplash.com' dist/assets
+          if VITE_LOCAL_SEMANTIC=1 npm run build; then exit 1; fi
+          if VITE_ENQUIRY_API_ORIGIN=http://api.example.org npm run build; then exit 1; fi
+
+      - name: Build private catalogue operator only
+        env:
+          VITE_PUBLIC_BASE: /
+          VITE_ENQUIRY_API_ORIGIN: https://operator.example.test
+          VITE_OPERATOR_MODE: '1'
+        run: |
+          npm run build
+          grep -q "connect-src 'self';" dist-operator/_headers
+          grep -q 'Cache-Control: no-store' dist-operator/_headers
+          grep -q 'Private catalogue operator' dist-operator/index.html
+          ! grep -r -E 'alex@demo.com|venue-lookup-bookings|images.unsplash.com|semantic-worker-v[0-9]' dist-operator/assets
+          ! grep -r 'Catalogue evidence' dist/assets
+          if VITE_PILOT_MODE=1 npm run build; then exit 1; fi
+          if VITE_ENQUIRY_API_ORIGIN=http://operator.example.test npm run build; then exit 1; fi
+          if VITE_PUBLIC_BASE=/VenueLookup/ npm run build; then exit 1; fi
+
+      - name: Build private owner workspace only
+        env:
+          VITE_PUBLIC_BASE: /
+          VITE_ENQUIRY_API_ORIGIN: https://owner.example.test
+          VITE_OWNER_MODE: '1'
+        run: |
+          npm run build
+          grep -q "connect-src 'self';" dist-owner/_headers
+          grep -q 'Cache-Control: no-store' dist-owner/_headers
+          grep -q 'Private owner workspace' dist-owner/index.html
+          ! grep -r -E 'alex@demo.com|venue-lookup-bookings|images.unsplash.com|semantic-worker-v[0-9]|Catalogue evidence' dist-owner/assets
+          ! grep -r 'Manage your venues' dist/assets
+          if VITE_OPERATOR_MODE=1 npm run build; then exit 1; fi
+          if VITE_PILOT_MODE=1 npm run build; then exit 1; fi
+          if VITE_ENQUIRY_API_ORIGIN=http://owner.example.test npm run build; then exit 1; fi
+          if VITE_PUBLIC_BASE=/VenueLookup/ npm run build; then exit 1; fi
 
   backend:
     runs-on: ubuntu-latest
@@ -41,6 +102,15 @@ jobs:
           java-version: '21'
           cache: maven
           cache-dependency-path: backend/pom.xml
+      - name: Verify backup archive safety
+        run: python3 -m unittest discover -s backend/ops -p "test_*.py"
       - name: Verify backend
         working-directory: backend
         run: bash ./mvnw -B verify
+      - name: Rehearse direct TLS edge with disposable PostgreSQL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nginx postgresql
+          PG_BIN="$(dirname "$(find /usr/lib/postgresql -name initdb -type f | sort -V | tail -1)")"
+          test -x "$PG_BIN/initdb"
+          PG_BIN="$PG_BIN" NGINX_BIN="$(command -v nginx)" bash backend/ops/rehearse-proxy.sh

@@ -10,6 +10,7 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+dist-operator
 *.local
 .env
 .env.*
@@ -29,3 +30,4 @@ backend/var/venue-images/
 *.njsproj
 *.sln
 *.sw?
+dist-owner

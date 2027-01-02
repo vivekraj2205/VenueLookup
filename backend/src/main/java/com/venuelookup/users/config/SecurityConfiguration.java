@@ -7,6 +7,8 @@ import tools.jackson.databind.ObjectMapper;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -38,7 +40,12 @@ public class SecurityConfiguration {
 			JwtAuthenticationConverter jwtAuthenticationConverter,
 			CorsConfigurationSource corsConfigurationSource,
 			AuthenticationEntryPoint problemAuthenticationEntryPoint,
-			AccessDeniedHandler problemAccessDeniedHandler) throws Exception {
+			AccessDeniedHandler problemAccessDeniedHandler,
+			Environment environment) throws Exception {
+		if (environment.acceptsProfiles(Profiles.of("pilot"))) {
+			http.addFilterAfter(new PilotRequestGuard(java.time.Clock.systemUTC()), org.springframework.web.filter.CorsFilter.class);
+			http.addFilterAfter(new PilotAuthThrottle(java.time.Clock.systemUTC()), PilotRequestGuard.class);
+		}
 		return http
 				.csrf(AbstractHttpConfigurer::disable)
 				.cors(cors -> cors.configurationSource(corsConfigurationSource))
@@ -46,14 +53,26 @@ public class SecurityConfiguration {
 				.exceptionHandling(exceptions -> exceptions
 						.authenticationEntryPoint(problemAuthenticationEntryPoint)
 						.accessDeniedHandler(problemAccessDeniedHandler))
-				.authorizeHttpRequests(authorize -> authorize
+				.authorizeHttpRequests(authorize -> {
+					if (environment.acceptsProfiles(Profiles.of("pilot"))) {
+						authorize.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").denyAll();
+                        authorize.requestMatchers(HttpMethod.POST, "/api/v1/auth/recover").permitAll();
+                        // The hosted pilot is discovery and enquiry only, not reservation processing.
+                        authorize.requestMatchers("/api/v1/bookings", "/api/v1/bookings/**",
+                                "/api/v1/owner/bookings", "/api/v1/owner/bookings/**",
+                                "/api/v1/admin/bookings", "/api/v1/admin/bookings/**",
+                                "/api/v1/venues/{id}/availability").denyAll();
+					}
+					authorize
 						.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 						.requestMatchers("/api/v1/health", "/actuator/health").permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login").permitAll()
 						.requestMatchers(HttpMethod.GET, "/api/v1/venues/**").permitAll()
 						.requestMatchers(HttpMethod.GET, "/api/v1/images/**").permitAll()
+						.requestMatchers(HttpMethod.HEAD, "/api/v1/images/**").permitAll()
 						.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
-						.anyRequest().authenticated())
+						.anyRequest().authenticated();
+				})
 				.oauth2ResourceServer(resourceServer -> resourceServer
 						.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter))
 						.authenticationEntryPoint(problemAuthenticationEntryPoint))

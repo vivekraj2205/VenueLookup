@@ -1,0 +1,36 @@
+# Restricted, single-instance hosted preview. Not a public-launch switch.
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+  forward-headers-strategy: none
+  max-http-request-header-size: 16KB
+  tomcat:
+    threads:
+      max: 24
+      min-spare: 2
+    max-connections: 100
+    accept-count: 30
+    connection-timeout: 10s
+spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  datasource:
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 0
+      connection-timeout: 10000
+      idle-timeout: 60000
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

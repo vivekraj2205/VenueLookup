@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.venuelookup.venues.entity.VenueImage;
+import com.venuelookup.venues.entity.VenueStatus;
 
 public interface VenueImageRepository extends JpaRepository<VenueImage, UUID> {
 
@@ -21,6 +22,10 @@ public interface VenueImageRepository extends JpaRepository<VenueImage, UUID> {
 	long countByVenue_Id(UUID venueId);
 
 	Optional<VenueImage> findByIdAndVenue_Id(UUID id, UUID venueId);
+
+	boolean existsByStorageKey(String storageKey);
+	boolean existsByStorageKeyAndVenue_Status(String storageKey, VenueStatus status);
+	boolean existsByStorageKeyAndVenue_OwnerProfile_User_Id(String storageKey, UUID ownerUserId);
 
 	@Modifying
 	@Query("update VenueImage image set image.displayOrder = image.displayOrder + :offset where image.venue.id = :venueId")

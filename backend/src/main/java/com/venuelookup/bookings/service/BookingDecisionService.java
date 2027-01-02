@@ -46,9 +46,18 @@ public class BookingDecisionService {
 		if (reason != null && reason.length() > 500) {
 			throw new BookingInputException("reason", "invalid_value", "Reason must be at most 500 characters");
 		}
+		User actor = userAccountService.requireById(actorId);
+		UUID venueId = bookingRepository.findVenueIdForDecision(bookingId)
+				.orElseThrow(BookingNotFoundException::new);
+		// Concurrent accepts can otherwise deadlock inside PostgreSQL's
+		// exclusion index (40P01), even though it prevents double booking.
+		// Serialize legacy decisions for this venue before loading state.
+		// The database exclusion constraint remains the final overlap guard.
+		if (!venueBookingFacade.lockForDecision(venueId)) {
+			throw new BookingNotFoundException();
+		}
 		BookingRequest booking = bookingRepository.findById(bookingId)
 				.orElseThrow(BookingNotFoundException::new);
-		User actor = userAccountService.requireById(actorId);
 		requireAuthorizedActor(booking, actor, target);
 		BookingStatus previousStatus = booking.getStatus();
 		try {

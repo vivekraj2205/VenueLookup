@@ -1,0 +1,21 @@
+.operator{max-width:850px;margin:auto;padding:24px 16px 48px;font:16px/1.5 system-ui,sans-serif;color:#18302b;background:#fff}
+.operator header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;border-bottom:2px solid #dce6e1}
+.operator h1{margin:0;font-size:2rem}.operator h2{font-size:1.25rem;margin:0 0 14px}
+.operator-kicker{color:#376556;font-weight:700;letter-spacing:.04em;font-size:.8rem}
+.operator section{border:1px solid #d2e3db;border-radius:12px;padding:20px;margin:20px 0}
+.operator label{display:grid;gap:5px;margin:12px 0;font-weight:600}
+.operator input,.operator select,.operator textarea{padding:10px;border:1px solid #9caaa3;border-radius:6px;width:100%;min-width:0;font:inherit}
+.operator input[type=checkbox]{width:auto;accent-color:#275b47}
+.operator .operator-check{display:flex;gap:10px;align-items:flex-start}
+.operator fieldset{min-width:0;border:1px solid #b8c8be;border-radius:8px;padding:12px}
+.operator button{font:inherit;font-weight:600;padding:10px 14px;border-radius:7px;border:1px solid #275b47;background:#275b47;color:white;cursor:pointer}
+.operator button:disabled{opacity:.5;cursor:not-allowed}
+.operator button:focus-visible,.operator input:focus-visible,.operator select:focus-visible,.operator textarea:focus-visible{outline:3px solid #dc992d;outline-offset:2px}
+.operator dl{display:grid;grid-template-columns:minmax(110px,1fr) minmax(0,2fr);gap:8px;border-bottom:1px solid #dce6e1;padding-bottom:16px}
+.operator dt{font-weight:700}.operator dd{margin:0;overflow-wrap:anywhere}
+.operator-status{border-left:5px solid #b87923;background:#fff2d9;padding:12px}
+.operator-rows{list-style:none;padding:0;display:grid;gap:7px}.operator-rows button{width:100%;text-align:left;background:#e6f0e9;color:#18302b;overflow-wrap:anywhere}
+.operator-buttons{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.operator footer{font-size:.9rem;color:#43584e}
+@media(max-width:450px){.operator header{flex-wrap:wrap}.operator section{padding:14px}.operator dl{grid-template-columns:1fr}.operator dd{margin-bottom:6px}}
+.operator-photo{max-width:100%;max-height:420px;object-fit:contain;display:block;margin:12px 0}
+.operator-recipient{border:1px solid #b8c8be;border-radius:8px;padding:12px;margin:12px 0}

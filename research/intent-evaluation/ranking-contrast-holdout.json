@@ -1,0 +1,29 @@
+{
+ "description":"Synthetic independent diagnostic authored before implementation; candidate pool assumed SQL eligible. Avoid labels identify rejected preference, not known hard conflict. Unknown indicates unresolved fit.",
+ "candidates":[
+ {"id":"A","text":"Boardroom. Formal conference table, presentations and video meetings."},
+ {"id":"B","text":"Recreation room. Table tennis, board games, casual team activities and snacks."},
+ {"id":"C","text":"Garden pavilion. Shaded outdoor lunch, greenery and picnic benches."},
+ {"id":"D","text":"Dining room. Indoor seated dinner, private restaurant and chef service."},
+ {"id":"E","text":"Dance studio. Amplified music, mirrors and dance floor."},
+ {"id":"F","text":"Quiet library. Reading room, discussion circles and whiteboards."},
+ {"id":"G","text":"Photo studio. Natural daylight, backdrop and portrait photography."},
+ {"id":"H","text":"Theater. Stage, auditorium seating, projection and performances."},
+ {"id":"I","text":"Rooftop. Skyline views, cocktail reception and evening terrace."},
+ {"id":"J","text":"Workshop. Hands-on crafting, workbenches, tools and group activities."},
+ {"id":"K","text":"Hotel ballroom. Banquet seating, elegant reception and corporate gala."},
+ {"id":"L","text":"Community room. Flexible tables and chairs, general gathering space."}
+ ],
+ "briefs":[
+ {"id":"C01","text":"A casual staff outing with table games rather than a formal conference","useful":["B"],"unknown":[],"avoid":["A"]},
+ {"id":"C02","text":"A sunny picnic with outdoor greenery instead of an indoor restaurant","useful":["C"],"unknown":[],"avoid":["D"]},
+ {"id":"C03","text":"A quiet reading and discussion group rather than dance music","useful":["F"],"unknown":[],"avoid":["E"]},
+ {"id":"C04","text":"A hands-on craft session instead of a presentation in a boardroom","useful":["J"],"unknown":[],"avoid":["A"]},
+ {"id":"C05","text":"A bright place with daylight for portraits","useful":["G"],"unknown":["G"],"avoid":[]},
+ {"id":"C06","text":"An evening cocktail reception with a view of the city","useful":["I"],"unknown":["I"],"avoid":[]},
+ {"id":"C07","text":"A seated banquet gala rather than a theater performance","useful":["K"],"unknown":["K","H"],"avoid":["H"]},
+ {"id":"C08","text":"A venue for a stage performance, not a dance studio","useful":["H"],"unknown":[],"avoid":["E"]},
+ {"id":"C09","text":"A private dinner with a chef and no more than 40 guests","useful":["D"],"unknown":[],"avoid":[]},
+ {"id":"C10","text":"Collaborative indoor craft workshop, avoid a formal boardroom; we need workbenches","useful":["J"],"unknown":[],"avoid":["A"]}
+ ]
+}

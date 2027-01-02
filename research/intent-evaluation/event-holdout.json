@@ -1,0 +1,122 @@
+[
+  {
+    "text": "Our department needs a room for annual budget planning with directors in Atlanta, GA",
+    "expected": "Corporate Event"
+  },
+  {
+    "text": "A company leadership team wants an offsite space with lunch near Dallas, TX",
+    "expected": "Corporate Event"
+  },
+  {
+    "text": "We are getting the families together after he popped the question in Miami, FL",
+    "expected": "Engagement"
+  },
+  {
+    "text": "Gathering for the parents-to-be with gifts and brunch in Detroit, MI",
+    "expected": "Baby Shower"
+  },
+  {
+    "text": "We need a place for exchanging vows followed by a reception downtown",
+    "expected": "Wedding"
+  },
+  {
+    "text": "Her twenty-first birthday celebration with cocktails and dancing",
+    "expected": "Birthday"
+  },
+  {
+    "text": "A family get-together to celebrate a college graduation",
+    "expected": "Private Party"
+  },
+  {
+    "text": "We need a studio to take portraits for a new magazine issue",
+    "expected": "Photoshoot"
+  },
+  {
+    "text": "A class where guests will learn to arrange flowers and practice together",
+    "expected": "Workshop"
+  },
+  {
+    "text": "A photographer needs a studio to capture product catalog images",
+    "expected": "Photoshoot"
+  },
+  {
+    "text": "Thirty adults and a pool in Orlando, FL; nothing else decided",
+    "expected": ""
+  },
+  {
+    "text": "A dinner in Texas with no specific occasion mentioned",
+    "expected": ""
+  },
+  {
+    "text": "Either a training class or a networking meeting, not decided yet",
+    "expected": ""
+  },
+  {
+    "text": "No parties or weddings; just need a venue for fifteen people",
+    "expected": ""
+  },
+  {
+    "text": "In Florida, a pool, snacks, and parking",
+    "expected": ""
+  },
+  {
+    "text": "Twenty-five staff will present an annual business roadmap to shareholders",
+    "expected": "Corporate Event"
+  },
+  {
+    "text": "A venue for a small celebration for our newborn and family, no shower planned",
+    "expected": ""
+  },
+  {
+    "text": "A meeting or birthday celebration, we have not decided",
+    "expected": ""
+  },
+  {
+    "text": "Our finance team needs a room in Chicago, IL for 18 staff to review quarterly targets with directors",
+    "expected": "Corporate Event"
+  },
+  {
+    "text": "A gathering to celebrate a couple's upcoming marriage after a proposal in Seattle, WA",
+    "expected": "Engagement"
+  },
+  {
+    "text": "Need a studio in Phoenix, AZ for 6 people taking editorial portraits",
+    "expected": "Photoshoot"
+  },
+  {
+    "text": "Parents-to-be open gifts in Denver, CO with 25 friends",
+    "expected": "Baby Shower"
+  },
+  {
+    "text": "Family and friends celebrating a new graduate in San Diego, CA for 40 guests",
+    "expected": "Private Party"
+  },
+  {
+    "text": "A room in Boston, MA for 16 participants to learn watercolor techniques together",
+    "expected": "Workshop"
+  },
+  {
+    "text": "We want to exchange marriage vows in Nashville, TN for 75 guests",
+    "expected": "Wedding"
+  },
+  {
+    "text": "An indoor room in Austin, TX for 12 guests, nothing planned yet",
+    "expected": ""
+  },
+  {
+    "text": "Our group wants a venue with tables and parking in Miami, FL for 25 guests",
+    "expected": ""
+  },
+  {
+    "text": "A space for a networking meeting or a training seminar in Pittsburgh, PA",
+    "expected": ""
+  },
+  {
+    "text": "No photoshoot; we need a room in Salem, OR for 15 guests",
+    "expected": ""
+  },
+  {
+    "text": "A birthday in Tampa, FL for 20 guests; parking optional",
+    "expected": "Birthday"
+  }
+]

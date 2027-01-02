@@ -86,7 +86,8 @@ public class OwnerVenueService {
 				request.capacity(),
 				request.indoor(),
 				parseEvents(request.eventTypes()));
-		venueRepository.save(venue);
+		setMarket(venue,request);
+        venueRepository.save(venue);
 		saveAmenities(venue, parseAmenities(request.amenities()));
 		return response(venue);
 	}
@@ -109,11 +110,25 @@ public class OwnerVenueService {
 				request.capacity(),
 				request.indoor(),
 				parseEvents(request.eventTypes()));
-		amenityRepository.deleteAllByVenue_Id(venueId);
+		setMarket(venue,request);
+        // A submitted owner edit (including amenities, capacity or price)
+        // must never silently change an approved public listing.
+        venue.markMaterialEdit();
+        amenityRepository.deleteAllByVenue_Id(venueId);
+        // Hibernate may schedule INSERT before DELETE in one flush. Remove the
+        // old rows before inserting replacements with the same unique labels.
+        amenityRepository.flush();
 		saveAmenities(venue, parseAmenities(request.amenities()));
 		recordTransition(venue, ownerProfile, previousStatus);
 		return response(venue);
 	}
+
+    private static void setMarket(Venue venue, VenueWriteRequest request) {
+        String country=request.country()==null ? venue.getCountryCode() : request.country();
+        if (country!=null && (!"US".equals(country)||!UsMarket.isState(venue.getStateCode())))
+            throw new VenueInputException("state","invalid_value","US listings require a valid US state or DC.");
+        venue.setCountryCode(country);
+    }
 
 	@Transactional
 	public List<OwnerVenueResponse> listMine(UUID userId) {
@@ -228,7 +243,7 @@ public class OwnerVenueService {
 	}
 
 	private Venue requireOwnedVenue(UUID userId, UUID venueId) {
-		return venueRepository.findByIdAndOwnerProfile_User_Id(venueId, userId)
+		return venueRepository.findLockedByIdAndOwnerProfile_User_Id(venueId, userId)
 				.orElseThrow(VenueNotFoundException::new);
 	}
 

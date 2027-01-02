@@ -3,6 +3,11 @@ package com.venuelookup.venues.service;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.security.MessageDigest;
+import java.util.HexFormat;
+import tools.jackson.databind.ObjectMapper;
+import com.venuelookup.venues.dto.ModerationReview;
+import com.venuelookup.users.entity.UserRole;
 
 import jakarta.transaction.Transactional;
 
@@ -31,16 +36,18 @@ public class VenueModerationService {
 	private final VenueModerationEventRepository moderationEventRepository;
 	private final UserAccountService userAccountService;
 	private final VenueResponseMapper responseMapper;
+    private final ObjectMapper json;
 
 	public VenueModerationService(
 			VenueRepository venueRepository,
 			VenueModerationEventRepository moderationEventRepository,
 			UserAccountService userAccountService,
-			VenueResponseMapper responseMapper) {
+			VenueResponseMapper responseMapper, ObjectMapper json) {
 		this.venueRepository = venueRepository;
 		this.moderationEventRepository = moderationEventRepository;
 		this.userAccountService = userAccountService;
 		this.responseMapper = responseMapper;
+        this.json = json;
 	}
 
 	@Transactional
@@ -87,8 +94,53 @@ public class VenueModerationService {
 	}
 
 	private AdminVenueResponse transition(UUID actorId, UUID venueId, String reason, boolean approve) {
-		Venue venue = venueRepository.findById(venueId).orElseThrow(VenueNotFoundException::new);
-		User actor = userAccountService.requireById(actorId);
+		Venue venue = venueRepository.findLockedById(venueId).orElseThrow(VenueNotFoundException::new);
+        return transition(userAccountService.requireById(actorId),venue,reason,approve);
+    }
+
+    @Transactional
+    public ModerationReview.Snapshot inspect(UUID actorId, UUID venueId) {
+        requireAdmin(actorId);
+        return snapshot(venueRepository.findLockedById(venueId).orElseThrow(VenueNotFoundException::new));
+    }
+
+    @Transactional
+    public AdminVenueResponse review(UUID actorId, UUID venueId, ModerationReview.Decision decision) {
+        User actor=requireAdmin(actorId);
+        Venue venue=venueRepository.findLockedById(venueId).orElseThrow(VenueNotFoundException::new);
+        var snapshot=snapshot(venue);
+        if(!snapshot.revision().equals(decision.expectedRevision()) || !Boolean.TRUE.equals(decision.independentlyReviewed()))
+            throw new VenueModerationConflictException();
+        if(decision.outcome()==ModerationReview.Outcome.APPROVE) {
+            if(!"US".equals(venue.getCountryCode()) || decision.reason()!=null) throw new VenueModerationConflictException();
+            return transition(actor,venue,null,true);
+        }
+        if(decision.reason()==null || decision.reason().isBlank() || decision.reason().length()>1000)
+            throw new VenueInputException("reason","invalid_value","A rejection reason is required");
+        return transition(actor,venue,decision.reason().trim(),false);
+    }
+
+    private User requireAdmin(UUID actorId) {
+        User actor=userAccountService.requireById(actorId);
+        if(actor.getRole()!=UserRole.ADMIN) throw new VenueModerationConflictException();
+        return actor;
+    }
+
+    private ModerationReview.Snapshot snapshot(Venue venue) {
+        if(venue.getStatus()!=VenueStatus.PENDING) throw new VenueModerationConflictException();
+        VenueResponse response=responseMapper.mapAll(List.of(venue)).getFirst();
+        var owner=venue.getOwnerProfile();
+        // Stable serialized, complete reviewed listing, including image and amenity
+        // contents, plus owner association and timestamp. A venue row lock is held
+        // here and through decision; owner writes acquire the same lock.
+        try {
+            byte[] bytes=json.writeValueAsBytes(List.of(response,owner.getId(),owner.getBusinessName(),venue.getUpdatedAt()));
+            String revision=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+            return new ModerationReview.Snapshot(response,venue.getStatus(),owner.getId(),owner.getBusinessName(),revision);
+        } catch (java.security.NoSuchAlgorithmException ex) { throw new IllegalStateException(ex); }
+    }
+
+    private AdminVenueResponse transition(User actor, Venue venue, String reason, boolean approve) {
 		VenueStatus previousStatus = venue.getStatus();
 		try {
 			if (approve) {

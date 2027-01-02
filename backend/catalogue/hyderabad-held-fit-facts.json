@@ -1,0 +1,47 @@
+[
+  {
+    "catalogueName": "Hyderabad Marriott Hotel & Convention Centre — Marriott Convention Centre",
+    "city": "Hyderabad",
+    "region": "Telangana",
+    "country": "India",
+    "banquetCapacity": 320,
+    "standingCapacity": null,
+    "capacitySourceUrl": "https://www.marriott.com/en-us/hotels/hydmc-hyderabad-marriott-hotel-and-convention-centre/events/",
+    "outsideCateringPolicy": null,
+    "cateringSourceUrl": null,
+    "reviewedOn": "2026-12-24",
+    "reviewNotes": "Banquet value is for the named convention centre room, not the entire hotel. Reception capacity does not establish standing capacity. Current event-specific terms must be confirmed.",
+    "holdReason": "No exact approved operational listing or authorized owner association established. No import, notification or contact.",
+    "status": "HELD"
+  },
+  {
+    "catalogueName": "The Westin Hyderabad Mindspace — Westin Ballroom (combined)",
+    "city": "Hyderabad",
+    "region": "Telangana",
+    "country": "India",
+    "banquetCapacity": 200,
+    "standingCapacity": null,
+    "capacitySourceUrl": "https://www.marriott.com/en-us/hotels/hydwi-the-westin-hyderabad-mindspace/events/",
+    "outsideCateringPolicy": null,
+    "cateringSourceUrl": null,
+    "reviewedOn": "2026-12-24",
+    "reviewNotes": "Combined ballroom only; individual sections have different limits. Reception does not establish standing capacity. Current event-specific terms must be confirmed.",
+    "holdReason": "No exact approved operational listing or authorized owner association established. No import, notification or contact.",
+    "status": "HELD"
+  },
+  {
+    "catalogueName": "Hilton Hyderabad Genome Valley Resort & Spa — Celosia Ballroom",
+    "city": "Hyderabad",
+    "region": "Telangana",
+    "country": "India",
+    "banquetCapacity": 100,
+    "standingCapacity": null,
+    "capacitySourceUrl": "https://www.hilton.com/en/hotels/hydhdhi-hilton-hyderabad-genome-valley-resort-spa/events/",
+    "outsideCateringPolicy": null,
+    "cateringSourceUrl": null,
+    "reviewedOn": "2026-12-24",
+    "reviewNotes": "Named ballroom only, not the whole resort. Reception does not establish standing capacity. Current event-specific terms must be confirmed.",
+    "holdReason": "No exact approved operational listing or authorized owner association established. No import, notification or contact.",
+    "status": "HELD"
+  }
+]
