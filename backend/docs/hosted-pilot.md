@@ -155,6 +155,10 @@ See [Neon secure connections](https://neon.com/docs/connect/connect-securely).
 Example credentials and hosts above are placeholders. Port 8080 is
 loopback-only in this configuration. Do not run the application as root.
 
+## Private Codespaces test recovery
+
+For the separate synthetic UAT environment, follow the [private resume runbook](private-uat-resume.md). It preserves the existing test state and verifies the three private forwarded services. This is not a production hosting option.
+
 ## Operator and retention workflow
 
 Use the [review operator guide](review-operator.md) from an authorized, private
